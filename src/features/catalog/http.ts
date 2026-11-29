@@ -7,11 +7,13 @@ const CORS = {
   'access-control-allow-methods': 'GET, OPTIONS',
 } as const;
 
-/** JSON response with open CORS, pretty-printed for human + agent readability. */
+/** JSON response with open CORS, pretty-printed for human + agent readability.
+ *  robots.txt lets agents read it (ticket #281); `noindex` keeps it out of
+ *  search results, where the product pages already are. */
 export function catalogJson(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data, null, 2), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8', ...CORS },
+    headers: { 'content-type': 'application/json; charset=utf-8', 'x-robots-tag': 'noindex', ...CORS },
   });
 }
 

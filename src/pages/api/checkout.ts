@@ -150,10 +150,12 @@ const CHECKOUT_CORS = {
   'access-control-allow-methods': 'POST, OPTIONS',
   'access-control-allow-headers': 'content-type',
 };
+// robots.txt lets agents read it (ticket #281); `noindex` keeps it out of
+// search results.
 const cjson = (data: unknown, status = 200): Response =>
   new Response(JSON.stringify(data, null, 2), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8', ...CHECKOUT_CORS },
+    headers: { 'content-type': 'application/json; charset=utf-8', 'x-robots-tag': 'noindex', ...CHECKOUT_CORS },
   });
 
 export const OPTIONS: APIRoute = () => new Response(null, { status: 204, headers: CHECKOUT_CORS });

@@ -16,7 +16,7 @@ import { names, shop } from '../helpers/provisioned-shop.mjs';
 vi.setConfig({ testTimeout: 60_000 });
 
 /** The robots.txt `src/pages/robots.txt.ts` serves. */
-const SHOP_ROBOTS = 'User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nSitemap: https://shop.example/sitemap.xml\n';
+const SHOP_ROBOTS = 'User-agent: *\nAllow: /\nAllow: /api/products\nAllow: /api/checkout\nDisallow: /admin\nDisallow: /api/\nSitemap: https://shop.example/sitemap.xml\n';
 
 /**
  * What Cloudflare answered on a workers.dev name with no Worker behind it,
