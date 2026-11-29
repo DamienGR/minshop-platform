@@ -13,13 +13,11 @@ cache-control: private, no-store
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <title>Votre panier — Ma boutique</title>
 <meta name="description" content="Découvrez la boutique Ma boutique.">
-<link rel="canonical" href="https://canonical.example/cart">
 <meta name="robots" content="noindex">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Ma boutique">
 <meta property="og:title" content="Votre panier — Ma boutique">
 <meta property="og:description" content="Découvrez la boutique Ma boutique.">
-<meta property="og:url" content="https://canonical.example/cart">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Votre panier — Ma boutique">
 <meta name="twitter:description" content="Découvrez la boutique Ma boutique.">
@@ -123,6 +121,10 @@ cache-control: private, no-store
 <div class="flex items-center justify-between">
 <span class="text-xs uppercase tracking-widest text-muted">Sous-total</span>
 <span class="text-lg tabular-nums">10,02 €</span>
+</div>
+<div data-ship-lines class="space-y-0.5 text-xs mt-2">
+<p class="text-muted">Livraison dès 5,90 €</p>
+<p class="font-medium text-ink">Plus que 49,98 € pour la livraison offerte</p>
 </div>
 <form id="cart-lines" method="POST" action="/api/checkout" class="mt-4 space-y-2">
 <input type="hidden" name="source" value="cart">

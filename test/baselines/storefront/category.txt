@@ -105,9 +105,9 @@ cache-tag: catalog,product:prod_<id>,product:prod_<id>,product:prod_<id>,product
 <h1 class="mb-8 font-serif text-4xl tracking-tight sm:text-5xl">Apparel</h1>
 <div class="mb-8 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-xs uppercase tracking-widest text-muted">
 <span>Trier</span>
-<a href="/categories/apparel?sort=newest&amp;dir=asc" aria-current="true" class="hover:text-accent text-accent">Nouveautés ↓</a>
-<a href="/categories/apparel?sort=price&amp;dir=asc" class="hover:text-accent ">Prix</a>
-<a href="/categories/apparel?sort=name&amp;dir=asc" class="hover:text-accent ">Nom</a>
+<a href="/categories/apparel?sort=newest&amp;dir=asc" rel="nofollow" aria-current="true" class="hover:text-accent text-accent">Nouveautés ↓</a>
+<a href="/categories/apparel?sort=price&amp;dir=asc" rel="nofollow" class="hover:text-accent ">Prix</a>
+<a href="/categories/apparel?sort=name&amp;dir=asc" rel="nofollow" class="hover:text-accent ">Nom</a>
 </div>
 <ul class="grid grid-cols-2 gap-x-6 gap-y-12 lg:grid-cols-3">
 <li class="reveal group" style="animation-delay:0ms">
