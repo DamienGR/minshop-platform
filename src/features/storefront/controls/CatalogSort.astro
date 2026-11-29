@@ -7,6 +7,11 @@ import { t } from '../../i18n';
  * on the active field and the deliberate omission of `page` — so a template can
  * restyle these without changing which URLs the catalog exposes to crawlers or
  * to the cache.
+ *
+ * `rel="nofollow"` (ticket #276): a sorted list is the same products in another
+ * order, and its canonical already points back to the list, but every link was
+ * still crawled: 97 of 146 addresses a crawler found on one shop were sort
+ * variants. The pagination stays followed: it leads to products.
  */
 interface Props {
   model: StorefrontSortModel;
@@ -26,6 +31,7 @@ const {
     model.options.map((option) => (
       <a
         href={option.href}
+        rel="nofollow"
         aria-current={option.current ? 'true' : undefined}
         class={`hover:text-accent ${option.current ? 'text-accent' : ''}`}
       >

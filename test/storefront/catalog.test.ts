@@ -318,6 +318,23 @@ describe('the store-owned catalog', () => {
     expect(status?.[1].trim().length).toBeGreaterThan(0);
   });
 
+  it('asks crawlers not to follow the sort links, and leaves the pagination followed', async () => {
+    // Ticket #276: a sort is the same products in another order. The page
+    // links lead to products a crawler must find.
+    const html = await render(Catalog, model());
+    const links = [...html.matchAll(/<a\b[^>]*>/g)].map(([tag]) => ({
+      tag,
+      href: tag.match(/href="([^"]*)"/)?.[1] ?? '',
+    }));
+    const sorts = links.filter((link) => link.href.includes('sort=') && !link.href.includes('page='));
+    const pages = links.filter((link) => link.href.includes('page='));
+
+    expect(sorts.length).toBeGreaterThan(0);
+    expect(pages.length).toBeGreaterThan(0);
+    for (const link of sorts) expect(link.tag).toMatch(/\brel="nofollow"/);
+    for (const link of pages) expect(link.tag).not.toContain('nofollow');
+  });
+
   it('keeps pagination a labelled landmark with rel hints', async () => {
     const html = await render(Catalog, model());
 
