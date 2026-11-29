@@ -287,6 +287,10 @@ export function wranglerSubstitutions(manifest, { databaseId = '00000000-0000-00
     // `env.IMAGE_BASE_URL ?? ''` and serves images through the Worker, which is
     // slower and always correct.
     __IMAGE_BASE_URL__: imagesDomain ? `https://${imagesDomain}` : '',
+    // The address the shop names itself by, whatever scheme a request came
+    // with (ticket #273). Derived, never written by hand: the domain is in the
+    // manifest already, and a second source of it could disagree.
+    __CANONICAL_ORIGIN__: host ? `https://${host}` : '',
     // The team NAME is the manifest value and the URL is written here, so no
     // manifest can point the JWT verifier at a key server that is not
     // Cloudflare's.

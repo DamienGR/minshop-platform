@@ -55,6 +55,7 @@ sed \
   -e 's/__WORKERS_DEV__/true/g' \
   -e 's/__ROUTES__/[]/g' \
   -e 's/__IMAGE_BASE_URL__//g' \
+  -e 's/__CANONICAL_ORIGIN__//g' \
   -e 's/__ACCESS_TEAM_DOMAIN__//g' \
   -e 's/__ACCESS_AUD__//g' \
   -e 's/__STORE_NAME__/Ma boutique/g' \

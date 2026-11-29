@@ -293,6 +293,8 @@ describe('fleet identifiers', () => {
       __WORKERS_DEV__: 'true',
       __ROUTES__: '[]',
       __IMAGE_BASE_URL__: '',
+      // No domain either: the request's origin, over https.
+      __CANONICAL_ORIGIN__: '',
       // pilot-fr declares an Access application, and it is still absent here:
       // only the staging render carries it.
       __ACCESS_TEAM_DOMAIN__: '',
@@ -351,6 +353,20 @@ describe('fleet identifiers', () => {
     const open = base();
     delete open.cloudflare.stagingDomain;
     expect(wranglerSubstitutions(open, { env: 'staging' })).toMatchObject({ __WORKERS_DEV__: 'true', __ROUTES__: '[]' });
+  });
+
+  // Ticket #273: the canonical, the sitemap and robots.txt took the scheme of
+  // the request, and a production that also answered over http published an
+  // http copy of itself.
+  it('names the environment its https address, from its domain', () => {
+    expect(wranglerSubstitutions(base(), { env: 'production' }).__CANONICAL_ORIGIN__).toBe('https://pilote.example.fr');
+    expect(wranglerSubstitutions(base(), { env: 'staging' }).__CANONICAL_ORIGIN__).toBe('https://preview-pilote.example.fr');
+    const open = base();
+    delete open.cloudflare.stagingDomain;
+    expect(wranglerSubstitutions(open, { env: 'staging' }).__CANONICAL_ORIGIN__).toBe('');
+    expect(wranglerSubstitutions(base()).__CANONICAL_ORIGIN__).toBe('');
+    const rendered = renderWrangler(read('wrangler.template.jsonc'), wranglerSubstitutions(base(), { env: 'production' }));
+    expect(rendered).toContain('"CANONICAL_ORIGIN": "https://pilote.example.fr"');
   });
 
   // Empty is the ordinary case and never wrong: the storefront reads

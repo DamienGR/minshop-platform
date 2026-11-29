@@ -111,6 +111,14 @@
     // domain to the images bucket first — `shopctl provision` reports which
     // domains it finds.
     "IMAGE_BASE_URL": "__IMAGE_BASE_URL__",
+    // The origin every absolute URL the shop publishes starts with: canonical
+    // links, og:url, the sitemap, robots.txt, llms.txt and the catalog API.
+    // From the environment's domain, cloudflare.productionDomain or
+    // stagingDomain (ticket #273). Empty without one (workers.dev, every render
+    // that reaches no account): the request's own origin then, over https
+    // (src/features/http/origin.ts). A shop reached over http must still name
+    // its https address, or search engines index two sites.
+    "CANONICAL_ORIGIN": "__CANONICAL_ORIGIN__",
     // The Cloudflare Access application in front of a private preview, from
     // cloudflare.stagingAccessTeam / stagingAccessAud in the client manifest:
     // the admin gate verifies every Access assertion against them
