@@ -22,6 +22,7 @@ theme engine and no code editor in Admin — you edit source, build, and deploy.
 | `src/themes/<your-theme>/texts.ts` | Optional. The texts your theme lets the merchant edit in Admin → Textes du thème — see "Texts the merchant edits". |
 | `src/themes/<your-theme>/pageModels.ts`, `pages/<key>.astro` | Optional. The page models your theme offers in a page's editor, and the template that draws each — see "Page models". |
 | `src/themes/<your-theme>/titles.ts` | Optional. The codes a merchant writes in a page's title for your theme to draw an ornament — see "Ornaments in a page's title". |
+| `src/themes/<your-theme>/home.ts` | Optional. Says your `Catalog.astro` draws a showcase at `/` rather than the list — see "A showcase home". |
 | `client/guide/*.md` | Optional. Your shop's own chapters of the admin guide, after the core's — see "Chapters of the admin guide". |
 
 That is the whole store-owned surface.
@@ -170,6 +171,25 @@ with `class`; don't rebuild their links.
 The same `Catalog.astro` renders `/` and `/products`, so one edit changes both —
 which is why sort and page links are built from the current path rather than a
 hardcoded one, and why `route` is there for a theme that wants the two to differ.
+
+### A showcase home
+
+When your `/` draws something other than the list — a featured product, a
+selection, the merchant's story — while `/products` stays the whole catalog,
+say so in `src/themes/<your-theme>/home.ts` (ticket #274):
+
+```ts
+export const homeShowcase = true;
+```
+
+`/products` is then its own canonical, its sorted variants name it too, and
+the sitemap lists it beside `/`. Without the file, `/products` names `/` as
+its canonical: the two are taken for one list, and only `/` is indexed.
+`test/storefront/catalog.test.ts` renders your `Catalog.astro` at both routes
+and fails when what it draws and what `home.ts` declares disagree.
+
+The sort links carry `rel="nofollow"` (ticket #276): a sorted list is the same
+products in another order. The page links stay followed.
 
 ## The product page contract
 

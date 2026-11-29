@@ -6,6 +6,7 @@ import { listVisibleCategories } from '../features/categories/db';
 import { listPublishedPages } from '../features/pages/db';
 import { publicOrigin } from '../features/http/origin';
 import { sitemapLocs } from '../features/seo/sitemap';
+import { activeHomeShowcase } from '../features/storefront/activeShowcase';
 
 export const prerender = false;
 
@@ -18,7 +19,12 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const categories = await listVisibleCategories(env.DB);
   const pages = await listPublishedPages(env.DB);
 
-  const locs = sitemapLocs(origin, locals.settings?.homePage, { categories, products, pages });
+  const locs = sitemapLocs(
+    origin,
+    locals.settings?.homePage,
+    { categories, products, pages },
+    { showcase: activeHomeShowcase },
+  );
 
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

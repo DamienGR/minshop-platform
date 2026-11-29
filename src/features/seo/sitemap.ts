@@ -9,6 +9,9 @@ import { catalogPath } from '../settings/home';
  * sitemap (the target is already listed on its own URL), while the real catalog
  * at `/products` would be missing entirely.
  *
+ * A theme that draws a showcase at `/` (ticket #274) keeps the list at
+ * `/products`, its own canonical then: both are listed.
+ *
  * Here rather than in `src/pages/sitemap.xml.ts` so its test can sit beside it:
  * Astro makes a route of every file under src/pages, a test included.
  */
@@ -20,9 +23,12 @@ export function sitemapLocs(
     products: { slug: string }[];
     pages: { slug: string }[];
   },
+  options: { showcase?: boolean } = {},
 ): string[] {
+  const catalog = catalogPath(homePage);
   return [
-    `${origin}${catalogPath(homePage)}`,
+    `${origin}${catalog}`,
+    ...(options.showcase && catalog === '/' ? [`${origin}/products`] : []),
     ...data.categories.map((c) => `${origin}/categories/${c.slug}`),
     ...data.products.map((p) => `${origin}/products/${p.slug}`),
     // Published pages only — drafts must not be discoverable.

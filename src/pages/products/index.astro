@@ -4,6 +4,8 @@ import Layout from '../../layouts/Layout.astro';
 import ProductList from '../../features/products/ProductList.astro';
 import { publicOrigin } from '../../features/http/origin';
 import { t } from '../../features/i18n';
+import { activeHomeShowcase } from '../../features/storefront/activeShowcase';
+import { productsCanonicalPath } from '../../features/storefront/showcase';
 
 /**
  * The catalog's own URL.
@@ -14,12 +16,17 @@ import { t } from '../../features/i18n';
  * header links to it whenever the home page has been taken over.
  *
  * When `/` IS the catalog the two render the same thing, so this one canonicals
- * to `/` rather than competing with it for the same content.
+ * to `/` rather than competing with it for the same content. A theme that draws
+ * a showcase at `/` (ticket #274) makes this the one list of the catalog: it is
+ * then its own canonical (features/storefront/showcase.ts).
  */
-const homeIsOverridden = !!Astro.locals.settings?.homePage;
-const canonical = homeIsOverridden
-  ? undefined
-  : new URL('/', publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN)).href;
+const canonicalPath = productsCanonicalPath({
+  homePage: Astro.locals.settings?.homePage,
+  showcase: activeHomeShowcase,
+});
+const canonical = canonicalPath
+  ? new URL(canonicalPath, publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN)).href
+  : undefined;
 ---
 
 <Layout title={t('catalog.title.all')} canonical={canonical}>

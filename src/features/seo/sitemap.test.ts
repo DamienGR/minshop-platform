@@ -32,10 +32,30 @@ describe('sitemapLocs', () => {
     expect(locs).toHaveLength(4);
   });
 
+  // Ticket #274: a theme that draws a showcase at `/` keeps the whole list at
+  // /products, its own canonical then.
+  it('lists both / and /products when the theme draws a showcase at /', () => {
+    const locs = sitemapLocs(origin, null, data, { showcase: true });
+    expect(locs.slice(0, 2)).toEqual([`${origin}/`, `${origin}/products`]);
+    expect(locs).toHaveLength(5);
+  });
+
+  it('lists /products alone when the home page is overridden, showcase or not', () => {
+    const locs = sitemapLocs(origin, 'page:3', data, { showcase: true });
+    expect(locs[0]).toBe(`${origin}/products`);
+    expect(locs).not.toContain(`${origin}/`);
+  });
+
+  it('changes nothing for a theme that declares no showcase', () => {
+    expect(sitemapLocs(origin, null, data, { showcase: false })).toEqual(sitemapLocs(origin, null, data));
+  });
+
   it('never emits a duplicate URL', () => {
     for (const home of [null, 'page:3', 'product:9']) {
-      const locs = sitemapLocs(origin, home, data);
-      expect(new Set(locs).size).toBe(locs.length);
+      for (const showcase of [false, true]) {
+        const locs = sitemapLocs(origin, home, data, { showcase });
+        expect(new Set(locs).size).toBe(locs.length);
+      }
     }
   });
 });
