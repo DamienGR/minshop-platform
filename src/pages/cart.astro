@@ -98,9 +98,11 @@ const codeJudged = appliedCode && lines.length > 0
   : null;
 const discount = codeJudged?.ok ? codeJudged.discount : null;
 const codeError = codeJudged && !codeJudged.ok ? codeJudged.message : null;
+// Out of search indexes (ticket #275): a basket is nobody's search result,
+// and every page of the shop links here.
 ---
 
-<Layout title={t('cart.title')}>
+<Layout title={t('cart.title')} noindex>
   <h1 class="mb-10 font-serif text-4xl tracking-tight">{t('cart.title')}</h1>
 
   {

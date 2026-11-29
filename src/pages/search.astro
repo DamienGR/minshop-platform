@@ -67,9 +67,11 @@ const cards = products.map((product, i) =>
   buildProductCard(listed(product), { ...cardOptions, priority: i === 0 }),
 );
 const fillerCards = fillers.map((product) => buildProductCard(listed(product), cardOptions));
+// Out of search indexes (ticket #275): one page per query, with nothing of
+// its own. Its links to the products still count.
 ---
 
-<Layout title={q ? t('search.titleWithQuery', { requete: q }) : t('search.title')}>
+<Layout title={q ? t('search.titleWithQuery', { requete: q }) : t('search.title')} noindex>
   <div class="mb-8">
     <p class="text-xs uppercase tracking-[0.25em] text-muted">{t('search.title')}</p>
     <h1 class="mt-2 font-serif text-4xl tracking-tight sm:text-5xl">

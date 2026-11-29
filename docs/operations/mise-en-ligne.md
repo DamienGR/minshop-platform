@@ -155,6 +155,20 @@ du domaine peut prendre quelques minutes : un test de fumée rouge sur une
 erreur TLS ou réseau se rejoue en relançant le workflow, rien n'est à
 défaire.
 
+- [ ] **https forcé** sur la zone qui sert le domaine : SSL/TLS → Edge
+  Certificates → **Always Use HTTPS**. Sans lui, `http://<domaine>` sert la
+  boutique entière, une seconde copie pour les moteurs de recherche ; HSTS
+  n'agit qu'après une première visite en https. La boutique nomme `https://`
+  dans tous les cas : le rendu de production porte
+  `CANONICAL_ORIGIN = https://<domaine>` depuis `v0.14.0` (ticket #273), et
+  le canonique, le sitemap et robots.txt en partent. Contrôle :
+
+  ```sh
+  curl -sI http://<domaine>/products | grep -iE '^(HTTP|location)'
+  ```
+
+  Attendu : `301`, vers `https://<domaine>/products`.
+
 ## 5. Installer et saisir sur B
 
 Connexion sur `https://<domaine>/admin/login`, puis l'assistant : nom de la

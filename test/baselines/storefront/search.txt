@@ -14,13 +14,11 @@ cache-tag: catalog,product:prod_<id>,product:prod_<id>,product:prod_<id>,product
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <title>Recherche : sample — Ma boutique</title>
 <meta name="description" content="Découvrez la boutique Ma boutique.">
-<link rel="canonical" href="https://canonical.example/search">
 <meta name="robots" content="noindex">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Ma boutique">
 <meta property="og:title" content="Recherche : sample — Ma boutique">
 <meta property="og:description" content="Découvrez la boutique Ma boutique.">
-<meta property="og:url" content="https://canonical.example/search">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Recherche : sample — Ma boutique">
 <meta name="twitter:description" content="Découvrez la boutique Ma boutique.">

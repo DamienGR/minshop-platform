@@ -4375,3 +4375,36 @@ publication, le compte de service Google et la clé Umami, `fleet init` et
 `fleet repo` dans le dépôt de flotte, puis, par boutique, la montée du socle,
 un dépôt privé avec ses issues, la propriété Search Console partagée et
 `reportSince`.
+
+### 13.35 Ce que la vitrine dit aux moteurs de recherche
+
+Relevé par l'audit SEO d'une boutique en ligne, le 2026-11-28 : une copie en
+http, la plus grande liste du catalogue rattachée à l'accueil, le panier et la
+recherche indexables, les tris parcourus, un robots.txt qui interdit ce que
+llms.txt annonce. Damien a ouvert les tickets #273 à #277, #281 et #283, et
+demandé de les traiter le 2026-11-29. Aucun des jalons 0 à 10 n'avance.
+
+Pour le socle v0.14.0, sans migration, avec l'option que chaque ticket
+proposait :
+
+- #273 : `CANONICAL_ORIGIN` rendu depuis le domaine de l'environnement, vide
+  sans domaine ; sans valeur, l'origine de la requête, jamais en `http:` hors
+  du poste du développeur ; « Always Use HTTPS » à la section 4 de la
+  procédure de mise en ligne ;
+- #274 : le thème déclare un accueil vitrine dans `home.ts`
+  (`homeShowcase`) ; `/products` est alors son propre canonique et le sitemap
+  le liste ;
+- #275 : `noindex` pour une page, sans canonique : le panier, la recherche,
+  la 404 ;
+- #276 : `rel="nofollow"` sur les liens de tri ;
+- #281, première moitié : robots.txt ouvre `/api/products` et
+  `/api/checkout`, qui répondent `X-Robots-Tag: noindex`.
+
+Tenu par `src/features/seo/indexing.test.ts`, `robots.test.ts`,
+`sitemap.test.ts`, `src/features/storefront/showcase.test.ts`,
+`src/features/http/origin.test.ts`, `test/storefront/catalog.test.ts` (le
+thème actif aux deux adresses) et `test/integration/indexing.mjs`.
+
+Reste : #277 (`<lastmod>` du sitemap, avec une migration), #283 (une image
+de partage pour l'accueil, les catégories et les pages) et la seconde moitié
+de #281 (le réglage des robots d'IA), qui attendent des décisions.

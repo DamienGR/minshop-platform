@@ -15,6 +15,8 @@ import { buildProductCard } from '../../src/features/storefront/productCard';
 import type { CatalogPageModel } from '../../src/features/storefront/models';
 import type { ListedProduct } from '../../src/features/products/cardVariants';
 import { isShippedTheme, resolveTheme } from '../../scripts/themes.mjs';
+import { activeHomeShowcase } from '../../src/features/storefront/activeShowcase';
+import { homeDeclarationProblem, type HomeDeclaration } from '../../src/features/storefront/showcase';
 
 /** The core's own themes draw nothing from what the catalog model newly offers
  *  — category photos and sentences, the product put forward. A shop's own theme
@@ -94,6 +96,47 @@ describe('catalogRoute', () => {
     expect(catalogRoute('/')).toBe('home');
     expect(catalogRoute('/products')).toBe('products');
     expect(catalogRoute('/products/')).toBe('products');
+  });
+});
+
+// Ticket #274. `/products` names `/` as its canonical only while the two draw
+// the same list; a theme that draws something else at `/` says so in its
+// `home.ts`, and every theme on disk is held to the rule.
+const homeDeclarations = import.meta.glob<HomeDeclaration>('../../src/themes/*/home.ts', { eager: true });
+
+describe('a showcase home', () => {
+  const at = (base: string): CatalogPageModel =>
+    model({
+      route: catalogRoute(base),
+      sort: buildSortModel(base, 'newest', 'desc'),
+      pagination: buildPaginationModel(base, 1, 3, 'newest', 'desc'),
+    });
+  // Links are built from the path rendering: what the theme draws is the rest.
+  const drawn = (html: string) => html.replace(/href="[^"]*"/g, 'href=""');
+
+  it('is declared exactly when the theme draws something other than the list at /', async () => {
+    const home = drawn(await render(Catalog, at('/')));
+    const list = drawn(await render(Catalog, at('/products')));
+
+    expect(
+      activeHomeShowcase,
+      home === list
+        ? 'the theme draws the same list at / and /products: its home.ts must not declare a showcase'
+        : 'the theme draws something else at /: declare `export const homeShowcase = true` in its home.ts',
+    ).toBe(home !== list);
+  });
+
+  it('is declared true or false by every theme on disk that has a home.ts', () => {
+    for (const [path, declaration] of Object.entries(homeDeclarations)) {
+      expect(homeDeclarationProblem(declaration), path).toBeNull();
+    }
+  });
+
+  it('is declared by none of the shipped themes, which draw the list at /', () => {
+    const shippedShowcases = Object.entries(homeDeclarations)
+      .filter(([path]) => isShippedTheme(path.split('/').at(-2) ?? ''))
+      .filter(([, declaration]) => declaration.homeShowcase === true);
+    expect(shippedShowcases).toEqual([]);
   });
 });
 
@@ -316,6 +359,23 @@ describe('the store-owned catalog', () => {
     expect(html).not.toContain('href="/products/');
     expect(status).not.toBeNull();
     expect(status?.[1].trim().length).toBeGreaterThan(0);
+  });
+
+  it('asks crawlers not to follow the sort links, and leaves the pagination followed', async () => {
+    // Ticket #276: a sort is the same products in another order. The page
+    // links lead to products a crawler must find.
+    const html = await render(Catalog, model());
+    const links = [...html.matchAll(/<a\b[^>]*>/g)].map(([tag]) => ({
+      tag,
+      href: tag.match(/href="([^"]*)"/)?.[1] ?? '',
+    }));
+    const sorts = links.filter((link) => link.href.includes('sort=') && !link.href.includes('page='));
+    const pages = links.filter((link) => link.href.includes('page='));
+
+    expect(sorts.length).toBeGreaterThan(0);
+    expect(pages.length).toBeGreaterThan(0);
+    for (const link of sorts) expect(link.tag).toMatch(/\brel="nofollow"/);
+    for (const link of pages) expect(link.tag).not.toContain('nofollow');
   });
 
   it('keeps pagination a labelled landmark with rel hints', async () => {

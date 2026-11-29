@@ -11,6 +11,7 @@ import { storefrontIndexable } from '../features/storefront/indexable';
 import { vaultReady } from '../features/secrets/store';
 import { LANG, LOCALE, t } from '../features/i18n';
 import { documentTitle, META_DESCRIPTION_MAX } from '../features/seo/meta';
+import { documentIndexing } from '../features/seo/indexing';
 import { umamiTag } from '../features/audience/umami';
 import UmamiTracker from '../features/audience/UmamiTracker.astro';
 import StoreHeader from '#theme/Header.astro';
@@ -29,9 +30,13 @@ interface Props {
   /** Override the canonical URL. Used where two routes render the same content
    *  — the catalog is at both / and /products — so only one is indexable. */
   canonical?: string;
+  /** Keep this page out of search indexes (ticket #275): the cart, the search
+   *  results, the page not found. It then says `noindex, follow` and names no
+   *  canonical, `canonical` included (features/seo/indexing.ts). */
+  noindex?: boolean;
 }
 
-const { title, seoTitle, description, image, canonical: canonicalOverride } = Astro.props;
+const { title, seoTitle, description, image, canonical: canonicalOverride, noindex = false } = Astro.props;
 const config = getConfig();
 const { features } = config;
 // Runtime override (set by the setup wizard) wins over the build-time default.
@@ -81,11 +86,15 @@ const desc = [...(description ?? t('shell.meta.description', { boutique: storeNa
   .slice(0, META_DESCRIPTION_MAX)
   .join('');
 const origin = publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN);
-const canonical = canonicalOverride ?? new URL(Astro.url.pathname, origin).href;
 const ogImage = image ? new URL(image, origin).href : undefined;
 // Closed until it can take an order: a production is built in public, and a
 // half-entered catalogue indexed now is the one search results keep showing.
 const indexable = storefrontIndexable(Astro.locals.settings, vaultReady());
+// A page may also keep itself out (ticket #275): it then names no canonical.
+const indexing = documentIndexing({ storefrontIndexable: indexable, noindex });
+const canonical = indexing.canonical
+  ? (canonicalOverride ?? new URL(Astro.url.pathname, origin).href)
+  : undefined;
 // Umami, when the shop measures its audience (ADR 0034). The page's own
 // frontmatter has run by now, so a token page has already said `no-referrer`
 // on Astro.response — and keeps its URL from Umami as from any other site.
@@ -141,14 +150,14 @@ const shell = buildShellModel({
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <title>{pageTitle}</title>
     <meta name="description" content={desc} />
-    <link rel="canonical" href={canonical} />
-    {!indexable && <meta name="robots" content="noindex" />}
+    {canonical && <link rel="canonical" href={canonical} />}
+    {indexing.robots && <meta name="robots" content={indexing.robots} />}
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={storeName} />
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={desc} />
-    <meta property="og:url" content={canonical} />
+    {canonical && <meta property="og:url" content={canonical} />}
     {ogImage && <meta property="og:image" content={ogImage} />}
 
     <meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'} />
