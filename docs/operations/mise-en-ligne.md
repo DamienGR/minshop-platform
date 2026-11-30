@@ -168,6 +168,27 @@ défaire.
   ```
 
   Attendu : `301`, vers `https://<domaine>/products`.
+- [ ] **Robots d'IA** : AI Crawl Control, sur la même zone, dit ce que dit
+  `ai` dans `src/store.config.ts` (ticket #281, depuis `v0.15.0`). Chaque
+  robot que robots.txt range dans un groupe `Disallow: /` y est bloqué :
+  GPTBot, ClaudeBot et CCBot quand l'entraînement est refusé ;
+  OAI-SearchBot, ChatGPT-User, PerplexityBot, Claude-SearchBot, Claude-User
+  et Applebot quand les moteurs de réponse le sont. Les autres restent
+  autorisés : une zone nouvelle peut bloquer les robots d'IA d'emblée, ce
+  qu'une boutique sans réglage `ai` ne demande pas. Google-Extended et
+  Applebot-Extended ne parcourent rien, robots.txt parle seul pour eux. Ne
+  pas laisser Cloudflare gérer robots.txt : il écrirait ses propres groupes
+  et son propre `Content-Signal` devant ceux de la boutique. Le réglage
+  change par une pull request ; cet alignement suit le Deploy qui la met en
+  ligne. Contrôle :
+
+  ```sh
+  curl -s https://<domaine>/robots.txt | head -n 1
+  ```
+
+  Attendu : `User-agent: *`, ou `# Content signals (https://contentsignals.org) …`
+  quand le réglage refuse un usage : la première ligne est celle de la
+  boutique.
 
 ## 5. Installer et saisir sur B
 

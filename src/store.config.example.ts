@@ -61,6 +61,18 @@ export const storeOverrides: DeepPartial<SiteConfig> = {
   //
   // admin: { supportEmail: 'support@agence.example' },
   //
+  // What AI robots may do with the shop (ticket #281), all three open by
+  // default: `answerEngines` (read it to answer a question and cite it),
+  // `training` (collect its text and photos to train a model), `agentCheckout`
+  // (buy through the JSON checkout or the MCP endpoint). Refusing answer
+  // engines or training writes that family's group and a Content-Signal line
+  // in robots.txt; refusing `agentCheckout` takes the checkout and the MCP
+  // endpoint out of robots.txt and llms.txt. Cloudflare's AI Crawl Control
+  // says the same at the door: align it at the Deploy that brings the change
+  // (docs/operations/mise-en-ligne.md, section 4).
+  //
+  // ai: { training: false, agentCheckout: false },
+  //
   // Shipping (zones, rates, weight bands, free-over thresholds) is managed in
   // Admin → Livraison. The block that used to live here is only the default for a
   // brand-new store; editing it after the first Admin save has no effect.
