@@ -10,6 +10,7 @@ import { publicOrigin } from '../../features/http/origin';
 import { addCacheTags, productCacheTags } from '../../features/cache/tags';
 import { requestThemeTexts } from '../../features/themeTexts/request';
 import { t } from '../../features/i18n';
+import { shippingFor } from '../../features/shipping/effective';
 
 const loaded = await loadProductDetail(env.DB, {
   slug: Astro.params.slug,
@@ -20,6 +21,10 @@ const loaded = await loadProductDetail(env.DB, {
   currency: getConfig().currency,
   origin: publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN),
   pathname: Astro.url.pathname,
+  storeName: Astro.locals.settings?.storeName ?? getConfig().storeName,
+  // The rates the structured data announces, from the same configuration the
+  // checkout quotes (ticket #279).
+  shipping: shippingFor(Astro.locals.settings).config,
   // Read by middleware for the shell, in its batch (ticket #225).
   texts: requestThemeTexts(Astro.locals),
 });
@@ -46,6 +51,7 @@ if (loaded.backfillRelated) {
   <AdminEditLink href={productEditHref(model.id)} label={t('admin.products.storefrontEdit')} />
 
   <script is:inline type="application/ld+json" set:html={seo.jsonLd} />
+  <script is:inline type="application/ld+json" set:html={seo.breadcrumbJsonLd} />
 
   {/* Live price + hero image: reflect the chosen variant + checked add-ons, and
       the personalisation fields that go with them. No-JS

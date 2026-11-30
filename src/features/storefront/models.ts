@@ -335,6 +335,8 @@ export interface ProductSeoModel {
   imagePath: string;
   /** Serialized JSON-LD, already escaped for embedding in a script tag. */
   jsonLd: string;
+  /** The page's BreadcrumbList (ticket #279), serialized the same way. */
+  breadcrumbJsonLd: string;
 }
 
 export interface ProductDetailModel {

@@ -94,6 +94,9 @@ export interface ProductPageRows {
   /** Active products sharing a category, newest first, up to `relatedLimit`,
    *  each with its card variants. */
   related: ListedProduct[];
+  /** Every category a visitor can see: the product's breadcrumb walks it up
+   *  from its own (ticket #279). A few rows, in the same call. */
+  tree: Category[];
 }
 
 /** Everything a product page reads once its product is known. */
@@ -102,13 +105,14 @@ export async function readProductPageRows(
   productId: number,
   relatedLimit: number,
 ): Promise<ProductPageRows> {
-  const [categories, variants, extras, customFields, images, related] = await db.batch([
+  const [categories, variants, extras, customFields, images, related, tree] = await db.batch([
     categoriesForProductStatement(db, productId),
     listVariantsStatement(db, productId),
     listExtrasStatement(db, productId),
     listCustomFieldsStatement(db, productId),
     listProductImagesStatement(db, productId),
     db.prepare(withCardVariants(RELATED_PRODUCTS_SQL, 'created_at DESC')).bind(productId, relatedLimit),
+    listVisibleCategoriesStatement(db),
   ]);
   return {
     categories: rows<Category>(categories),
@@ -117,6 +121,7 @@ export async function readProductPageRows(
     customFields: rows<ProductCustomField>(customFields),
     images: rows<ProductImageRow>(images),
     related: rows<ListedProduct>(related),
+    tree: rows<Category>(tree),
   };
 }
 

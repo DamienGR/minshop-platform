@@ -20,6 +20,9 @@ import { buildCategorySortModel, categorySortParams } from '../../features/store
 import { catalogPath } from '../../features/settings/home';
 import { addCacheTags, productCacheTags } from '../../features/cache/tags';
 import { t } from '../../features/i18n';
+import { renderMarkdown } from '../../features/pages/markdown';
+import { breadcrumbList, jsonLdText } from '../../features/seo/structuredData';
+import { publicOrigin } from '../../features/http/origin';
 
 const { slug } = Astro.params;
 // A hidden category, or one under it, is a 404 like a draft page (ticket #240).
@@ -80,8 +83,21 @@ const hrefFor = (p: number) =>
     ...categorySortParams(sortQuery, ordered),
     page: p > 1 ? p : undefined,
   });
+// Rendered by the storefront's one renderer, as a product description is
+// (invariant 11): raw HTML escaped, no page-only blocks.
+const pageTextHtml =
+  category.page_text && page === 1
+    ? renderMarkdown(category.page_text, { baseUrl: getConfig().images.baseUrl })
+    : null;
 // The catalog is at / until the home page is pointed elsewhere.
 const shopHref = catalogPath(Astro.locals.settings?.homePage);
+// The breadcrumb below, for search engines (ticket #279).
+const breadcrumb = jsonLdText(
+  breadcrumbList(publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN), [
+    { name: t('shell.nav.store'), path: shopHref },
+    ...trail.map((c) => ({ name: c.name, path: `/categories/${c.slug}` })),
+  ]),
+);
 ---
 
 <Layout
@@ -89,6 +105,7 @@ const shopHref = catalogPath(Astro.locals.settings?.homePage);
   seoTitle={category.seo_title}
   description={category.seo_description ?? undefined}
 >
+  <script is:inline type="application/ld+json" set:html={breadcrumb} />
   <nav class="mb-4 flex flex-wrap gap-x-2 text-xs uppercase tracking-widest text-faint">
     <a href={shopHref} class="hover:text-accent">{t('shell.nav.store')}</a>
     {
@@ -146,4 +163,9 @@ const shopHref = catalogPath(Astro.locals.settings?.homePage);
   </ul>
 
   <Pagination page={page} totalPages={totalPages} hrefFor={hrefFor} />
+
+  {/* The page's own text (Admin → Catégories, ticket #282), under the grid:
+      the products first, the words for search engines and the curious. On
+      the first page only, so the pages after it do not repeat it. */}
+  {pageTextHtml && <div class="markdown-content mt-16 max-w-prose text-muted" set:html={pageTextHtml} />}
 </Layout>

@@ -14,6 +14,9 @@ import { documentTitle, META_DESCRIPTION_MAX } from '../features/seo/meta';
 import { documentIndexing } from '../features/seo/indexing';
 import { umamiTag } from '../features/audience/umami';
 import UmamiTracker from '../features/audience/UmamiTracker.astro';
+import { deliveryCountries, jsonLdText, storeGraph } from '../features/seo/structuredData';
+import { shippingFor } from '../features/shipping/effective';
+import { mediaUrl } from '../features/media/url';
 import StoreHeader from '#theme/Header.astro';
 import StoreFooter from '#theme/Footer.astro';
 import '../styles/global.css';
@@ -104,6 +107,21 @@ const audience = umamiTag(Astro.locals.settings?.umami, {
   canonicalHost: env.CANONICAL_ORIGIN ? new URL(origin).hostname : null,
 });
 
+// Who sells, on every page (ticket #279): the shop and its site, its logo, its
+// pages elsewhere and what it takes back — the last only once the merchant
+// has said, and for the countries it delivers to.
+const returnPolicy = Astro.locals.settings?.returnPolicy ?? null;
+const storeData = jsonLdText(
+  storeGraph({
+    origin,
+    storeName,
+    logoUrl: logoImageKey ? new URL(mediaUrl(logoImageKey, config.images.baseUrl), origin).href : null,
+    sameAs: Astro.locals.settings?.sameAs ?? [],
+    returnPolicy,
+    countries: returnPolicy ? deliveryCountries(shippingFor(Astro.locals.settings).config) : [],
+  }),
+);
+
 // The header and footer are store-owned, so they receive a model rather than
 // request context. Built from values middleware already loaded — no extra D1
 // read, on routes (checkout, pay) least able to afford one. The theme's texts
@@ -164,6 +182,7 @@ const shell = buildShellModel({
     <meta name="twitter:title" content={pageTitle} />
     <meta name="twitter:description" content={desc} />
     {ogImage && <meta name="twitter:image" content={ogImage} />}
+    <script is:inline type="application/ld+json" set:html={storeData} />
 
     {/* Progressive image reveal, site-wide. The marker class is added in <head>,
         before any image markup is parsed, so incomplete images start on their

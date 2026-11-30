@@ -27,6 +27,7 @@ const product: Product = {
   tags: null,
   seo_title: null,
   seo_description: null,
+  updated_at: null,
   created_at: '2026-06-18 00:00:00',
 };
 

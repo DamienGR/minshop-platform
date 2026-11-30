@@ -200,6 +200,34 @@ voient les clients. Ensuite, dans Admin → Réglages :
   déploiement. Et le reçu de Stripe, à décider
   avec lui : la boutique envoie déjà le sien, et Stripe en ajoute un second si
   « Paiements réussis » est activé dans ses E-mails aux clients ;
+- [ ] **Référencement** → **Robots d’IA** : le choix du commerçant pour les
+  moteurs de réponse, l'entraînement et l'achat par agent, enregistré
+  (ticket #281). robots.txt et llms.txt le disent ; tant que rien n'est
+  enregistré, robots.txt laisse tout lire sans rien dire de l'IA. Puis le
+  même choix à la porte : dans Cloudflare, la zone du domaine → **AI Crawl
+  Control** (anciennement « Block AI bots »), que Cloudflare propose
+  d'activer sur une zone nouvelle. Laissé tel quel, il peut refuser à la
+  porte ce que robots.txt autorise. Contrôle :
+
+  ```sh
+  curl -s https://<domaine>/robots.txt
+  curl -s https://<domaine>/llms.txt | grep -c '^## For agents'
+  ```
+
+  Attendu : `Content-Signal` et un groupe par famille refusée dans le
+  premier, et `1` dans le second si l'achat par agent est ouvert, `0` sinon ;
+- [ ] **Référencement** → **Votre boutique dans Google** : ses pages sur
+  d'autres sites, le délai de préparation et les retours, tels que le
+  commerçant les tient (ticket #279). Vides, les fiches n'annoncent ni délai
+  ni retours ; les frais de port, eux, viennent des zones de livraison.
+  Contrôle : une fiche d'un article expédié passée au test des résultats
+  enrichis de Google (`https://search.google.com/test/rich-results`), qui
+  doit lire une « Fiche de marchand » sans erreur, et un `OnlineStore` :
+
+  ```sh
+  curl -s https://<domaine>/ | grep -o '"@type":"OnlineStore"'
+  ```
+
 - [ ] les **pages légales** écrites par le commerçant, relues par un conseil
   et publiées, le menu du pied de page. La page affiche son titre : le texte
   ne le répète pas en `# Titre`, sans quoi il paraît deux fois (les squelettes

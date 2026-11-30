@@ -430,6 +430,39 @@ describe('un import réel, contre les migrations du dépôt', () => {
     }
   });
 
+  it('renomme un produit sans abîmer l’index de recherche (migrations 0003 et 0067)', () => {
+    // The date of last change (migration 0067) is written by a trigger that
+    // updates the product again from inside the update that renamed it. The
+    // search index's own trigger used to fire for that nested update too,
+    // before it had seen the new name, and SQLite refused the rename — the
+    // admin's, the import's, any: « database disk image is malformed ».
+    const rename = (name) => ({ sql: "UPDATE products SET name = ? WHERE sku = 'LAMP-01'", params: [name] });
+    const file = catalogue([row({ sku: 'LAMP-01', name: 'Lampe', slug: 'lampe', description: 'Une lampe de chevet.' })]);
+    try {
+      const result = scenario({
+        imports: [
+          { csv: file.file, options: {} },
+          { csv: file.file, options: {}, before: [rename('Renommée après la sauvegarde'), rename('Lampe zigzag')] },
+        ],
+        queries: {
+          integrity: "INSERT INTO products_fts(products_fts) VALUES ('integrity-check')",
+          back: "SELECT rowid FROM products_fts WHERE products_fts MATCH 'lampe'",
+          gone: "SELECT rowid FROM products_fts WHERE products_fts MATCH 'zigzag OR sauvegarde'",
+          dated: "SELECT updated_at FROM products WHERE sku = 'LAMP-01'",
+        },
+      });
+
+      // The import puts the file's name back: a third rename, through the index.
+      expect(result.runs[1].summary).toMatchObject({ productsUpdated: 1 });
+      expect(result.catalogue[0].name).toBe('Lampe');
+      expect(result.queries.back).toHaveLength(1);
+      expect(result.queries.gone).toHaveLength(0);
+      expect(result.queries.dated[0].updated_at).toMatch(/^\d{4}-\d{2}-\d{2} /);
+    } finally {
+      file.cleanup();
+    }
+  });
+
   it('reprend après une interruption et converge sur le même catalogue', () => {
     const complete = scenario({ csv: WITNESS, options: { createCategories: true } });
     // Cut the first run a third of the way through its statements: some rows are

@@ -23,6 +23,7 @@ cache-control: private, no-store
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Configurer les paiements — Ma boutique">
 <meta name="twitter:description" content="Comment activer un moyen de paiement.">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"OnlineStore","@id":"https://canonical.example/#organization","name":"Ma boutique","url":"https://canonical.example/"},{"@type":"WebSite","@id":"https://canonical.example/#website","name":"Ma boutique","url":"https://canonical.example/","inLanguage":"fr","publisher":{"@id":"https://canonical.example/#organization"}}]}</script>
 <script>
       document.documentElement.classList.add('image-fade-enabled');
       const finishImageFade = (event) => {

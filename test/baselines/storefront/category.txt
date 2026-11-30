@@ -24,6 +24,7 @@ cache-tag: catalog,product:prod_<id>,product:prod_<id>,product:prod_<id>,product
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Apparel — Ma boutique">
 <meta name="twitter:description" content="Découvrez la boutique Ma boutique.">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"OnlineStore","@id":"https://canonical.example/#organization","name":"Ma boutique","url":"https://canonical.example/"},{"@type":"WebSite","@id":"https://canonical.example/#website","name":"Ma boutique","url":"https://canonical.example/","inLanguage":"fr","publisher":{"@id":"https://canonical.example/#organization"}}]}</script>
 <script>
       document.documentElement.classList.add('image-fade-enabled');
       const finishImageFade = (event) => {
@@ -95,6 +96,7 @@ cache-tag: catalog,product:prod_<id>,product:prod_<id>,product:prod_<id>,product
 </div>
 </header>
 <main class="page-shell">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Boutique","item":"https://canonical.example/"},{"@type":"ListItem","position":2,"name":"Apparel","item":"https://canonical.example/categories/apparel"}]}</script>
 <nav class="mb-4 flex flex-wrap gap-x-2 text-xs uppercase tracking-widest text-faint">
 <a href="/" class="hover:text-accent">Boutique</a>
 <span class="flex gap-x-2">
