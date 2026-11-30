@@ -37,6 +37,15 @@ Pour arrêter la mesure, videz les deux champs et enregistrez.
 
 La section **Référencement** dit aux moteurs de recherche et aux robots d’intelligence artificielle ce qu’ils peuvent faire de la boutique.
 
+**Votre boutique dans Google** : ce que vos fiches disent à Google en plus du nom, du prix et des photos. Google le montre sous vos produits, dans ses résultats et dans Google Shopping. Chaque champ peut rester vide : la boutique n’annonce alors rien à sa place.
+
+1. **Vos pages sur d’autres sites** : une adresse par ligne, qui commence par https:// (Instagram, Facebook, Etsy…). Google relie ces pages à la boutique.
+2. **Délai de préparation** : le nombre de jours ouvrés entre la commande et l’envoi du colis, de… à… Les frais de port affichés à côté sont ceux de vos zones de livraison (**Livraison**), pour l’article seul, et le passage à la livraison offerte y compte.
+3. **Retours acceptés pendant** : le nombre de jours qu’a l’acheteur pour renvoyer un article, quatorze au moins (le délai légal de rétractation), et les **Frais de retour** : à la charge de l’acheteur, ou offerts par la boutique. Un article personnalisé est annoncé sans retour, comme la loi le permet. Un article qui ne s’expédie pas, comme une carte cadeau envoyée par e-mail, n’annonce ni frais de port ni retours.
+4. Cliquez sur **Enregistrer**.
+
+Google peut mettre quelques semaines à afficher ces informations. Le rapport « Fiches de marchand » de la Search Console dit ce qu’il en a lu.
+
 **Robots d’IA** : trois cases, cochées tant que vous n’avez rien choisi.
 
 - **Laisser les moteurs de réponse et les assistants lire la boutique** : ChatGPT, Perplexity, Claude ou Siri peuvent lire vos pages pour répondre à quelqu’un, et citer la boutique avec un lien.

@@ -37,6 +37,8 @@ const rows = {
   extras: [] as Array<Record<string, unknown>>,
   customFields: [] as Array<Record<string, unknown>>,
   images: [] as Array<Record<string, unknown>>,
+  categories: [] as Array<Record<string, unknown>>,
+  tree: [] as Array<Record<string, unknown>>,
 };
 
 vi.mock('../../src/features/products/db', () => ({
@@ -45,12 +47,13 @@ vi.mock('../../src/features/products/db', () => ({
 // The page's other reads are one D1 batch (reads.ts).
 vi.mock('../../src/features/storefront/reads', () => ({
   readProductPageRows: vi.fn(async () => ({
-    categories: [],
+    categories: rows.categories,
     variants: rows.variants,
     extras: rows.extras,
     customFields: rows.customFields,
     images: rows.images,
     related: [],
+    tree: rows.tree,
   })),
 }));
 vi.mock('../../src/features/search', () => ({
@@ -63,7 +66,7 @@ vi.mock('../../src/features/payments', () => ({
 
 const { loadProductDetail } = await import('../../src/features/storefront/productDetail');
 
-const load = (options: { texts?: Record<string, { text: string; html: string | null }> } = {}) =>
+const load = (options: Partial<Parameters<typeof loadProductDetail>[1]> = {}) =>
   loadProductDetail({} as D1Database, {
     slug: 'sample-tee',
     searchParams: new URLSearchParams(),
@@ -73,6 +76,7 @@ const load = (options: { texts?: Record<string, { text: string; html: string | n
     currency: 'usd',
     origin: 'https://shop.example.com',
     pathname: '/products/sample-tee',
+    storeName: 'Atelier Fil',
     ...options,
   });
 
@@ -122,12 +126,16 @@ const galleryRow = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const baseProduct = { ...rows.product };
+
 beforeEach(() => {
-  rows.product = { ...rows.product, public_id: 'prod_k7m2qx8vn6', active: 1 };
+  rows.product = { ...baseProduct };
   rows.variants = [];
   rows.extras = [];
   rows.customFields = [];
   rows.images = [];
+  rows.categories = [];
+  rows.tree = [];
 });
 
 describe('loadProductDetail public-ID policy', () => {
@@ -321,5 +329,208 @@ describe('the theme’s texts on the product page', () => {
 
     const bare = await load();
     expect(bare.status === 'ok' && bare.model.texts).toEqual({});
+  });
+});
+
+// Tickets #278 and #279: the page's structured data says what the page says —
+// every price, every photo — and the terms the shop set, never more.
+describe('the product page’s structured data', () => {
+  const jsonLd = async (options: Partial<Parameters<typeof loadProductDetail>[1]> = {}) => {
+    const loaded = await load(options);
+    if (loaded.status !== 'ok') throw new Error('not found');
+    return JSON.parse(loaded.seo.jsonLd);
+  };
+  const settings = (fields: Record<string, unknown>) => fields as never;
+  const shipping = {
+    enabled: true,
+    zones: [
+      {
+        name: 'France',
+        countries: ['FR', 'MC'],
+        rates: [
+          { label: 'Colissimo', pricing: { type: 'flat' as const, amountCents: 490 } },
+          { label: 'Retrait', pricing: { type: 'pickup' as const, amountCents: 0 } },
+        ],
+        freeOverCents: 6000,
+      },
+      {
+        name: 'Europe',
+        countries: ['BE', 'DE', 'FR'],
+        rates: [{ label: 'Colis', pricing: { type: 'weight' as const, bands: [{ upToGrams: null, amountCents: 1290 }] } }],
+        freeOverCents: null,
+      },
+      { name: 'Monde', countries: ['*'], rates: [{ label: 'Monde', amountCents: 2500 }], freeOverCents: null },
+    ],
+  };
+
+  it('is a Product with one Offer when there is no variant, the shop as brand and seller', async () => {
+    const data = await jsonLd();
+    expect(data).toEqual({
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: 'Sample Tee',
+      description: 'A shirt.',
+      url: 'https://shop.example.com/products/sample-tee',
+      image: ['https://shop.example.com/images/media/tee.jpg'],
+      brand: { '@type': 'Brand', name: 'Atelier Fil' },
+      sku: 'prod_k7m2qx8vn6',
+      offers: {
+        '@type': 'Offer',
+        price: '24.00',
+        priceCurrency: 'USD',
+        availability: 'https://schema.org/InStock',
+        url: 'https://shop.example.com/products/sample-tee',
+        itemCondition: 'https://schema.org/NewCondition',
+        seller: { '@id': 'https://shop.example.com/#organization' },
+      },
+    });
+  });
+
+  it('takes the catalogue SKU when there is one, and leaves out a photo it does not have', async () => {
+    rows.product = { ...rows.product, sku: 'TEE-01', image_key: null };
+    const data = await jsonLd();
+    expect(data.sku).toBe('TEE-01');
+    expect(data).not.toHaveProperty('image');
+  });
+
+  it('lists every photo of the gallery, the merchant’s first first, once each', async () => {
+    rows.images = [
+      galleryRow({ image_key: 'media/tee.jpg' }),
+      galleryRow({ id: 12, public_id: 'pimg_eeeeeeeeee', image_key: 'media/tee-back.jpg' }),
+    ];
+    expect((await jsonLd()).image).toEqual([
+      'https://shop.example.com/images/media/tee.jpg',
+      'https://shop.example.com/images/media/tee-back.jpg',
+    ]);
+  });
+
+  it('is a ProductGroup with an Offer per variant: its price, its stock, its photo (ticket #278)', async () => {
+    rows.images = [galleryRow({ id: 12, public_id: 'pimg_eeeeeeeeee', image_key: 'media/tee-back.jpg' })];
+    rows.variants = [
+      variant({ label: 'Papillons', price_cents: 3000, stock: 0 }),
+      variant({ id: 8, public_id: 'var_bbbbbbbbbb', label: 'Fleurs', price_cents: 3300, sku: 'TEE-F', image_id: 12 }),
+      variant({ id: 9, public_id: 'var_cccccccccc', label: 'Étoiles', price_cents: 3500 }),
+    ];
+    const data = await jsonLd();
+    expect(data['@type']).toBe('ProductGroup');
+    expect(data.productGroupID).toBe('prod_k7m2qx8vn6');
+    expect(data).not.toHaveProperty('offers');
+    expect(
+      data.hasVariant.map((v: Record<string, any>) => [v.name, v.sku, v.image, v.offers.price, v.offers.availability]),
+    ).toEqual([
+      ['Sample Tee — Papillons', 'var_aaaaaaaaaa', 'https://shop.example.com/images/media/tee.jpg', '30.00', 'https://schema.org/OutOfStock'],
+      ['Sample Tee — Fleurs', 'TEE-F', 'https://shop.example.com/images/media/tee-back.jpg', '33.00', 'https://schema.org/InStock'],
+      ['Sample Tee — Étoiles', 'var_cccccccccc', 'https://shop.example.com/images/media/tee.jpg', '35.00', 'https://schema.org/InStock'],
+    ]);
+  });
+
+  it('says what one parcel costs, zone by zone, as the checkout would quote it (ticket #279)', async () => {
+    const data = await jsonLd({ shipping, settings: settings({ handlingDays: { min: 1, max: 3 } }) });
+    expect(data.offers.shippingDetails).toEqual({
+      '@type': 'OfferShippingDetails',
+      '@id': 'https://shop.example.com/products/sample-tee#shipping-1-490',
+      shippingRate: { '@type': 'MonetaryAmount', value: 4.9, currency: 'USD' },
+      // France is priced in the first zone it is listed in; the weight-priced
+      // zone needs a weight the product does not have; « * » names no country.
+      shippingDestination: [
+        { '@type': 'DefinedRegion', addressCountry: 'FR' },
+        { '@type': 'DefinedRegion', addressCountry: 'MC' },
+      ],
+      deliveryTime: {
+        '@type': 'ShippingDeliveryTime',
+        handlingTime: { '@type': 'QuantitativeValue', minValue: 1, maxValue: 3, unitCode: 'DAY' },
+      },
+    });
+
+    rows.product = { ...rows.product, weight_grams: 300, price_cents: 6500 };
+    const zones = (await jsonLd({ shipping })).offers.shippingDetails;
+    expect(zones.map((zone: Record<string, any>) => [zone['@id'], zone.shippingRate.value])).toEqual([
+      // Free from 60 € in France: a 65 € article travels free.
+      ['https://shop.example.com/products/sample-tee#shipping-1-0', 0],
+      ['https://shop.example.com/products/sample-tee#shipping-2-1290', 12.9],
+    ]);
+    expect(zones[1].shippingDestination).toEqual([
+      { '@type': 'DefinedRegion', addressCountry: 'BE' },
+      { '@type': 'DefinedRegion', addressCountry: 'DE' },
+    ]);
+    expect(zones[0]).not.toHaveProperty('deliveryTime');
+  });
+
+  it('says nothing of shipping or returns for an article never posted', async () => {
+    rows.product = { ...rows.product, requires_shipping: 0 };
+    const data = await jsonLd({ shipping, settings: settings({ returnPolicy: { days: 14, fees: 'customer' } }) });
+    expect(data.offers).not.toHaveProperty('shippingDetails');
+    expect(data.offers).not.toHaveProperty('hasMerchantReturnPolicy');
+  });
+
+  it('says nothing of shipping when it is switched off, nor of returns before the merchant set them', async () => {
+    const data = await jsonLd({ shipping: { ...shipping, enabled: false } });
+    expect(data.offers).not.toHaveProperty('shippingDetails');
+    expect((await jsonLd({ shipping })).offers).not.toHaveProperty('hasMerchantReturnPolicy');
+  });
+
+  it('carries the merchant’s return policy, for the countries the shop names', async () => {
+    const data = await jsonLd({ shipping, settings: settings({ returnPolicy: { days: 30, fees: 'free' } }) });
+    expect(data.offers.hasMerchantReturnPolicy).toEqual({
+      '@type': 'MerchantReturnPolicy',
+      '@id': 'https://shop.example.com/#returns',
+      applicableCountry: ['FR', 'MC', 'BE', 'DE'],
+      returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+      merchantReturnDays: 30,
+      returnMethod: 'https://schema.org/ReturnByMail',
+      returnFees: 'https://schema.org/FreeReturn',
+    });
+  });
+
+  it('takes back no personalised article, but one whose text goes with an option is not one', async () => {
+    const terms = { shipping, settings: settings({ returnPolicy: { days: 14, fees: 'customer' } }) };
+    rows.customFields = [customField()];
+    expect((await jsonLd(terms)).offers.hasMerchantReturnPolicy).toEqual({
+      '@type': 'MerchantReturnPolicy',
+      '@id': 'https://shop.example.com/#no-returns',
+      applicableCountry: ['FR', 'MC', 'BE', 'DE'],
+      returnPolicyCategory: 'https://schema.org/MerchantReturnNotPermitted',
+    });
+
+    rows.extras = [extra()];
+    rows.customFields = [customField({ extra_id: 9, extra_public_id: 'xtra_cccccccccc' })];
+    expect((await jsonLd(terms)).offers.hasMerchantReturnPolicy.returnPolicyCategory).toBe(
+      'https://schema.org/MerchantReturnFiniteReturnWindow',
+    );
+  });
+
+  it('defines shared terms on the first variant and names them by @id on the next', async () => {
+    rows.variants = [variant(), variant({ id: 8, public_id: 'var_bbbbbbbbbb', label: 'Large' })];
+    const data = await jsonLd({ shipping, settings: settings({ returnPolicy: { days: 14, fees: 'customer' } }) });
+    const [first, second] = data.hasVariant.map((v: Record<string, any>) => v.offers);
+    expect(first.shippingDetails['@type']).toBe('OfferShippingDetails');
+    expect(second.shippingDetails).toEqual({ '@id': first.shippingDetails['@id'] });
+    expect(second.hasMerchantReturnPolicy).toEqual({ '@id': 'https://shop.example.com/#returns' });
+  });
+
+  it('has the breadcrumb a theme draws, through the deepest of its categories', async () => {
+    const category = (id: number, name: string, parent_id: number | null) => ({ id, name, slug: name.toLowerCase(), parent_id });
+    rows.tree = [category(1, 'Sacs', null), category(2, 'Bananes', 1), category(3, 'Cadeaux', null)];
+    rows.categories = [category(2, 'Bananes', 1), category(3, 'Cadeaux', null)];
+    const loaded = await load();
+    if (loaded.status !== 'ok') throw new Error('not found');
+    expect(JSON.parse(loaded.seo.breadcrumbJsonLd)).toEqual({
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Boutique', item: 'https://shop.example.com/' },
+        { '@type': 'ListItem', position: 2, name: 'Sacs', item: 'https://shop.example.com/categories/sacs' },
+        { '@type': 'ListItem', position: 3, name: 'Bananes', item: 'https://shop.example.com/categories/bananes' },
+        { '@type': 'ListItem', position: 4, name: 'Sample Tee', item: 'https://shop.example.com/products/sample-tee' },
+      ],
+    });
+  });
+
+  it('keeps a name from closing its script', async () => {
+    rows.product = { ...rows.product, name: '</script><script>alert(1)</script>' };
+    const loaded = await load();
+    if (loaded.status !== 'ok') throw new Error('not found');
+    expect(loaded.seo.jsonLd).not.toContain('<');
+    expect(loaded.seo.breadcrumbJsonLd).not.toContain('<');
   });
 });

@@ -4408,3 +4408,52 @@ thème actif aux deux adresses) et `test/integration/indexing.mjs`.
 Reste : #277 (`<lastmod>` du sitemap, avec une migration), #283 (une image
 de partage pour l'accueil, les catégories et les pages) et la seconde moitié
 de #281 (le réglage des robots d'IA), qui attendent des décisions.
+
+### 13.36 Les prix, les dates et les conditions que lisent les moteurs
+
+Suite de l'audit du 2026-11-28 : Damien a demandé le 2026-11-30 de traiter
+les tickets #277 à #282. Aucun des jalons 0 à 10 n'avance. Deux migrations,
+0066 et 0067.
+
+- #280 : llms.txt et `/api/products` disent le prix de la fiche, le plus bas
+  des variantes, avec « from » (llms.txt) ou `price_varies` (JSON) quand il
+  varie (`features/products/displayPrice.ts`, une règle pour toutes les
+  surfaces) ;
+- #281, seconde moitié : Réglages → Référencement → Robots d'IA, trois cases
+  (moteurs de réponse, entraînement, achat par agent). Tant que rien n'est
+  enregistré, robots.txt reste celui d'avant, sans `Content-Signal` ;
+- #282 : le texte long d'une catégorie (migration 0066), en Markdown, sous
+  sa grille, sur sa première page ;
+- #277 : `<lastmod>` au sitemap. `updated_at` des produits et des catégories
+  (migration 0067) bouge par déclencheurs SQL pour un UPDATE ou un DELETE
+  qu'un visiteur verrait, le stock seulement entre « en stock » et « épuisé »,
+  et par le code pour un INSERT : un déclencheur d'INSERT daterait chaque
+  ligne qu'une restauration remet, et sa preuve échouerait. Les lignes
+  existantes restent sans date jusqu'à leur prochain changement. Le
+  déclencheur de l'index de recherche (migration 0003) ne suit plus que le nom
+  et la description : il se déclenchait aussi pour la date, au milieu du
+  renommage, et SQLite refusait de renommer un produit ;
+- #278 : `ProductGroup` et une `Offer` par variante, son prix, son stock, sa
+  photo, au lieu de l'`AggregateOffer` du ticket (choix de Damien : les
+  fiches de marchand de Google la refusent) ; toutes les photos de la
+  galerie ; pas de photo plutôt que l'image d'attente ;
+- #279 : le graphe `OnlineStore` + `WebSite` sur chaque page, `BreadcrumbList`
+  sur les catégories et les fiches, `brand`, `sku`, `itemCondition` et
+  `seller` sur chaque offre. Réglages → Référencement → Votre boutique dans
+  Google : les pages ailleurs (`sameAs`), le délai de préparation
+  (`handlingTime`) et les retours (`hasMerchantReturnPolicy`, quatorze jours
+  au moins, refusés pour un article dont chaque achat porte un texte
+  obligatoire). Les frais de port (`shippingDetails`) sont, zone par zone, la
+  livraison à domicile la moins chère que la caisse compterait pour l'article
+  seul ; une zone « * », une zone au poids pour un article sans poids, le
+  retrait et le relais n'en annoncent pas.
+
+Tenu par `displayPrice.test.ts`, `llms.test.ts`, `robots.test.ts`,
+`sitemap.test.ts`, `merchant.test.ts`, `structuredData.test.ts`,
+`test/storefront/productDetailLoader.test.ts`, `test/integration/indexing.mjs`,
+`test/integration/lastmod.mjs` (les déclencheurs contre un vrai D1, et une
+restauration qui remet les dates telles quelles) et `catalog.test.mjs` (un
+renommage contre SQLite, l'index de recherche intact).
+
+Reste : le délai d'acheminement (`transitTime`), qui dépend de la zone et
+demanderait un champ par zone dans Admin → Livraison, et #283.
