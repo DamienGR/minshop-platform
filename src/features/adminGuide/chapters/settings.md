@@ -33,6 +33,18 @@ Ne sont jamais comptées : les pages de l’administration, celles d’une com
 
 Pour arrêter la mesure, videz les deux champs et enregistrez.
 
+### Référencement
+
+La section **Référencement** dit aux moteurs de recherche et aux robots d’intelligence artificielle ce qu’ils peuvent faire de la boutique.
+
+**Robots d’IA** : trois cases, cochées tant que vous n’avez rien choisi.
+
+- **Laisser les moteurs de réponse et les assistants lire la boutique** : ChatGPT, Perplexity, Claude ou Siri peuvent lire vos pages pour répondre à quelqu’un, et citer la boutique avec un lien.
+- **Laisser les robots d’entraînement copier la boutique** : vos textes et vos fiches peuvent servir à entraîner des modèles d’IA. Décochée, la boutique le leur refuse. Google Recherche, lui, lit la boutique quoi que vous choisissiez.
+- **Inviter les agents à acheter** : un agent peut commander pour quelqu’un sans passer par les pages. Décochée, la boutique ne le propose plus.
+
+Cliquez sur **Enregistrer** : votre choix est écrit dans le fichier robots.txt de la boutique, que les robots lisent avant tout. Cloudflare peut aussi refuser des robots avant même la boutique : demandez à la personne qui s’occupe de votre boutique de l’accorder à votre choix.
+
 ### Accès de l’agence
 
 La personne qui s’occupe de votre boutique peut entrer dans l’administration sans connaître votre mot de passe : avec un jeton à usage unique, valable un quart d’heure, que seul le compte d’hébergement de la boutique permet de créer. Il ouvre une session de 8 heures. Votre mot de passe ne change pas, et vous restez connecté.

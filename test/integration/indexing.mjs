@@ -144,6 +144,27 @@ try {
     }
   });
 
+  await check('robots.txt and llms.txt say the merchant’s AI policy once chosen (ticket #281)', async () => {
+    const before = await page('/robots.txt');
+    assert.ok(!before.includes('Content-Signal'), 'a Content-Signal nobody chose');
+    assert.ok((await page('/llms.txt')).includes('\n## For agents\n'), 'llms.txt invites no agent by default');
+    // Answer engines yes, training no, no agent purchase.
+    await setting('ai_policy', '1,0,0');
+    try {
+      const body = await page('/robots.txt');
+      assert.ok(body.includes('Content-Signal: search=yes, ai-input=yes, ai-train=no'), body);
+      assert.match(body, /\nUser-agent: GPTBot\n(User-agent: [^\n]+\n)*Disallow: \/\n/, 'GPTBot is not refused');
+      assert.ok(!body.includes('User-agent: Claude-User'), 'an answer engine refused');
+      assert.ok(!body.includes('Allow: /api/'), 'the API stays open while llms.txt announces none of it');
+      const llms = await page('/llms.txt');
+      assert.ok(!llms.includes('## For agents'), 'llms.txt still invites agents to buy');
+      assert.ok(!llms.includes(`${ORIGIN}/api/checkout`), 'llms.txt still names the checkout');
+      assert.ok(llms.includes(`${ORIGIN}/sitemap.xml`), 'llms.txt lost the sitemap');
+    } finally {
+      await db.prepare("DELETE FROM settings WHERE key = 'ai_policy'").run();
+    }
+  });
+
   console.log('Une requête en http');
 
   await check('names the https address in the canonical, the sitemap and robots.txt', async () => {

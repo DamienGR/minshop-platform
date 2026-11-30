@@ -22,6 +22,7 @@ export const settings = {
   'admin.settings.section.contact': 'Formulaire de contact',
   'admin.settings.section.agencyAccess': 'Accès de l’agence',
   'admin.settings.section.audience': 'Mesure d’audience',
+  'admin.settings.section.seo': 'Référencement',
   'admin.settings.flash.updated': 'Réglages enregistrés.',
   'admin.settings.inlineSave.saved': 'Enregistré ✓',
   'admin.settings.inlineSave.failed': 'Échec de l’enregistrement — réessayez',
@@ -328,6 +329,19 @@ export const settings = {
   'admin.settings.contact.error.duplicateReason': 'Deux motifs sont identiques.',
   'admin.settings.contact.error.email': 'Le formulaire reste hors service : configurez d’abord l’envoi d’e-mails.',
   'admin.settings.contact.error.noRecipient': 'Le formulaire reste hors service : indiquez un destinataire, ici ou dans E-mail.',
+
+  // ─── Référencement : robots d’IA (ticket #281) ─────────────────────────────────
+  'admin.settings.seo.intro': 'Ce que la boutique dit à Google et aux robots d’intelligence artificielle, en plus de ses pages.',
+  'admin.settings.seo.ai.heading': 'Robots d’IA',
+  'admin.settings.seo.ai.intro': 'Ce que les robots d’intelligence artificielle peuvent faire de la boutique. Le fichier robots.txt leur dit ce qu’ils peuvent lire, et llms.txt ce qu’ils peuvent faire. Google Recherche lit la boutique quoi que vous choisissiez.',
+  'admin.settings.seo.ai.unset': 'Pas encore choisi : la boutique laisse tout lire, sans rien dire de l’IA. Enregistrez pour écrire votre choix.',
+  'admin.settings.seo.ai.answers': 'Laisser les moteurs de réponse et les assistants lire la boutique',
+  'admin.settings.seo.ai.answersHelp': 'ChatGPT, Perplexity, Claude ou Siri, quand ils cherchent une réponse ou lisent une page à la demande de quelqu’un. Ils citent alors la boutique, avec un lien.',
+  'admin.settings.seo.ai.training': 'Laisser les robots d’entraînement copier la boutique',
+  'admin.settings.seo.ai.trainingHelp': 'Ce qu’ils lisent sert à entraîner des modèles d’IA, sans lien vers la boutique : GPTBot, ClaudeBot, Common Crawl, Google-Extended, Applebot-Extended.',
+  'admin.settings.seo.ai.checkout': 'Inviter les agents à acheter',
+  'admin.settings.seo.ai.checkoutHelp': 'llms.txt décrit aux agents le catalogue en JSON et la commande sans passer par les pages. Décoché, il ne la décrit plus et robots.txt leur ferme ces adresses.',
+  'admin.settings.seo.ai.cloudflare': 'Cloudflare peut aussi refuser les robots d’IA avant même la boutique. Demandez à la personne qui s’occupe de votre boutique d’accorder ce réglage à votre choix.',
 
   // ─── Fixé au déploiement ───────────────────────────────────────────────────────
   'admin.settings.buildTime.intro.before': 'Les réglages ci-dessous sont',

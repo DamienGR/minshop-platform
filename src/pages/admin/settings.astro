@@ -85,6 +85,7 @@ import SeoFields from '../../features/seo/SeoFields.astro';
 import { parseSeoFields } from '../../features/seo/fields';
 import { ORDER_COMMENT_MAX_LENGTH } from '../../features/orders/comment';
 import { parseUmamiForm, UMAMI_CLOUD_SCRIPT } from '../../features/audience/umami';
+import { effectiveAiPolicy, serializeAiPolicy } from '../../features/seo/aiPolicy';
 
 const capabilities: RuntimeCapabilities = {
   vault: vaultReady(),
@@ -493,6 +494,18 @@ if (Astro.request.method === 'POST') {
       await setSetting(env.DB, 'umami_script_url', parsed.value?.scriptUrl ?? null);
       await setSetting(env.DB, 'umami_website_id', parsed.value?.websiteId ?? null);
     }
+  } else if (action === 'save_ai_policy') {
+    // Three boxes (ticket #281): an unticked box is absent from the form. The
+    // first save writes the merchant's choice, which robots.txt then states.
+    await setSetting(
+      env.DB,
+      'ai_policy',
+      serializeAiPolicy({
+        answers: form.get('ai_answers') === '1',
+        training: form.get('ai_training') === '1',
+        checkout: form.get('ai_checkout') === '1',
+      }),
+    );
   } else if (action === 'save_opennode') {
     await setSetting(env.DB, 'opennode_api_url', String(form.get('opennode_api_url') ?? '').trim() || null);
     await applySecrets(['opennode_api_key']);
@@ -544,6 +557,8 @@ if (flash) Astro.cookies.delete('flash', { path: '/admin/settings' });
 const msg = validationError || flash || Astro.url.searchParams.get('msg');
 
 const settings = await getStoreSettings(env.DB);
+// What the boxes show before the merchant ever chose: what the shop does then.
+const aiPolicy = effectiveAiPolicy(settings.aiPolicy);
 const disabledSet = new Set(settings.disabledPaymentMethods);
 // Store name is a runtime overlay (this field / the setup wizard) over STORE_NAME.
 const storeName = settings.storeName ?? cfg.storeName;
@@ -786,6 +801,7 @@ const sections = [
   { id: 'turnstile', label: t('admin.settings.section.turnstile') },
   { id: 'search', label: t('admin.settings.section.search') },
   { id: 'audience', label: t('admin.settings.section.audience') },
+  { id: 'seo', label: t('admin.settings.section.seo') },
   { id: 'agency-access', label: t('admin.settings.section.agencyAccess') },
   { id: 'build-time', label: t('admin.settings.section.buildTime') },
 ];
@@ -1903,6 +1919,44 @@ const sections = [
       </label>
       <p class="text-xs text-gray-500">{t('admin.settings.audience.excluded')}</p>
       <p class="text-xs text-amber-700">{t('admin.settings.audience.privacy')}</p>
+      <button
+        type="submit"
+        class="rounded-md bg-brand px-4 py-2 text-xs font-medium uppercase tracking-wider text-white hover:bg-brand-hover"
+      >
+        {t('admin.common.save')}
+      </button>
+    </form>
+  </section>
+
+  {/* ── Référencement: what the shop tells search engines and AI robots ─────── */}
+  <section id="seo" class="mt-10 scroll-mt-16">
+    <h2 class="mb-2 text-lg font-bold">{t('admin.settings.section.seo')}</h2>
+    <p class="mb-4 text-sm text-gray-500">{t('admin.settings.seo.intro')}</p>
+
+    {/* AI robots (ticket #281): robots.txt and llms.txt say the answers. */}
+    <form method="POST" class="mb-10 space-y-4 rounded-lg border border-gray-200 bg-white p-4" data-ai-policy>
+      <input type="hidden" name="_action" value="save_ai_policy" />
+      <h3 class="text-sm font-semibold">{t('admin.settings.seo.ai.heading')}</h3>
+      <p class="text-sm text-gray-500">{t('admin.settings.seo.ai.intro')}</p>
+      {!settings.aiPolicy && <p class="text-sm text-amber-700">{t('admin.settings.seo.ai.unset')}</p>}
+      {
+        (
+          [
+            ['ai_answers', aiPolicy.answers, 'admin.settings.seo.ai.answers', 'admin.settings.seo.ai.answersHelp'],
+            ['ai_training', aiPolicy.training, 'admin.settings.seo.ai.training', 'admin.settings.seo.ai.trainingHelp'],
+            ['ai_checkout', aiPolicy.checkout, 'admin.settings.seo.ai.checkout', 'admin.settings.seo.ai.checkoutHelp'],
+          ] as const
+        ).map(([name, checked, label, help]) => (
+          <label class="flex items-start gap-3 text-sm">
+            <input type="checkbox" name={name} value="1" checked={checked} class="mt-1" />
+            <span>
+              <span class="font-medium">{t(label)}</span>
+              <span class="block text-xs text-gray-500">{t(help)}</span>
+            </span>
+          </label>
+        ))
+      }
+      <p class="text-xs text-gray-500">{t('admin.settings.seo.ai.cloudflare')}</p>
       <button
         type="submit"
         class="rounded-md bg-brand px-4 py-2 text-xs font-medium uppercase tracking-wider text-white hover:bg-brand-hover"
