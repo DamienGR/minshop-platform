@@ -29,6 +29,22 @@
 ALTER TABLE products ADD COLUMN updated_at TEXT;
 ALTER TABLE categories ADD COLUMN updated_at TEXT;
 
+-- The search index (migration 0003) follows only the columns it holds. Its
+-- update trigger fired on EVERY update of a product, and the triggers below
+-- update the product again from inside the update that changed it, before the
+-- index has seen the first change: the nested firing told the index to delete
+-- the NEW name and description, which it did not hold yet, and an
+-- external-content FTS5 index told to delete what it does not hold is
+-- corrupt (« database disk image is malformed »). Scoped to its two columns,
+-- it no longer fires for the date, and fires once, in order, for the rest.
+DROP TRIGGER IF EXISTS products_fts_au;
+CREATE TRIGGER products_fts_au AFTER UPDATE OF name, description ON products BEGIN
+  INSERT INTO products_fts(products_fts, rowid, name, description)
+    VALUES ('delete', old.id, old.name, old.description);
+  INSERT INTO products_fts(rowid, name, description)
+    VALUES (new.id, new.name, new.description);
+END;
+
 -- What a product's page shows of its own row. Not `related_ids` (computed in
 -- the background), not `stock` (the next trigger), not the deliverable's name.
 CREATE TRIGGER IF NOT EXISTS products_lastmod_update

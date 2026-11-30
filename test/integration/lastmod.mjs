@@ -130,6 +130,22 @@ try {
     assert.equal((await moves(() => deleteVariant(db, id))).product, true, 'removed');
   });
 
+  await check('the search index stays whole when a write moves the date (migration 0003)', async () => {
+    // The date's own UPDATE runs inside the one that changed the name. Plain
+    // SQLite refused such a rename (catalog.test.mjs holds that case); here,
+    // the same writes through D1 leave an index that finds the new name.
+    await updateProduct(db, productId, input({ name: 'Banane brodée', description: 'Un sac brodé.' }));
+    await db.prepare('UPDATE products SET stock = 0 WHERE id = ?').bind(productId).run();
+    await db.prepare('UPDATE products SET stock = 5 WHERE id = ?').bind(productId).run();
+    await db.prepare("INSERT INTO products_fts(products_fts) VALUES ('integrity-check')").run();
+    const match = async (q) =>
+      (await db.prepare('SELECT rowid FROM products_fts WHERE products_fts MATCH ?').bind(q).all()).results.length;
+    assert.equal(await match('brodée'), 1, 'new name');
+    assert.equal(await match('porté'), 0, 'old description');
+    await updateProduct(db, productId, input());
+    await db.prepare("INSERT INTO products_fts(products_fts) VALUES ('integrity-check')").run();
+  });
+
   await check('a photo added to the gallery moves it', async () => {
     assert.equal((await moves(() => addProductImage(db, productId, 'products/b.webp'))).product, true);
   });
