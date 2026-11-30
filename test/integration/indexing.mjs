@@ -11,7 +11,9 @@
  *
  * The shop is open (a real rail: the bank transfer), so the only `noindex`
  * left is the one a page asks for. The theme is the build's: a theme that
- * declares a showcase in its `home.ts` changes what `/products` names.
+ * declares a showcase in its `home.ts` changes what `/products` names. So is
+ * the AI policy, `ai` in `src/store.config.ts` (ticket #281): it writes
+ * robots.txt's groups and decides whether llms.txt invites agents to buy.
  *
  * Run: node --experimental-strip-types test/integration/indexing.mjs
  * (after a build — `npm run verify` builds first.)
@@ -22,6 +24,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { startBuiltWorker } from '../helpers/built-worker.mjs';
 import { resolveTheme } from '../../scripts/themes.mjs';
+import { AGENT_API_PATHS, OPEN_AI_POLICY, agentApiPaths, robotsTxt } from '../../src/features/seo/robots.ts';
 
 const ORIGIN = 'https://store.test';
 const SECRETS_KEK = 'indexing-suite-key-encryption-key';
@@ -30,6 +33,15 @@ const AUTH_SECRET = 'indexing-suite-auth-secret';
 // The build's theme, read the way the build reads it.
 const homeFile = join(resolveTheme().dir, 'home.ts');
 const showcase = existsSync(homeFile) && (await import(pathToFileURL(homeFile).href)).homeShowcase === true;
+
+// The build's AI policy, as getConfig() merges it: store.config.ts over the
+// default, which lives in robots.ts because config.ts cannot load in Node.
+const { storeOverrides } = await import(new URL('../../src/store.config.ts', import.meta.url).href);
+const ai = {
+  ...OPEN_AI_POLICY,
+  ...Object.fromEntries(Object.entries(storeOverrides?.ai ?? {}).filter(([, value]) => value !== undefined)),
+};
+const refused = Object.keys(ai).filter((key) => !ai[key]);
 
 // No CANONICAL_ORIGIN, as every production ran until v0.14.0: the request's
 // origin is the one named, never in http.
@@ -121,21 +133,33 @@ try {
     assert.ok(xml.includes(`<loc>${ORIGIN}/products/bol-en-gres</loc>`), 'no product');
   });
 
-  console.log('Robots et agents');
+  console.log(`Robots et agents${refused.length > 0 ? ` (refusés : ${refused.join(', ')})` : ''}`);
 
-  await check('robots.txt opens the endpoints llms.txt announces, before shutting the rest of the API', async () => {
-    const body = await page('/robots.txt');
-    const lines = body.split('\n');
-    const shut = lines.indexOf('Disallow: /api/');
-    assert.ok(shut > 0, 'no Disallow: /api/');
-    for (const path of ['/api/products', '/api/checkout']) {
-      const at = lines.indexOf(`Allow: ${path}`);
-      assert.ok(at > 0 && at < shut, `Allow: ${path} missing or after the Disallow`);
-      assert.ok((await page('/llms.txt')).includes(`${ORIGIN}${path}`), `llms.txt no longer announces ${path}`);
-    }
-    assert.ok(lines.includes('Disallow: /admin'), 'the admin is no longer shut');
+  await check("robots.txt is the one the build's AI policy writes", async () => {
+    assert.equal(await page('/robots.txt'), robotsTxt(ORIGIN, { ai }));
   });
 
+  await check(
+    ai.agentCheckout
+      ? 'robots.txt opens the endpoints llms.txt announces, before shutting the rest of the API'
+      : 'llms.txt announces the catalog robots.txt opens, and neither offers the checkout',
+    async () => {
+      const lines = (await page('/robots.txt')).split('\n');
+      const llms = await page('/llms.txt');
+      const shut = lines.indexOf('Disallow: /api/');
+      assert.ok(shut > 0, 'no Disallow: /api/');
+      for (const path of AGENT_API_PATHS) {
+        const open = agentApiPaths(ai).includes(path);
+        const at = lines.indexOf(`Allow: ${path}`);
+        assert.equal(at > 0 && at < shut, open, `Allow: ${path}, before the Disallow`);
+        assert.equal(llms.includes(`${ORIGIN}${path}`), open, `llms.txt and ${path}`);
+      }
+      assert.equal(llms.includes('\n## For agents\n'), ai.agentCheckout, 'the « For agents » section');
+      assert.ok(lines.includes('Disallow: /admin'), 'the admin is no longer shut');
+    },
+  );
+
+  // Served whatever the policy: the remote gates buy through the JSON checkout.
   await check('the agent endpoints stay out of search results', async () => {
     for (const path of ['/api/products', '/api/products/bol-en-gres', '/api/checkout']) {
       const response = await fetch(path);

@@ -153,16 +153,19 @@ describe('digital-delivery rollout gates', () => {
 /**
  * llms.txt advertises the MCP endpoint only when MCP_URL is set. The MCP server
  * is a separate, optional Worker whose hostname the storefront cannot derive, so
- * a default would point agents at something that does not exist.
+ * a default would point agents at something that does not exist. The route
+ * reads the variable; `llmsAgentSection()` writes the line (ticket #281), and
+ * `llms.test.ts` renders it with and without one.
  */
 describe('optional MCP advertisement', () => {
   const llms = source('src/pages/llms.txt.ts');
+  const lines = source('src/features/seo/llms.ts');
 
   it('renders the MCP line only from a configured MCP_URL', () => {
     expect(llms).toMatch(/const mcpUrl = \(env\.MCP_URL \?\? ''\)\.trim\(\)/);
     // Falsy MCP_URL must contribute the empty string, never a placeholder host.
-    expect(llms).toMatch(/: '';/);
-    expect(llms).not.toMatch(/mcp\.example\.com|your-mcp-host['"`]/);
+    expect(lines).toMatch(/: '';/);
+    for (const file of [llms, lines]) expect(file).not.toMatch(/mcp\.example\.com|your-mcp-host['"`]/);
   });
 
   it('gates the buyer tier behind a rate limiter keyed on the real client', () => {

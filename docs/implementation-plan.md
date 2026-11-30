@@ -4408,3 +4408,33 @@ thème actif aux deux adresses) et `test/integration/indexing.mjs`.
 Reste : #277 (`<lastmod>` du sitemap, avec une migration), #283 (une image
 de partage pour l'accueil, les catégories et les pages) et la seconde moitié
 de #281 (le réglage des robots d'IA), qui attendent des décisions.
+
+### 13.36 Ce que les robots d'IA font de la boutique
+
+La seconde moitié du ticket #281, que v0.14.0 laissait à trois décisions,
+prises le 2026-11-30 : le réglage va dans `store.config.ts` (choix de Damien,
+pour qu'il change avec AI Crawl Control, au même Deploy) ; `Content-Signal`
+s'écrit ; l'achat par agent reste ouvert par défaut, comme le ticket le
+proposait. Le commerçant de la première boutique à le régler a répondu : citer
+oui, entraîner non, acheter non.
+
+Pour le socle v0.15.0, sans migration :
+
+- `ai: { answerEngines, training, agentCheckout }` dans `SiteConfig`, tout
+  ouvert par défaut ; la valeur par défaut vit dans
+  `src/features/seo/robots.ts`, que Node charge sans le runtime ;
+- robots.txt : un groupe `Disallow: /` par famille refusée, et, dès qu'un
+  usage l'est, `Content-Signal` sous `User-agent: *` avec un commentaire qui
+  réserve les droits (article 4 de la directive 2019/790) ; `/api/checkout`
+  et le point MCP fermés quand l'achat par agent l'est ; sans réglage, le
+  fichier de v0.14.0 ;
+- llms.txt : ni « For agents » ni point MCP quand l'achat par agent est
+  coupé, « Catalog data » à la place ;
+- le checkout JSON reste servi : les contrôles distants achètent par lui ;
+- la section 4 de la procédure de mise en ligne aligne AI Crawl Control.
+
+Tenu par `src/features/seo/robots.test.ts` (les huit combinaisons, et chaque
+chemin que llms.txt annonce permis par robots.txt), `llms.test.ts` et
+`test/integration/indexing.mjs`, qui lit le réglage du build.
+
+Reste #277 et #283, qui attendent des décisions.
