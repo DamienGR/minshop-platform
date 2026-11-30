@@ -23,6 +23,10 @@ export interface Category {
   /** The text of its own page, Markdown, under the grid (migration 0066,
    *  ticket #282). NULL = none: the page is its title and its products. */
   page_text: string | null;
+  /** When its page last changed for a visitor (migration 0067, ticket #277);
+   *  NULL = not since the migration. Its products' dates count too: the
+   *  sitemap takes the latest (features/seo/sitemap.ts). */
+  updated_at: string | null;
   /** Its rank among its siblings (migration 0059, `order.ts`); 0 = never
    *  ranged, which sorts by name. */
   position: number;
@@ -151,8 +155,8 @@ export async function createCategory(db: D1Database, c: CategoryFields): Promise
   return withPublicId('category', async (publicId) => {
     const row = await db
       .prepare(
-        `INSERT INTO categories (name, slug, parent_id, description, seo_title, seo_description, public_id, hidden, page_text, position)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ${nextPositionSql('?3')}) RETURNING id`,
+        `INSERT INTO categories (name, slug, parent_id, description, seo_title, seo_description, public_id, hidden, page_text, updated_at, position)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, datetime('now'), ${nextPositionSql('?3')}) RETURNING id`,
       )
       .bind(c.name, c.slug, c.parent_id, c.description, c.seo_title, c.seo_description, publicId, c.hidden ? 1 : 0, c.page_text ?? null)
       .first<{ id: number }>();
@@ -473,22 +477,42 @@ export async function productsInSharedCategories(
   return results ?? [];
 }
 
-/** Replace a product's category links with the given set. */
+/**
+ * Replace a product's category links with the given set — only the links that
+ * change. A link removed or added changes the product's page and the
+ * category's (ticket #277): a removal through migration 0067's trigger, an
+ * addition by the statements here, which touch only when the INSERT added a
+ * row. Rewriting every link at each save of the product form would move both
+ * dates for nothing.
+ */
 export async function setProductCategories(
   db: D1Database,
   productId: number,
   categoryIds: number[],
 ): Promise<void> {
-  const stmts = [
-    db.prepare('DELETE FROM product_categories WHERE product_id = ?').bind(productId),
-    ...categoryIds.map((cid) =>
-      db
-        .prepare(
-          'INSERT OR IGNORE INTO product_categories (product_id, category_id) VALUES (?, ?)',
-        )
-        .bind(productId, cid),
-    ),
+  const ids = [...new Set(categoryIds)];
+  for (const id of ids) {
+    if (!Number.isSafeInteger(id) || id < 1) throw new Error(`bad id ${id}`);
+  }
+  const kept = ids.length > 0 ? ` AND category_id NOT IN (${ids.join(', ')})` : '';
+  const stmts: D1PreparedStatement[] = [
+    db.prepare(`DELETE FROM product_categories WHERE product_id = ?${kept}`).bind(productId),
   ];
+  for (const cid of ids) {
+    // Evaluated before the INSERT: true only for a link the product lacks.
+    const missing = 'NOT EXISTS (SELECT 1 FROM product_categories WHERE product_id = ?1 AND category_id = ?2)';
+    stmts.push(
+      db
+        .prepare(`UPDATE categories SET updated_at = datetime('now') WHERE id = ?2 AND ${missing}`)
+        .bind(productId, cid),
+      db
+        .prepare(`UPDATE products SET updated_at = datetime('now') WHERE id = ?1 AND ${missing}`)
+        .bind(productId, cid),
+      db
+        .prepare('INSERT OR IGNORE INTO product_categories (product_id, category_id) VALUES (?, ?)')
+        .bind(productId, cid),
+    );
+  }
   await db.batch(stmts);
 }
 
@@ -610,6 +634,9 @@ export async function saveProductOrder(
   await db.batch([
     db.prepare('DELETE FROM category_product_positions WHERE category_id = ?').bind(categoryId),
     ...inserts,
+    // A saved order changes the page (ticket #277), the first one included,
+    // which the delete trigger of migration 0067 does not see.
+    db.prepare("UPDATE categories SET updated_at = datetime('now') WHERE id = ?").bind(categoryId),
   ]);
 }
 

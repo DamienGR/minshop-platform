@@ -1,5 +1,5 @@
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
-import { listProductImages } from './db';
+import { listProductImages, touchProduct } from './db';
 import { toMinorUnits } from '../../money';
 import { toGrams, type WeightUnit } from '../shipping/weight';
 import { withPublicId } from '../ids/publicId.ts';
@@ -218,6 +218,9 @@ export async function createVariant(
       .bind(productId, v.label, v.price_cents, v.stock, v.sku, v.image_id ?? null, position, v.weight_grams ?? null, publicId)
       .run(),
   );
+  // A new variant changes the page (ticket #277); an edit or a removal moves
+  // the date through migration 0067's triggers.
+  await touchProduct(db, productId);
 }
 
 export async function updateVariant(
@@ -267,6 +270,7 @@ export async function createExtra(
       .bind(productId, e.label, e.price_delta_cents, position, publicId)
       .run(),
   );
+  await touchProduct(db, productId);
 }
 
 /** Next position (MAX+1) for a product's variant/extra list — keeps new rows at the end. */

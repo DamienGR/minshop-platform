@@ -36,6 +36,9 @@ export interface Product {
    *  features/seo/fields.ts); null = derived from the name and description. */
   seo_title: string | null;
   seo_description: string | null;
+  /** When the page last changed for a visitor (migration 0067, ticket #277):
+   *  the sitemap's <lastmod>. NULL = not since the migration. */
+  updated_at: string | null;
   created_at: string;
 }
 
@@ -325,6 +328,7 @@ export async function addProductImage(
       .bind(productId, imageKey, (row?.m ?? -1) + 1, publicId)
       .run(),
   );
+  await touchProduct(db, productId);
 }
 
 export async function getProductImage(
@@ -453,13 +457,27 @@ export async function getProductBySlug(db: D1Database, slug: string): Promise<Pr
   return db.prepare('SELECT * FROM products WHERE slug = ?').bind(slug).first<Product>();
 }
 
+/**
+ * A new row under a product — a variant, an extra, a field, a photo, a
+ * category — changes its page: the date the sitemap gives it moves (ticket
+ * #277). Updates and deletes move it through the triggers of migration 0067;
+ * an insert is the code's to say, since `shopctl restore` inserts too.
+ */
+export function touchProductStatement(db: D1Database, productId: number): D1PreparedStatement {
+  return db.prepare("UPDATE products SET updated_at = datetime('now') WHERE id = ?").bind(productId);
+}
+
+export async function touchProduct(db: D1Database, productId: number): Promise<void> {
+  await touchProductStatement(db, productId).run();
+}
+
 /** Insert a product and return its new id (needed for category links). */
 export async function createProduct(db: D1Database, p: ProductInput): Promise<number> {
   return withPublicId('product', async (publicId) => {
     const row = await db
       .prepare(
-        `INSERT INTO products (name, slug, sku, description, price_cents, currency, image_key, stock, active, weight_grams, requires_shipping, tags, seo_title, seo_description, public_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO products (name, slug, sku, description, price_cents, currency, image_key, stock, active, weight_grams, requires_shipping, tags, seo_title, seo_description, public_id, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
          RETURNING id`,
       )
       .bind(p.name, p.slug, p.sku, p.description, p.price_cents, p.currency, p.image_key, p.stock, p.active, p.weight_grams, p.requires_shipping, p.tags, p.seo_title, p.seo_description, publicId)
