@@ -1,22 +1,15 @@
-import { markdownExcerpt } from '../features/pages/markdown.ts';
 import type { APIRoute } from 'astro';
 import { PUBLIC_CACHE_CONTROL } from '../features/cache/public';
 import { env } from 'cloudflare:workers';
-import { getConfig, formatPrice } from '../config';
-import { listProducts, countProducts } from '../features/products/db';
+import { getConfig } from '../config';
+import { listListedProducts, countProducts } from '../features/products/db';
 import { listVisibleCategories } from '../features/categories/db';
 import { listPublishedPages } from '../features/pages/db';
 import { publicOrigin } from '../features/http/origin';
-import { llmsLinkText as linkText, llmsPageLine } from '../features/seo/llms';
+import { llmsLinkText as linkText, llmsPageLine, llmsProductLine } from '../features/seo/llms';
 import { activeTitleMarks } from '../features/titleMarks/active';
 
 export const prerender = false;
-
-const oneLine = (s: string | null, max = 100) => {
-  if (!s) return '';
-  const t = s.replace(/\s+/g, ' ').trim();
-  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
-};
 
 // /llms.txt — the llmstxt.org convention: a concise, link-rich map of the store
 // for LLMs/agents. Beyond the usual catalog, it documents the JSON checkout so an
@@ -30,17 +23,15 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const storeName = locals.settings?.storeName ?? getConfig().storeName;
 
   const total = await countProducts(env.DB);
-  const products = total > 0 ? await listProducts(env.DB, total, 0) : [];
+  // With their variants: a line says the price the page shows (ticket #280).
+  const products = total > 0 ? await listListedProducts(env.DB, total, 0) : [];
   const categories = await listVisibleCategories(env.DB);
   const pages = await listPublishedPages(env.DB);
 
-  const productLines = products.map((p) => {
-    const desc = oneLine(p.description ? markdownExcerpt(p.description, 300) : null);
-    // This whole-catalog response carries coarse tags, so checkout-frequency
-    // product-tag purges cannot keep stock honest here. Omit availability; the
-    // catalog API and checkout resolve it through product-scoped/live reads.
-    return `- [${linkText(p.name)}](${origin}/products/${p.slug}): ${formatPrice(p.price_cents, currency)}${desc ? ` — ${desc}` : ''}`;
-  });
+  // This whole-catalog response carries coarse tags, so checkout-frequency
+  // product-tag purges cannot keep stock honest here. Omit availability; the
+  // catalog API and checkout resolve it through product-scoped/live reads.
+  const productLines = products.map((p) => llmsProductLine(p, origin, currency));
 
   const categoryLines = categories.map(
     (c) => `- [${linkText(c.name)}](${origin}/categories/${c.slug})`,
@@ -73,7 +64,7 @@ ${categoryLines.length > 0 ? categoryLines.join('\n') : '- (no categories)'}
 ${pageLines.length > 0 ? `\n## Pages\n${pageLines.join('\n')}\n` : ''}
 ## For agents
 - [List payment methods](${origin}/api/checkout): \`GET\` → \`{ available_methods, default }\`.
-- [Browse the catalog as JSON](${origin}/api/products): \`GET\` (\`?q=\`, \`?limit=\`, \`?offset=\`) → products with prefixed public IDs (\`id: "prod_…"\`; the detail route \`/api/products/<slug>\` adds variants \`var_…\`, extras \`xtra_…\` and \`customization_fields\` \`cfld_…\`, the free-text answers a personalised product needs; one with an \`extra_id\` is asked only when that extra is chosen).
+- [Browse the catalog as JSON](${origin}/api/products): \`GET\` (\`?q=\`, \`?limit=\`, \`?offset=\`) → products with prefixed public IDs (\`id: "prod_…"\`; \`price\` is the one the product page shows, the lowest of its variants when \`price_varies\`; the detail route \`/api/products/<slug>\` adds variants \`var_…\`, extras \`xtra_…\` and \`customization_fields\` \`cfld_…\`, the free-text answers a personalised product needs; one with an \`extra_id\` is asked only when that extra is chosen).
 - [Create a checkout](${origin}/api/checkout): \`POST\` with \`Content-Type: application/json\`, body \`{ "items": [{ "product_id": "prod_…", "quantity": number, "variant_id"?: "var_…", "extra_ids"?: ["xtra_…"], "customization"?: { "cfld_…": string } }], "method"?: string, "comment"?: string }\` → \`{ "checkout_url": string, "order_status_url": string }\`. \`comment\` is the buyer's message on the order, taken only where \`GET /api/checkout\` returns a \`comment\` object (with its \`max_length\`). IDs are the catalog's prefixed public IDs; \`slug\` is accepted in place of \`product_id\` as a convenience. Numeric IDs are rejected with 400. Pricing and stock are resolved server-side; CORS is open for browser-based callers. Poll \`order_status_url\` for \`confirming | expired | paid | refunded\`; a paid item may include a token-protected \`download_url\`. After submitting payment, keep polling through \`expired\` until \`paid\` or HTTP 410 because verified settlement can arrive late.
 - [Search the catalog](${origin}/search?q=): append a query, e.g. \`/search?q=leather\`. Keyword + semantic matching.
 - [Sitemap](${origin}/sitemap.xml): every product, category, and page URL.${mcpLine}

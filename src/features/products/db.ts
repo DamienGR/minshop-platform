@@ -90,6 +90,21 @@ export async function listProducts(
   return results ?? [];
 }
 
+/** listProducts with each row's active variants (`card_variants`), for a
+ *  surface that says a product's price: llms.txt (ticket #280). */
+export async function listListedProducts(
+  db: D1Database,
+  limit: number,
+  offset = 0,
+  orderBy = 'created_at DESC',
+): Promise<ListedProduct[]> {
+  const { results } = await db
+    .prepare(withCardVariants(listProductsSql(orderBy), orderBy))
+    .bind(limit, offset)
+    .all<ListedProduct>();
+  return results ?? [];
+}
+
 export function countProductsStatement(db: D1Database): D1PreparedStatement {
   return db.prepare('SELECT COUNT(*) AS n FROM products WHERE active = 1');
 }

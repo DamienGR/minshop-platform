@@ -3,6 +3,7 @@ import type { ProductVariant, ProductExtra } from '../products/variants';
 import type { ProductCustomField } from '../products/customization';
 import { productImageUrl } from '../products/image';
 import { toMajorUnits } from '../../money';
+import { displayPrice } from '../products/displayPrice';
 
 /** A purchasable variant in catalog form (price in both major + minor units). */
 export interface CatalogVariant {
@@ -61,7 +62,11 @@ export interface CatalogProduct {
   slug: string;
   name: string;
   description: string | null;
+  /** The price the product page shows (ticket #280): with variants, the
+   *  lowest of theirs, never the base price they replace. */
   price: { amount: number; cents: number; currency: string };
+  /** True when the variants are not all at one price: `price` is « from ». */
+  price_varies: boolean;
   in_stock: boolean;
   variant_label: string | null;
   categories: string[];
@@ -90,6 +95,9 @@ export function toCatalogProduct(
   origin: string,
   options?: {
     variants?: ProductVariant[];
+    /** A listing's active variants (`card_variants`), for the price and the
+     *  availability, when the full variants are not embedded. */
+    listedVariants?: readonly Pick<ProductVariant, 'price_cents' | 'stock'>[];
     extras?: ProductExtra[];
     customFields?: ProductCustomField[];
     imageBaseUrl?: string;
@@ -97,16 +105,21 @@ export function toCatalogProduct(
 ): CatalogProduct {
   const variants = options?.variants;
   const extras = options?.extras;
-  const hasVariants = !!variants && variants.length > 0;
+  // The variants the price and availability come from: the embedded ones, else
+  // the listing's. A product read without either has none as far as we know.
+  const known = variants ?? options?.listedVariants ?? [];
+  const hasVariants = known.length > 0;
+  const price = displayPrice(p, known);
 
   const out: CatalogProduct = {
     id: requirePublicId(p.public_id, p.id, 'product'),
     slug: p.slug,
     name: p.name,
     description: p.description,
-    price: money(p.price_cents, p.currency),
+    price: money(price.cents, p.currency),
+    price_varies: price.varies,
     // With variants, availability comes from them (the variant is the SKU).
-    in_stock: hasVariants ? variants!.some((v) => v.stock > 0) : p.stock > 0,
+    in_stock: hasVariants ? known.some((v) => v.stock > 0) : p.stock > 0,
     variant_label: p.variant_label,
     categories: categoryNames,
     image: new URL(productImageUrl(p.image_key, options?.imageBaseUrl ?? ''), origin).href,

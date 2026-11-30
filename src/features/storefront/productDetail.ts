@@ -7,6 +7,7 @@ import { enabledMethods } from '../payments';
 import { markdownExcerpt, renderMarkdown } from '../pages/markdown.ts';
 import { productImageSources, productImageUrl, type ImageDelivery } from '../products/image';
 import { stockState } from '../products/stock';
+import { displayPrice } from '../products/displayPrice';
 import { catalogPath } from '../settings/home';
 import { formatMoney, toMajorUnits, currencyDecimals } from '../../money';
 import { requirePublicId } from '../catalog/serialize';
@@ -129,9 +130,11 @@ export async function loadProductDetail(
   // them; otherwise from the product's own stock.
   const soldOut = hasVariants ? variants.every((v) => v.stock <= 0) : state === 'out';
 
-  const variantPrices = variants.map((v) => v.price_cents);
-  const displayPriceCents = hasVariants ? Math.min(...variantPrices) : product.price_cents;
-  const priceVaries = hasVariants && Math.min(...variantPrices) !== Math.max(...variantPrices);
+  // The rule every surface shares (ticket #280): llms.txt and the JSON
+  // catalogue say the same price as this page.
+  const price = displayPrice(product, variants);
+  const displayPriceCents = price.cents;
+  const priceVaries = price.varies;
 
   // A variant's linked image reaches the markup as the gallery anchor — a pimg_
   // public ID, never the row FK and never the storage key. The old image_key
