@@ -12,6 +12,8 @@ Les rayons de votre boutique. Un produit peut être dans plusieurs catégories.
 
 L’encadré **Référencement** dit ce que Google affiche de la catégorie : un **Titre pour Google**, par exemple pour distinguer deux catégories du même nom, et une **Description pour Google**. Laissés vides, ils reprennent le texte grisé. Le détail est au chapitre [Produits](#guide-products-referencement).
 
+Le **Texte de la page** est un texte plus long, en Markdown comme une page : il s’affiche sous les produits de la catégorie, sur sa page seulement. Quelques paragraphes sur ce qu’elle propose, avec des liens vers vos produits, l’aident à se placer dans Google ; sans eux, une page de catégorie n’est qu’une grille de photos. Les liens s’écrivent `[Sac banane](/products/sac-banane)`.
+
 Pour y ranger des produits, ouvrez chaque produit et cochez la catégorie.
 
 ### Changer l’ordre des catégories

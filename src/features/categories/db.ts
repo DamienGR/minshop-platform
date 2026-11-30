@@ -20,6 +20,9 @@ export interface Category {
    *  features/seo/fields.ts); null = derived. */
   seo_title: string | null;
   seo_description: string | null;
+  /** The text of its own page, Markdown, under the grid (migration 0066,
+   *  ticket #282). NULL = none: the page is its title and its products. */
+  page_text: string | null;
   /** Its rank among its siblings (migration 0059, `order.ts`); 0 = never
    *  ranged, which sorts by name. */
   position: number;
@@ -60,6 +63,8 @@ export interface CategoryFields {
   description: string | null;
   seo_title: string | null;
   seo_description: string | null;
+  /** « Texte de la page » (ticket #282), Markdown; null = none. */
+  page_text: string | null;
   /** « Cacher cette catégorie » (ticket #240). */
   hidden: boolean;
 }
@@ -146,10 +151,10 @@ export async function createCategory(db: D1Database, c: CategoryFields): Promise
   return withPublicId('category', async (publicId) => {
     const row = await db
       .prepare(
-        `INSERT INTO categories (name, slug, parent_id, description, seo_title, seo_description, public_id, hidden, position)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ${nextPositionSql('?3')}) RETURNING id`,
+        `INSERT INTO categories (name, slug, parent_id, description, seo_title, seo_description, public_id, hidden, page_text, position)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ${nextPositionSql('?3')}) RETURNING id`,
       )
-      .bind(c.name, c.slug, c.parent_id, c.description, c.seo_title, c.seo_description, publicId, c.hidden ? 1 : 0)
+      .bind(c.name, c.slug, c.parent_id, c.description, c.seo_title, c.seo_description, publicId, c.hidden ? 1 : 0, c.page_text ?? null)
       .first<{ id: number }>();
     return row!.id;
   });
@@ -163,12 +168,12 @@ export async function updateCategory(db: D1Database, id: number, c: CategoryFiel
     .prepare(
       `UPDATE categories
           SET name = ?1, slug = ?2, description = ?4, seo_title = ?5, seo_description = ?6,
-              hidden = ?8,
+              hidden = ?8, page_text = ?9,
               position = CASE WHEN parent_id IS ?3 THEN position ELSE ${nextPositionSql('?3', '?7')} END,
               parent_id = ?3
         WHERE id = ?7`,
     )
-    .bind(c.name, c.slug, c.parent_id, c.description, c.seo_title, c.seo_description, id, c.hidden ? 1 : 0)
+    .bind(c.name, c.slug, c.parent_id, c.description, c.seo_title, c.seo_description, id, c.hidden ? 1 : 0, c.page_text ?? null)
     .run();
 }
 

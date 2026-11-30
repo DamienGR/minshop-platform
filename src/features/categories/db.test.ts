@@ -11,6 +11,7 @@ const category = (id: number, name: string, overrides: Partial<Category> = {}): 
   description: null,
   seo_title: null,
   seo_description: null,
+  page_text: null,
   position: 0,
   hidden: 0,
   created_at: '2026-01-01T00:00:00Z',
