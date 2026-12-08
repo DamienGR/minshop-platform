@@ -72,6 +72,10 @@ export const COLUMN_POLICY = {
   orders: {
     email: { action: 'subject', why: "L'identité du client dans une boutique en commande invitée." },
     ship_address: { action: 'address', why: 'Nom, rue, ville et code postal du destinataire.' },
+    bill_address: {
+      action: 'address',
+      why: "L'adresse de facturation, quand l'acheteur en a donné une autre (ADR 0036). Sa facture en garde une copie, que l'effacement ne touche pas.",
+    },
     tracking_number: { action: 'erase', why: "Désigne chez le transporteur un colis et l'adresse qui l'a reçu." },
     label_url: { action: 'erase', why: "L'étiquette porte l'adresse de livraison en toutes lettres." },
     tracking_url: { action: 'erase', why: 'Ouvre le suivi du colis chez le transporteur, comme le numéro.' },
@@ -102,6 +106,10 @@ export const COLUMN_POLICY = {
     ship_address: {
       action: 'address',
       why: "L'adresse saisie à /checkout pour un paiement par carte, effacée au règlement, ou trois jours après un abandon.",
+    },
+    bill_address: {
+      action: 'address',
+      why: "L'adresse de facturation saisie à /checkout, effacée au règlement, ou trois jours après un abandon.",
     },
   },
   pending_payments: {

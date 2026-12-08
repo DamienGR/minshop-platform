@@ -82,7 +82,7 @@ type ShippingDetails = {
 export function createStripeProvider(
   secretKey: string,
   webhookSecret: string,
-  options: { livemode?: boolean } = {},
+  options: { livemode?: boolean; collectBillingAddress?: boolean } = {},
 ): PaymentProvider {
   const stripe = new Stripe(secretKey, {
     httpClient: Stripe.createFetchHttpClient(),
@@ -153,6 +153,9 @@ export function createStripeProvider(
         // `discounts` and `allow_promotion_codes` cannot go together anyway.
         ...(coupon && { discounts: [{ coupon: coupon.id }] }),
         ...(params.automaticTax && { automatic_tax: { enabled: true } }),
+        // A shop that invoices (ADR 0036) names its buyer by a full billing
+        // address, which Stripe otherwise asks only when the card needs it.
+        ...(options.collectBillingAddress && { billing_address_collection: 'required' as const }),
         // Stripe keeps the phone apart from the address, in customer_details:
         // settlement folds it back into the snapshot the order page reads.
         ...(params.shipping?.collectPhone && { phone_number_collection: { enabled: true } }),
@@ -344,6 +347,22 @@ export function createStripeProvider(
             }
           : null;
 
+        // The billing address, collected when the shop invoices: the
+        // cardholder's name and address, which the invoice names the buyer by.
+        const billing = session.customer_details?.address;
+        const billingAddress =
+          billing && (billing.line1 || billing.city)
+            ? {
+                name: session.customer_details?.name ?? null,
+                line1: billing.line1 ?? null,
+                line2: billing.line2 ?? null,
+                city: billing.city ?? null,
+                state: billing.state ?? null,
+                postal: billing.postal_code ?? null,
+                country: billing.country ?? null,
+              }
+            : null;
+
         const paymentIntentId =
           typeof session.payment_intent === 'string'
             ? session.payment_intent
@@ -366,6 +385,7 @@ export function createStripeProvider(
             discountCents,
             taxCents,
             shippingAddress,
+            billingAddress,
             currency: session.currency ?? 'usd',
             items,
           },

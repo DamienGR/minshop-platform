@@ -98,6 +98,28 @@ export interface SiteConfig {
     vatExemption: VatExemption | null;
   };
   /**
+   * The numbered invoice (ADR 0036): every paid order gets its invoice, issued
+   * and numbered in the batch that records it, and every refund its credit
+   * note. OFF by default, switched on shop by shop by the agency, with the
+   * merchant's accountant: the manifest's `commerce.invoiceStrategy: invoice`
+   * is the agency's record of it, and `npm run config:validate` refuses a shop
+   * whose manifest and build disagree. Not an admin toggle: switching a
+   * shop's invoicing on or off in the middle of a year is its accountant's
+   * decision, read in a pull request.
+   *
+   * Switched on, the module is in service once the seller's identity is
+   * complete in Admin → Réglages → Facturation; until then the shop sells
+   * without invoicing, and every admin screen says so.
+   *
+   * The `INVOICING` var (`on`) is the default under a store.config.ts that
+   * does not set it, for a test that boots the built Worker, as `RELAY_POINTS`
+   * is for relay points. The wrangler template renders no such var: a
+   * deployed shop runs what its store.config.ts says.
+   */
+  invoicing: {
+    enabled: boolean;
+  };
+  /**
    * Downscale + recompress uploaded product images to WebP on upload via the
    * Cloudflare Images binding, which wrangler.template.jsonc declares on every
    * shop. OFF by default; Admin → Réglages → Général overrides this per
@@ -317,6 +339,9 @@ function defaultConfig(): SiteConfig {
       termsVersion: '1', // bump on every change a customer would have to re-accept
       vatRateBps: DEFAULT_VAT_RATE_BPS, // 20 % — the French standard rate
       vatExemption: null, // 'franchise' for a seller under art. 293 B du CGI
+    },
+    invoicing: {
+      enabled: env.INVOICING === 'on', // the numbered invoice (ADR 0036): with invoiceStrategy: invoice in the manifest
     },
     images: {
       optimizeOnUpload: false, // the IMAGES binding is declared; a shop opts in here or in Admin

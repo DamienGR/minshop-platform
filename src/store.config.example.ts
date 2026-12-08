@@ -45,6 +45,15 @@ export const storeOverrides: DeepPartial<SiteConfig> = {
   //
   // legal: { vatExemption: 'franchise' },
   //
+  // The numbered invoice (ADR 0036): every paid order gets its invoice, every
+  // refund its credit note, numbered by the shop (F-2027-000001). Off by
+  // default. Switched on with the merchant's accountant, and declared in the
+  // manifest too (`commerce.invoiceStrategy: invoice`): `npm run
+  // config:validate` refuses the one without the other. The seller's identity
+  // then goes in Admin → Réglages → Facturation.
+  //
+  // invoicing: { enabled: true },
+  //
   // The map of a place in a page (```carte, ADR 0029) draws OpenStreetMap's
   // tiles, relayed by the shop. Another keyless `{z}/{x}/{y}` server takes its
   // own attribution, printed on every map:

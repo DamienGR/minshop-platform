@@ -14,6 +14,7 @@ import {
 import { markPendingSettled } from '../payments/lightning/pending';
 import { purgeStockProductCache } from '../cache/purge';
 import { logSafe } from '../observability/logSafe.ts';
+import { invoicingContext } from '../invoices/context';
 
 /**
  * Persist a verified paid-webhook order (idempotent on the provider session id)
@@ -120,9 +121,11 @@ export async function recordPaidWebhookOrder(
 
   // recordPaidOrder returns the new id, or null if this session was already
   // recorded (re-delivered webhook) — so emails send exactly once.
+  // The invoice is issued in the same batch, when the module is in service
+  // for this shop (ADR 0036); the demo never takes a number.
   const orderId = await recordPaidOrder(
     env.DB,
-    { ...paidOrder, paymentMethod },
+    { ...paidOrder, paymentMethod, invoicing: await invoicingContext(settings, paymentMethod) },
     purgeStockProductCache,
   );
   if (!orderId) {

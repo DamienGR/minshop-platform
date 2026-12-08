@@ -424,7 +424,7 @@ describe('la commande, contre une vraie base', () => {
     ]);
     expect(status).toBe(EXIT_CODES.ok);
     expect(report.dryRun).toBe(true);
-    expect(report.plan.find((entry) => entry.table === 'orders').columns).toEqual(['email', 'ship_address', 'tracking_number', 'label_url', 'tracking_url', 'relay_point', 'buyer_comment']);
+    expect(report.plan.find((entry) => entry.table === 'orders').columns).toEqual(['email', 'ship_address', 'bill_address', 'tracking_number', 'label_url', 'tracking_url', 'relay_point', 'buyer_comment']);
     expect(report.plan.find((entry) => entry.table === 'order_guest_access').action).toBe('supprimée');
     expect(report.plan.find((entry) => entry.table === 'order_notifications').columns).toEqual(['last_error', 'state', 'lease_expires_at']);
     expect(orderRow(target, 'ord_0000000001').email).toBe('Client@Example.FR');

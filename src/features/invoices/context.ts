@@ -1,0 +1,57 @@
+/**
+ * Whether this shop issues invoices now, and with what (ADR 0036).
+ *
+ * Three conditions, read where they live: the module switched on for the shop
+ * (`invoicing.enabled` in store.config.ts, which `config:validate` holds to
+ * the manifest's `invoiceStrategy: invoice`), the seller's identity complete
+ * in Admin → Réglages → Facturation, and a real rail — the demo never takes a
+ * number. The environment decides the rest: anything but production issues
+ * specimens, in their own `TEST-` series.
+ *
+ * The one module of the feature that reads bindings: settlement asks it for a
+ * context and passes it to `recordPaidOrder`, which stays free of them.
+ */
+import { env } from 'cloudflare:workers';
+import { getConfig } from '../../config';
+import { getStoreSettings, type StoreSettings } from '../settings/db';
+import { t } from '../i18n/index.ts';
+import { sellerIsComplete } from './seller.ts';
+import type { InvoicingContext } from './issue.ts';
+
+/** The module's state, as the admin shows it. */
+export type InvoicingState = 'off' | 'incomplete' | 'in_service';
+
+/** Off (not switched on for this shop), incomplete (no complete seller), or in service. */
+export function invoicingState(settings: StoreSettings | null | undefined): InvoicingState {
+  if (!getConfig().invoicing.enabled) return 'off';
+  return sellerIsComplete(settings?.invoiceSeller ?? null) ? 'in_service' : 'incomplete';
+}
+
+/** Whether a document issued here is a specimen: everywhere but production. */
+export function issuesSpecimens(): boolean {
+  return env.MINSHOP_ENV !== 'production';
+}
+
+/**
+ * What settlement issues an invoice with, or null when it issues none: the
+ * module off or incomplete, or the demo rail. Loads the settings when the
+ * caller has none at hand.
+ */
+export async function invoicingContext(
+  settings: StoreSettings | null | undefined,
+  paymentMethod: string | null | undefined,
+): Promise<InvoicingContext | null> {
+  if (paymentMethod === 'demo' || !getConfig().invoicing.enabled) return null;
+  const current = settings ?? (await getStoreSettings(env.DB));
+  const seller = current.invoiceSeller;
+  if (!sellerIsComplete(seller)) return null;
+  const config = getConfig();
+  return {
+    seller,
+    tradeName: current.storeName ?? config.storeName,
+    prefix: current.invoicePrefix,
+    specimen: issuesSpecimens(),
+    timeZone: current.timeZone ?? config.timeZone,
+    exemptionMention: t('vat.exemption.franchise'),
+  };
+}

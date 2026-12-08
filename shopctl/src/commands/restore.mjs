@@ -259,6 +259,16 @@ export function runRestore(args, reporter) {
     );
     counts.settings = Number(row?.n ?? 0);
   }
+  // An issued invoice is never written over, --overwrite or not (ADR 0036):
+  // the archive is older than the target, and a restore over it would give the
+  // next order the number of an invoice its buyer already holds. Migration
+  // 0068's triggers would stop the script halfway; this stops it before.
+  if ((counts.invoices ?? 0) > 0) {
+    throw preconditionError(
+      `${names.database} porte ${counts.invoices} facture(s) ou avoir(s) émis : une restauration les effacerait.`,
+      'Une facture émise ne s\'efface pas et son numéro ne se rouvre pas (ADR 0036). Restaurez dans une base vierge, jamais par-dessus celle-ci.',
+    );
+  }
   const occupied = Object.entries(counts).filter(([name, count]) => count > 0 && !seeded.has(name));
   if (occupied.length > 0 && args.values['--overwrite'] !== true) {
     throw preconditionError(

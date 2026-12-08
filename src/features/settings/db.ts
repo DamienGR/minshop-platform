@@ -8,6 +8,8 @@ import { defaultWeightUnit, isWeightUnit, type WeightUnit } from '../shipping/we
 import { parseHoldDays } from '../payments/bankTransfer.ts';
 import { parseUmamiSettings, type UmamiSettings } from '../audience/umami.ts';
 import { parseDayRange, parseReturnPolicy, parseSameAs, type DayRange, type ReturnPolicy } from '../seo/merchant.ts';
+import { parseSeller, type SellerIdentity } from '../invoices/seller.ts';
+import { DEFAULT_PREFIXES, isValidPrefix } from '../invoices/number.ts';
 
 /**
  * Runtime settings — the small set of values the setup wizard persists to D1 so
@@ -80,6 +82,10 @@ export type SettingKey =
   | 'same_as' // its pages on other sites, one https address per line
   | 'handling_days' // preparation before dispatch, working days, `min,max`
   | 'return_policy' // `days,customer|free`
+  // The numbered invoice (ADR 0036): who sells, and how the numbers start.
+  | 'invoice_seller' // JSON SellerIdentity (features/invoices/seller.ts); absent = not in service
+  | 'invoice_prefix' // the invoices' prefix; absent = 'F'. Fixed once an invoice exists.
+  | 'credit_note_prefix' // the credit notes' prefix; absent = 'AV'
   | `enc:${string}`; // AES-GCM-encrypted secret (see features/secrets/store.ts), e.g. 'enc:stripe_secret_key'. Never loaded as plaintext into locals.
 
 /** The storefront features that can be flipped at runtime (default on). */
@@ -193,6 +199,12 @@ export interface StoreSettings {
   handlingDays: DayRange | null;
   /** What the shop accepts back, or null when never said. */
   returnPolicy: ReturnPolicy | null;
+  /** The seller as invoices name it (ADR 0036), or null when never saved.
+   *  Complete or not: `sellerIsComplete` judges it. */
+  invoiceSeller: SellerIdentity | null;
+  /** The invoices' and credit notes' prefixes ('F', 'AV' by default). */
+  invoicePrefix: string;
+  creditNotePrefix: string;
 }
 
 /** One setting value, or null if unset. */
@@ -306,7 +318,15 @@ export function parseStoreSettings(
     sameAs: parseSameAs(map.get('same_as')),
     handlingDays: parseDayRange(map.get('handling_days')),
     returnPolicy: parseReturnPolicy(map.get('return_policy')),
+    invoiceSeller: parseSeller(map.get('invoice_seller')),
+    invoicePrefix: prefix(map.get('invoice_prefix'), DEFAULT_PREFIXES.invoice),
+    creditNotePrefix: prefix(map.get('credit_note_prefix'), DEFAULT_PREFIXES.credit_note),
   };
+}
+
+/** A stored prefix, or the default when absent or not one. */
+function prefix(value: string | undefined, fallback: string): string {
+  return value && isValidPrefix(value) ? value : fallback;
 }
 
 /** A stored row id, or null when absent or not one. */

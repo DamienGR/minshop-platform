@@ -31,6 +31,7 @@ const order = (over: Partial<Order> = {}): Order =>
     tracking_number: null,
     fulfilled_at: null,
     ship_address: null,
+    bill_address: null,
     created_at: '2026-01-01',
     ...over,
   }) as Order;

@@ -39,7 +39,7 @@ import {
 } from '../../features/payments/stripeMode';
 import { adminCredential } from '../../features/auth/admin';
 import { lastAdminTokenUse } from '../../features/auth/adminToken';
-import { formatDateTime } from '../../features/i18n/format';
+import { calendarDate, formatDateTime } from '../../features/i18n/format';
 import {
   emailConfigured,
   featureAvailability,
@@ -93,6 +93,10 @@ import {
   MAX_RETURN_DAYS,
   MIN_RETURN_DAYS,
 } from '../../features/seo/merchant';
+import { invoicingState, issuesSpecimens } from '../../features/invoices/context';
+import { hasIssuedDocuments } from '../../features/invoices/db';
+import { LEGAL_FORMS, parseSellerForm, serializeSeller } from '../../features/invoices/seller';
+import { formatNumber, isValidPrefix, issueYear, normalizePrefix, seriesFor } from '../../features/invoices/number';
 
 const capabilities: RuntimeCapabilities = {
   vault: vaultReady(),
@@ -501,6 +505,40 @@ if (Astro.request.method === 'POST') {
       await setSetting(env.DB, 'umami_script_url', parsed.value?.scriptUrl ?? null);
       await setSetting(env.DB, 'umami_website_id', parsed.value?.websiteId ?? null);
     }
+  } else if (action === 'save_invoicing' && getConfig().invoicing.enabled) {
+    // The seller as every invoice will name it (ADR 0036). The prefixes are
+    // fixed once a real invoice exists: a series renamed mid-year would leave
+    // two sequences where the law asks for one.
+    const field = (name: string) => String(form.get(name) ?? '');
+    const parsed = parseSellerForm({
+      name: field('seller_name'),
+      legalForm: field('seller_legal_form'),
+      capital: field('seller_capital'),
+      line1: field('seller_line1'),
+      line2: field('seller_line2'),
+      postal: field('seller_postal'),
+      city: field('seller_city'),
+      siren: field('seller_siren'),
+      registration: field('seller_registration'),
+      vatNumber: field('seller_vat_number'),
+    });
+    const frozen = await hasIssuedDocuments(env.DB);
+    const invoicePrefix = normalizePrefix(field('invoice_prefix'));
+    const creditNotePrefix = normalizePrefix(field('credit_note_prefix'));
+    if (!parsed.ok) {
+      validationError = t(parsed.error);
+    } else if (
+      !frozen &&
+      (!isValidPrefix(invoicePrefix) || !isValidPrefix(creditNotePrefix) || invoicePrefix === creditNotePrefix)
+    ) {
+      validationError = t('admin.settings.invoicing.error.prefix');
+    } else {
+      await setSetting(env.DB, 'invoice_seller', serializeSeller(parsed.value));
+      if (!frozen) {
+        await setSetting(env.DB, 'invoice_prefix', invoicePrefix);
+        await setSetting(env.DB, 'credit_note_prefix', creditNotePrefix);
+      }
+    }
   } else if (action === 'save_opennode') {
     await setSetting(env.DB, 'opennode_api_url', String(form.get('opennode_api_url') ?? '').trim() || null);
     await applySecrets(['opennode_api_key']);
@@ -785,6 +823,23 @@ const contact = {
   maxReasons: CONTACT_LIMITS.reasons,
 };
 
+// The numbered invoice (ADR 0036): shown only to a shop whose build
+// switched the module on.
+const invoiceYear = issueYear(calendarDate(new Date(), timeZone));
+const invoicing = getConfig().invoicing.enabled
+  ? {
+      state: invoicingState(settings),
+      seller: settings.invoiceSeller,
+      prefix: settings.invoicePrefix,
+      creditNotePrefix: settings.creditNotePrefix,
+      frozen: await hasIssuedDocuments(env.DB),
+      specimenSeries: issuesSpecimens()
+        ? seriesFor(settings.invoicePrefix, invoiceYear, true)
+        : null,
+      example: formatNumber(seriesFor(settings.invoicePrefix, invoiceYear, false), 1),
+    }
+  : null;
+
 // Jump sub-nav targets.
 const sections = [
   { id: 'general', label: t('admin.settings.section.general') },
@@ -796,6 +851,7 @@ const sections = [
   { id: 'search', label: t('admin.settings.section.search') },
   { id: 'audience', label: t('admin.settings.section.audience') },
   { id: 'seo', label: t('admin.settings.section.seo') },
+  ...(invoicing ? [{ id: 'invoicing', label: t('admin.settings.section.invoicing') }] : []),
   { id: 'agency-access', label: t('admin.settings.section.agencyAccess') },
   { id: 'build-time', label: t('admin.settings.section.buildTime') },
 ];
@@ -2004,6 +2060,187 @@ const sections = [
       </button>
     </form>
   </section>
+
+  {/* ── Facturation: the seller every invoice names (ADR 0036) ─────────────── */}
+  {
+    invoicing && (
+      <section id="invoicing" class="mt-10 scroll-mt-16">
+        <h2 class="mb-2 text-lg font-bold">{t('admin.settings.section.invoicing')}</h2>
+        <p class="mb-4 text-sm text-gray-500">{t('admin.settings.invoicing.intro')}</p>
+
+        <form method="POST" class="mb-10 space-y-4 rounded-lg border border-gray-200 bg-white p-4">
+          <input type="hidden" name="_action" value="save_invoicing" />
+          <p
+            class={`text-sm ${invoicing.state === 'in_service' ? 'text-green-700' : 'text-amber-700'}`}
+            data-invoicing-state={invoicing.state}
+          >
+            {invoicing.state === 'in_service'
+              ? t('admin.settings.invoicing.inService')
+              : t('admin.settings.invoicing.incomplete')}
+          </p>
+          {invoicing.specimenSeries && (
+            <p class="text-xs text-amber-700">{t('admin.settings.invoicing.specimen', { serie: invoicing.specimenSeries })}</p>
+          )}
+      <label class="flex flex-col gap-1 text-xs uppercase tracking-widest text-gray-400">
+        {t('admin.settings.invoicing.name')}
+        <input
+          type="text"
+          name="seller_name"
+          value={invoicing.seller?.name ?? ''}
+          autocomplete="off"
+          class="w-full max-w-xl rounded-md border border-gray-300 px-3 py-2 text-sm normal-case tracking-normal text-gray-900 focus:border-brand focus:outline-none disabled:bg-gray-100"
+        />
+        <span class="text-xs normal-case tracking-normal text-gray-500">{t('admin.settings.invoicing.nameHelp')}</span>
+      </label>
+
+      <label class="flex flex-col gap-1 text-xs uppercase tracking-widest text-gray-400">
+        {t('admin.settings.invoicing.legalForm')}
+        <input
+          type="text"
+          name="seller_legal_form"
+          value={invoicing.seller?.legalForm ?? ''}
+          list="legal-forms"
+          autocomplete="off"
+          class="w-48 rounded-md border border-gray-300 px-3 py-2 text-sm normal-case tracking-normal text-gray-900 focus:border-brand focus:outline-none disabled:bg-gray-100"
+        />
+        <span class="text-xs normal-case tracking-normal text-gray-500">{t('admin.settings.invoicing.legalFormHelp')}</span>
+      </label>
+
+      <label class="flex flex-col gap-1 text-xs uppercase tracking-widest text-gray-400">
+        {t('admin.settings.invoicing.capital')}
+        <input
+          type="text"
+          name="seller_capital"
+          value={invoicing.seller?.capital ?? ''}
+          autocomplete="off"
+          class="w-48 rounded-md border border-gray-300 px-3 py-2 text-sm normal-case tracking-normal text-gray-900 focus:border-brand focus:outline-none disabled:bg-gray-100"
+        />
+        <span class="text-xs normal-case tracking-normal text-gray-500">{t('admin.settings.invoicing.capitalHelp')}</span>
+      </label>
+
+      <label class="flex flex-col gap-1 text-xs uppercase tracking-widest text-gray-400">
+        {t('admin.settings.invoicing.line1')}
+        <input
+          type="text"
+          name="seller_line1"
+          value={invoicing.seller?.address.line1 ?? ''}
+          autocomplete="off"
+          class="w-full max-w-xl rounded-md border border-gray-300 px-3 py-2 text-sm normal-case tracking-normal text-gray-900 focus:border-brand focus:outline-none disabled:bg-gray-100"
+        />
+      </label>
+
+      <label class="flex flex-col gap-1 text-xs uppercase tracking-widest text-gray-400">
+        {t('admin.settings.invoicing.line2')}
+        <input
+          type="text"
+          name="seller_line2"
+          value={invoicing.seller?.address.line2 ?? ''}
+          autocomplete="off"
+          class="w-full max-w-xl rounded-md border border-gray-300 px-3 py-2 text-sm normal-case tracking-normal text-gray-900 focus:border-brand focus:outline-none disabled:bg-gray-100"
+        />
+      </label>
+
+      <label class="flex flex-col gap-1 text-xs uppercase tracking-widest text-gray-400">
+        {t('admin.settings.invoicing.postal')}
+        <input
+          type="text"
+          name="seller_postal"
+          value={invoicing.seller?.address.postal ?? ''}
+          inputmode="numeric"
+          autocomplete="off"
+          class="w-32 rounded-md border border-gray-300 px-3 py-2 text-sm normal-case tracking-normal text-gray-900 focus:border-brand focus:outline-none disabled:bg-gray-100"
+        />
+      </label>
+
+      <label class="flex flex-col gap-1 text-xs uppercase tracking-widest text-gray-400">
+        {t('admin.settings.invoicing.city')}
+        <input
+          type="text"
+          name="seller_city"
+          value={invoicing.seller?.address.city ?? ''}
+          autocomplete="off"
+          class="w-72 max-w-full rounded-md border border-gray-300 px-3 py-2 text-sm normal-case tracking-normal text-gray-900 focus:border-brand focus:outline-none disabled:bg-gray-100"
+        />
+      </label>
+
+      <label class="flex flex-col gap-1 text-xs uppercase tracking-widest text-gray-400">
+        {t('admin.settings.invoicing.siren')}
+        <input
+          type="text"
+          name="seller_siren"
+          value={invoicing.seller?.siren ?? ''}
+          inputmode="numeric"
+          autocomplete="off"
+          class="w-48 rounded-md border border-gray-300 px-3 py-2 text-sm normal-case tracking-normal text-gray-900 focus:border-brand focus:outline-none disabled:bg-gray-100"
+        />
+        <span class="text-xs normal-case tracking-normal text-gray-500">{t('admin.settings.invoicing.sirenHelp')}</span>
+      </label>
+
+      <label class="flex flex-col gap-1 text-xs uppercase tracking-widest text-gray-400">
+        {t('admin.settings.invoicing.registration')}
+        <input
+          type="text"
+          name="seller_registration"
+          value={invoicing.seller?.registration ?? ''}
+          autocomplete="off"
+          class="w-72 max-w-full rounded-md border border-gray-300 px-3 py-2 text-sm normal-case tracking-normal text-gray-900 focus:border-brand focus:outline-none disabled:bg-gray-100"
+        />
+        <span class="text-xs normal-case tracking-normal text-gray-500">{t('admin.settings.invoicing.registrationHelp')}</span>
+      </label>
+
+      <label class="flex flex-col gap-1 text-xs uppercase tracking-widest text-gray-400">
+        {t('admin.settings.invoicing.vatNumber')}
+        <input
+          type="text"
+          name="seller_vat_number"
+          value={invoicing.seller?.vatNumber ?? ''}
+          autocomplete="off"
+          class="w-72 max-w-full rounded-md border border-gray-300 px-3 py-2 text-sm normal-case tracking-normal text-gray-900 focus:border-brand focus:outline-none disabled:bg-gray-100"
+        />
+        <span class="text-xs normal-case tracking-normal text-gray-500">{t('admin.settings.invoicing.vatNumberHelp')}</span>
+      </label>
+          <datalist id="legal-forms">
+            {LEGAL_FORMS.map((form) => <option value={form} />)}
+          </datalist>
+          <div class="flex flex-wrap gap-4">
+            <label class="flex flex-col gap-1 text-xs uppercase tracking-widest text-gray-400">
+              {t('admin.settings.invoicing.prefix')}
+              <input
+                type="text"
+                name="invoice_prefix"
+                value={invoicing.prefix}
+                disabled={invoicing.frozen}
+                autocomplete="off"
+                class="w-32 rounded-md border border-gray-300 px-3 py-2 font-mono text-sm normal-case tracking-normal text-gray-900 focus:border-brand focus:outline-none disabled:bg-gray-100"
+              />
+            </label>
+            <label class="flex flex-col gap-1 text-xs uppercase tracking-widest text-gray-400">
+              {t('admin.settings.invoicing.creditNotePrefix')}
+              <input
+                type="text"
+                name="credit_note_prefix"
+                value={invoicing.creditNotePrefix}
+                disabled={invoicing.frozen}
+                autocomplete="off"
+                class="w-32 rounded-md border border-gray-300 px-3 py-2 font-mono text-sm normal-case tracking-normal text-gray-900 focus:border-brand focus:outline-none disabled:bg-gray-100"
+              />
+            </label>
+          </div>
+          <p class="text-xs text-gray-500">
+            {invoicing.frozen
+              ? t('admin.settings.invoicing.prefixFrozen')
+              : t('admin.settings.invoicing.prefixHelp', { exemple: invoicing.example })}
+          </p>
+          <button
+            type="submit"
+            class="rounded-md bg-brand px-4 py-2 text-xs font-medium uppercase tracking-wider text-white hover:bg-brand-hover"
+          >
+            {t('admin.common.save')}
+          </button>
+        </form>
+      </section>
+    )
+  }
 
   {/* ── Agency access: one-time tokens (ticket #227, ADR 0032) ─────────────── */}
   <section id="agency-access" class="mt-10 scroll-mt-16">

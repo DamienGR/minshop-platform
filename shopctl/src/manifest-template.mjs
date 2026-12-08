@@ -114,6 +114,7 @@ const NOTES = {
   'commerce.invoiceStrategy': [
     'La validation comptable du jalon 3 n\'a pas eu lieu pour cette boutique :',
     'la stratégie de facturation reste en attente plutôt que par défaut.',
+    '`invoice` (la facture numérotée du socle) se déclare aussi dans src/store.config.ts (ADR 0036).',
   ],
   'cloudflare.accountId': [
     'Compte Cloudflare de cette boutique. `shopctl provision` refuse tout autre',

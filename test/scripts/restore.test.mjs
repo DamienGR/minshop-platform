@@ -280,6 +280,22 @@ describe('shopctl restore', () => {
       expect(result.stderr).toMatch(/--overwrite/);
     });
 
+    // ADR 0036: what was issued stays issued, and a restore never reopens a
+    // number its buyer already holds.
+    it('refuses a database that holds an issued invoice, even with --overwrite', () => {
+      const target = seededShop();
+      const id = takeBackup(target);
+      target.sql([
+        `INSERT INTO invoices (kind, series, seq, number, order_id, issued_at, issue_date, currency, total_cents, net_cents, vat_cents, document, digest)
+           VALUES ('invoice', 'F-2027', 1, 'F-2027-000001', 1, '2027-01-02T10:00:00.000Z', '2027-01-02', 'eur', 4900, 4083, 817, '{}', 'x');`,
+      ]);
+
+      const result = target.run(['restore', '--env', 'staging', '--from', id, '--overwrite']);
+      expect(result.status).toBe(EXIT_CODES.precondition);
+      expect(result.stderr).toMatch(/1 facture\(s\) ou avoir\(s\) émis/);
+      expect(target.query('SELECT number FROM invoices')).toEqual([{ number: 'F-2027-000001' }]);
+    });
+
     it('proceeds when the operator says so', () => {
       const target = seededShop();
       const id = takeBackup(target);

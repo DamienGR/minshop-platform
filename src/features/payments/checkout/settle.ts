@@ -13,6 +13,7 @@ import type { StoreSettings } from '../../settings/db';
 import { purgeStockProductCache } from '../../cache/purge';
 import { t } from '../../i18n/index.ts';
 import { logSafe } from '../../observability/logSafe.ts';
+import { invoicingContext } from '../../invoices/context';
 
 // Settlement logic for the self-rendered /pay page, one function per method. Kept
 // here (beside the views) so the route stays a thin dispatcher.
@@ -79,7 +80,7 @@ export async function settleLightningOnLoad(
     // Node unreachable — the page's refresh loop will retry.
   }
   if (!paid) return false;
-  const order = pendingToPaidOrder(pending);
+  const order = { ...pendingToPaidOrder(pending), invoicing: await invoicingContext(settings, 'lightning') };
   const orderId = await recordPaidOrder(env.DB, order, purgeStockProductCache);
   let settledOrderId = orderId;
   if (!orderId) {

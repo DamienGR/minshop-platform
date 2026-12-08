@@ -34,6 +34,7 @@ const order = (over: Partial<Order> = {}): Order =>
     shipping_label: 'Retrait à l’atelier',
     shipping_instructions: INSTRUCTIONS,
     ship_address: null,
+    bill_address: null,
     relay_point: null,
     buyer_comment: null,
     vat_exemption: null,

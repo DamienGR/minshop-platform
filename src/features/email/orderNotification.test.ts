@@ -34,6 +34,7 @@ const order = (overrides: Partial<Order> = {}): Order =>
     tracking_url: null,
     delivery_method: null,
     ship_address: null,
+    bill_address: null,
     relay_point: null,
     terms_version: null,
     terms_accepted_at: null,
