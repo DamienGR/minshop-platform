@@ -1,6 +1,6 @@
 # ADR 0036 — La facture numérotée, émise par le socle, activable par boutique
 
-- **Statut** : Proposé
+- **Statut** : Accepté (fusion de la PR #288 par Damien, le 2026-12-08)
 - **Date** : 2026-12-08
 - **Jalon** : après le pilote (plan §13.38) ; aucun des jalons 0 à 10
 - **Amende** : l'[ADR 0010](0010-tva-facturation-et-consentement.md), qui ne
