@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatNumber, isValidPrefix, issueYear, normalizePrefix, seriesFor } from './number';
+import { formatNumber, isDocumentNumber, isValidPrefix, issueYear, normalizePrefix, seriesFor } from './number';
 
 describe('an invoice’s number', () => {
   it('names a series per prefix and year, and a specimen’s apart', () => {
@@ -29,3 +29,15 @@ describe('an invoice’s number', () => {
     expect(isValidPrefix('ABCDEFGHIJK')).toBe(false);
   });
 });
+
+describe('isDocumentNumber', () => {
+  it('takes the numbers the module writes, and nothing else', () => {
+    expect(isDocumentNumber(formatNumber(seriesFor('F', 2026, false), 1))).toBe(true);
+    expect(isDocumentNumber(formatNumber(seriesFor('AV', 2026, true), 12))).toBe(true);
+    expect(isDocumentNumber('F-2026-1234567')).toBe(true);
+    for (const bad of ['', 'F-2026-00001', 'f-2026-000001', '../F-2026-000001', 'F-2026-000001.pdf', null, undefined]) {
+      expect(isDocumentNumber(bad)).toBe(false);
+    }
+  });
+});
+

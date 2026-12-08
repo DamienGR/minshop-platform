@@ -34,6 +34,7 @@ import { sendRefundNotice } from '../../../../features/refunds/notify';
 import { getEmailProvider } from '../../../../features/email';
 import { reissueGuestAccess } from '../../../../features/orders/guestAccess.ts';
 import { deliverOrderNotifications } from '../../../../features/email/outbox';
+import { issuePendingRefundDocuments } from '../../../../features/invoices/context';
 import { getStoreSettings } from '../../../../features/settings/db';
 import { shouldSendCustomerOrderEmail } from '../../../../features/email/orderPolicy';
 import { getPaymentProvider, type PaymentMethod } from '../../../../features/payments';
@@ -169,6 +170,9 @@ export const POST: APIRoute = async ({ request, params, redirect }) => {
     // Precisely because that webhook is a no-op, it will not mail the customer
     // either — so this path has to. Whichever of the two recognises the money
     // first sends exactly one notice.
+    // Its credit note first (ADR 0036), when the order was invoiced: the
+    // notice carries it.
+    await issuePendingRefundDocuments();
     if (synced.ok && synced.advanced) {
       await sendRefundNotice(id, synced.deltaCents, new URL(request.url).origin);
     }
@@ -208,6 +212,7 @@ export const POST: APIRoute = async ({ request, params, redirect }) => {
       if (result.reason === 'invalid_amount') return fail(t('admin.refunds.error.amountRequired'));
       return fail(t('admin.refunds.error.notRefundable'));
     }
+    await issuePendingRefundDocuments();
     // sendRefundNotice applies the demo rule itself, so demo orders stay silent.
     await sendRefundNotice(id, amount, new URL(request.url).origin);
     return back;
@@ -243,6 +248,7 @@ export const POST: APIRoute = async ({ request, params, redirect }) => {
     // without this the conflict would be absorbed silently — the webhook path
     // has always checked, and this path must too.
     const conflict = await openReviewIfOverRefunded(env.DB, id);
+    await issuePendingRefundDocuments();
     await sendRefundNotice(id, result.deltaCents, new URL(request.url).origin);
     if (conflict) {
       return fail(t('admin.refunds.error.syncConflict'));
@@ -270,6 +276,8 @@ export const POST: APIRoute = async ({ request, params, redirect }) => {
           : t('admin.refunds.error.notVoidable'),
       );
     }
+    // The credit note of the entry voided is cancelled by an invoice (ADR 0036).
+    await issuePendingRefundDocuments();
     return back;
   }
 

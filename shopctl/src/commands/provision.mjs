@@ -35,12 +35,17 @@ import {
   POOL_RULE,
   RETENTION_RULE,
   addLifecycleRule,
+  addLockRule,
+  INVOICE_LOCK_DAYS,
+  INVOICE_LOCK_PREFIX,
+  INVOICE_LOCK_RULE,
   applyMigrations,
   bucketExposure,
   createBucket,
   createDatabase,
   databaseInfo,
   lifecycleRules,
+  lockRules,
   listBuckets,
   listDatabases,
   listSecrets,
@@ -390,6 +395,41 @@ export async function runProvision(args, reporter) {
     };
   }
 
+  // ── The invoices, kept ten years (ADR 0036) ───────────────────────────────
+  //
+  // A production that issues invoices archives each one under `invoices/` in
+  // its files bucket; a lock rule refuses to delete or overwrite them before
+  // ten years. Added, never removed nor shortened here: a rule found otherwise
+  // is reported, and loosening a lock is a human's decision. Not on staging,
+  // whose specimens are worth nothing.
+  let invoiceLock = null;
+  if (env === 'production' && manifest.commerce?.invoiceStrategy === 'invoice') {
+    reporter.section('Conservation des factures');
+    const wanted = { name: INVOICE_LOCK_RULE, prefix: INVOICE_LOCK_PREFIX, days: INVOICE_LOCK_DAYS };
+    const describe = `factures (${wanted.prefix}) verrouillées ${wanted.days} jours`;
+    const locks = dryRun && !bucketsInJurisdiction.includes(names.files) ? [] : lockRules(names.files, { cwd: root, jurisdiction });
+    const found = locks?.find((rule) => rule.name === wanted.name) ?? null;
+    if (locks === null) {
+      reporter.warn(`${names.files} — les règles de verrou n'ont pas pu être lues.`, `Vérifiez dans le tableau de bord : ${describe}.`);
+    } else if (found && found.enabled && found.prefix === wanted.prefix && (found.days === null || found.days >= wanted.days)) {
+      invoiceLock = { ...wanted, action: 'keep' };
+      reporter.ok(`${names.files} — ${describe}`);
+    } else if (found) {
+      invoiceLock = { ...wanted, action: 'differs' };
+      reporter.warn(
+        `${names.files} — la règle ${wanted.name} existe mais ne verrouille pas ${describe}.`,
+        'Ce CLI ne relâche ni ne remplace un verrou : corrigez-la dans le tableau de bord (R2 → bucket → Settings → Bucket lock).',
+      );
+    } else if (dryRun) {
+      invoiceLock = { ...wanted, action: 'create' };
+      reporter.todo(`${names.files} — ${describe}`);
+    } else {
+      addLockRule(names.files, wanted, { cwd: root, jurisdiction });
+      invoiceLock = { ...wanted, action: 'create' };
+      reporter.ok(`${names.files} — ${describe}`);
+    }
+  }
+
   // ── The merchant's domain, on the SaaS zone ───────────────────────────────
   const hostname = await ensureHostname({ manifest, env, account, dryRun, reporter });
 
@@ -460,6 +500,7 @@ export async function runProvision(args, reporter) {
     jurisdictionChecks: checks,
     exposure: { files: filesExposure, images: imagesExposure, backups: backupsExposure },
     retention,
+    invoiceLock,
     hostname,
     config: config?.out ?? null,
     migrations,

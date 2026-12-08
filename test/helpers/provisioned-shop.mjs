@@ -57,6 +57,8 @@ export const OTHER_ACCOUNT = { id: '0123456789abcdef0123456789abcdef', name: 'Co
  * @param options.cloudflare further fields of the generated manifest's
  *   `cloudflare` section, by name — a production on its own account, a staging
  *   preview — for the suites whose subject is one of them.
+ * @param options.invoiceStrategy the manifest's `commerce.invoiceStrategy`:
+ *   `invoice` for a shop that issues the numbered invoice (ADR 0036).
  */
 export function shop({
   accountId = ACCOUNT.id,
@@ -68,6 +70,7 @@ export function shop({
   manifest: manifestYaml = null,
   account: sharedState = null,
   forgeAccount: sharedForge = null,
+  invoiceStrategy = 'pending-validation',
 } = {}) {
   const root = scratchDir('shopctl-provision-');
   const core = JSON.parse(readFileSync(resolve(CORE, 'package.json'), 'utf8'));
@@ -109,7 +112,7 @@ export function shop({
       '  pricesIncludeTax: true',
       '  checkoutMode: guest',
       '  defaultVatRate: 20',
-      '  invoiceStrategy: pending-validation',
+      `  invoiceStrategy: ${invoiceStrategy}`,
       'features:',
       '  customerAccounts: false',
       '  semanticSearch: false',

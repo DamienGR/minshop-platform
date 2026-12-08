@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 // .mjs like its neighbours: tsconfig pins `types` to the Cloudflare types, so
 // node builtins have no declarations in a .ts file here.
 import { EXIT_CODES } from '../../shopctl/src/errors.mjs';
+import { invoiceSeriesEnds } from '../../shopctl/src/commands/restore.mjs';
 import { generatedColumns } from '../../shopctl/src/backup/schema.mjs';
 import { digest, insertStatements, restoreScript } from '../../shopctl/src/backup/dump.mjs';
 import { authenticatedHeader, objectContext } from '../../shopctl/src/backup/archive.mjs';
@@ -67,6 +68,20 @@ function asFormatOne(target, id) {
 }
 
 vi.setConfig({ testTimeout: 60_000 });
+
+describe('the invoices a restore stops at', () => {
+  it('names the last document of each series, whatever order the rows come in', () => {
+    const rows = [
+      { series: 'F-2027', seq: 2, number: 'F-2027-000002' },
+      { series: 'AV-2027', seq: 1, number: 'AV-2027-000001' },
+      { series: 'F-2027', seq: 11, number: 'F-2027-000011' },
+      { series: 'F-2026', seq: 40, number: 'F-2026-000040' },
+      { series: 'F-2027', seq: 9, number: 'F-2027-000009' },
+    ];
+    expect(invoiceSeriesEnds(rows).map((end) => end.number)).toEqual(['AV-2027-000001', 'F-2026-000040', 'F-2027-000011']);
+    expect(invoiceSeriesEnds([])).toEqual([]);
+  });
+});
 
 describe('the restore script', () => {
   /**

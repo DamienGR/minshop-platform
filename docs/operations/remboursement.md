@@ -94,6 +94,13 @@ commerçant le tient.
 
 Chaque remboursement est dans l'export des commandes (Admin → Commandes →
 Exporter en CSV) : ce que le prestataire a rendu, ce qui a été rendu hors de
-lui, le net et la TVA d'origine. C'est ce que le comptable lit ; la boutique n'émet pas d'avoir numéroté tant que la stratégie
-de facturation est `pending-validation`
-([ADR 0010](../architecture/decisions/0010-tva-facturation-et-consentement.md)).
+lui, le net et la TVA d'origine. C'est ce que le comptable lit.
+
+Une boutique qui facture (`commerce.invoiceStrategy: invoice`,
+[ADR 0036](../architecture/decisions/0036-facture-numerotee.md)) émet en plus
+un avoir numéroté (`AV-AAAA-NNNNNN`) pour chaque remboursement réussi d'une
+commande facturée, quel que soit le chemin : il est joint à l'avis de
+remboursement, listé sur la fiche de la commande et dans Admin → Factures, et
+compté dans le journal des ventes. Une saisie de remboursement annulée
+(« Annuler cette saisie ») fait une facture qui annule son avoir : rien ne
+s'efface. Sans facture, la boutique n'émet pas d'avoir.

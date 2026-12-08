@@ -128,6 +128,15 @@ export const COLUMN_POLICY = {
   order_notifications: {
     last_error: { action: 'erase', why: "Le refus d'un fournisseur d'e-mail cite le destinataire." },
   },
+  invoices: {
+    document: {
+      action: 'review',
+      why:
+        "La facture ou l'avoir émis garde le nom, l'adresse et l'e-mail de l'acheteur : une pièce comptable " +
+        "conservée dix ans (art. L. 123-22 du Code de commerce), qu'un effacement ne réécrit pas et que la base " +
+        'refuse de modifier (ADR 0036).',
+    },
+  },
   refund_sync_events: {
     last_error: { action: 'erase', why: "Une erreur de rapprochement peut citer le payeur." },
     provider_payment_id: { action: 'processor', why: 'Le paiement Stripe auquel cet événement se rapporte.' },

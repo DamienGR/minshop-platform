@@ -4505,14 +4505,21 @@ amende l'ADR 0010 : `commerce.invoiceStrategy: invoice` est construit.
 - une facture par commande payée, numérotée dans le lot de `recordPaidOrder`
   (`F-AAAA-NNNNNN`, `TEST-F` et « SPÉCIMEN » hors production), document figé
   dans `invoices` (migration 0068), que des déclencheurs protègent ;
-- le PDF écrit par le Worker, sans dépendance, gardé dans `FILES/invoices/`,
-  joint à l'e-mail de confirmation ; Admin → Factures ;
-- un avoir (`AV-AAAA-NNNNNN`) par remboursement réussi, le journal des
-  ventes, la facture intacte à l'effacement RGPD, une restauration qui ne
-  rouvre aucun numéro.
+- le PDF écrit par le Worker, sans dépendance (`features/invoices/pdf/`),
+  joint à l'e-mail de confirmation, téléchargeable depuis la page de commande,
+  copié une fois dans `FILES/invoices/` par le cron, sous un verrou R2 de dix
+  ans que `shopctl provision` pose en production ; Admin → Factures ;
+- un avoir (`AV-AAAA-NNNNNN`) par remboursement réussi, joint à l'avis de
+  remboursement, et une facture qui annule l'avoir d'une saisie corrigée ; le
+  journal des ventes (CSV par année) ; la facture gardée et signalée à
+  l'effacement RGPD ; une restauration qui refuse une base facturée et nomme
+  les planchers à poser (`invoice_floors`).
 
-Avant d'allumer le module dans une boutique : un spécimen (préproduction)
-relu par son expert-comptable. Reste, avant l'été 2027 : les acheteurs
-professionnels (facture électronique obligatoire au 1er septembre 2027) et
-l'export des agrégats de l'e-reporting ; la mention de franchise du Code des
-impositions sur les biens et services (1er janvier 2027), en ticket à part.
+Avant d'allumer le module dans une production : un spécimen (préproduction)
+relu par son expert-comptable, et le lot suivant de l'ADR 0036 — l'adresse de
+facturation de `/checkout` pour le virement et Lightning, une restauration qui
+relit l'archive R2 elle-même, une sauvegarde qui l'emporte vers un autre
+compte. Reste, avant l'été 2027 : les acheteurs professionnels (facture
+électronique obligatoire au 1er septembre 2027) et l'export des agrégats de
+l'e-reporting ; la mention de franchise du Code des impositions sur les biens
+et services (1er janvier 2027), en ticket à part.

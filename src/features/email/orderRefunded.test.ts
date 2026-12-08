@@ -45,6 +45,13 @@ describe('orderRefundedEmail', () => {
     }
   });
 
+  it('names the credit note it carries, and says nothing of one otherwise', () => {
+    const msg = orderRefundedEmail(order({ refunded_cents: 2500 }), 2500, 2500, 'S', null, 'AV-2027-000004');
+    expect(msg.text).toContain('Votre avoir AV-2027-000004 est joint à ce message.');
+    expect(msg.html).toContain('Votre avoir AV-2027-000004 est joint à ce message.');
+    expect(orderRefundedEmail(order({ refunded_cents: 2500 }), 2500, 2500, 'S').text).not.toContain('avoir');
+  });
+
   it('shows the remaining paid amount for a partial refund', () => {
     const msg = orderRefundedEmail(order({ refunded_cents: 2500 }), 2500, 2500, 'S');
     expect(msg.text).toContain('Reste payé');

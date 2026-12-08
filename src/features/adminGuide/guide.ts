@@ -43,6 +43,7 @@ export const CORE_CHAPTERS = [
   'dashboard',
   'products',
   'orders',
+  'invoices',
   'customers',
   'discounts',
   'categories',

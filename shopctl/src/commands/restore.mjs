@@ -442,6 +442,18 @@ export function runRestore(args, reporter) {
       );
     }
   }
+  // The invoices the archive holds stop at the night it was taken; those
+  // issued since are in the buyers' hands and in the files bucket of the
+  // environment that issued them, not here (ADR 0036). Until their numbers
+  // are set as the series' floors, the next order would be given one again.
+  const series = invoiceSeriesEnds(dump.invoices?.rows ?? []);
+  if (series.length > 0 && remote) {
+    reporter.section('Factures');
+    reporter.warn(
+      `La base restaurée s'arrête à ${series.map((end) => end.number).join(', ')}.`,
+      `Avant de rouvrir la caisse, relevez dans ${archive.env === env && !elsewhere ? names.files : `le bucket de fichiers de ${archive.env}`}, sous invoices/, le dernier numéro de chaque série, et posez-le : npx wrangler d1 execute ${names.database} --remote --command "INSERT INTO invoice_floors (series, seq) VALUES ('<série>', <rang>) ON CONFLICT(series) DO UPDATE SET seq = MAX(seq, excluded.seq)". Un numéro déjà remis à un acheteur ne se redonne pas (docs/operations/runbooks/base-corrompue.md).`,
+    );
+  }
   if (!args.values['--json']) {
     if (local) {
       reporter.section(`${manifest.client.slug} restauré en local depuis ${archive.id}.`);
@@ -452,6 +464,21 @@ export function runRestore(args, reporter) {
     }
   }
   return 0;
+}
+
+/**
+ * The last document of each series an archive's `invoices` rows hold, in the
+ * order of the series: what a restored database will number after.
+ */
+export function invoiceSeriesEnds(rows) {
+  const ends = new Map();
+  for (const row of rows) {
+    const seq = Number(row.seq);
+    if (typeof row.series !== 'string' || !Number.isInteger(seq)) continue;
+    const known = ends.get(row.series);
+    if (!known || seq > known.seq) ends.set(row.series, { series: row.series, seq, number: String(row.number) });
+  }
+  return [...ends.values()].sort((a, b) => a.series.localeCompare(b.series));
 }
 
 /**

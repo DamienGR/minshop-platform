@@ -54,3 +54,12 @@ export function formatNumber(series: string, seq: number): string {
 export function issueYear(issueDate: string): number {
   return Number(issueDate.slice(0, 4));
 }
+
+/**
+ * Whether a text has the shape of a number this module writes: what a route
+ * accepts before it looks a document up. Six digits or more, since the rank
+ * widens past a million.
+ */
+export function isDocumentNumber(value: string | undefined | null): value is string {
+  return typeof value === 'string' && /^(TEST-)?[A-Z][A-Z0-9-]{0,9}-\d{4}-\d{6,}$/.test(value);
+}

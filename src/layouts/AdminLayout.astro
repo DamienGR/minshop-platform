@@ -21,6 +21,7 @@ type Section =
   | 'dashboard'
   | 'products'
   | 'orders'
+  | 'invoices'
   | 'customers'
   | 'discounts'
   | 'categories'
@@ -76,6 +77,10 @@ const nav: { key: Section; label: string; href: string }[] = [
   { key: 'dashboard', label: t('admin.shell.nav.dashboard'), href: '/admin' },
   { key: 'products', label: t('admin.shell.nav.products'), href: '/admin/products' },
   { key: 'orders', label: t('admin.shell.nav.orders'), href: '/admin/orders' },
+  // Only for a shop the agency switched the numbered invoice on for (ADR 0036).
+  ...(config.invoicing.enabled
+    ? [{ key: 'invoices' as const, label: t('admin.shell.nav.invoices'), href: '/admin/invoices' }]
+    : []),
   { key: 'customers', label: t('admin.shell.nav.customers'), href: '/admin/customers' },
   { key: 'discounts', label: t('admin.shell.nav.discounts'), href: '/admin/discounts' },
   { key: 'categories', label: t('admin.shell.nav.categories'), href: '/admin/categories' },

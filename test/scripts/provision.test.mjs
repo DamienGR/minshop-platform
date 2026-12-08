@@ -257,6 +257,37 @@ describe('shopctl provision', () => {
       ]);
     });
 
+    // ADR 0036: a production that issues invoices keeps them ten years. The
+    // lock is added once, never on staging, and never loosened by this CLI.
+    it('locks the invoices of a production that issues them, once, and never loosens a lock', () => {
+      const target = shop({ invoiceStrategy: 'invoice' });
+      const files = names(target.slug, 'production').files;
+      const lock = { name: 'shopctl-invoices', prefix: 'invoices/', days: 3653 };
+      const staging = target.json(['provision', '--env', 'staging']);
+      expect(staging.report.invoiceLock).toBeNull();
+      const first = target.json(['provision', '--env', 'production']);
+      expect(first.status, first.stderr).toBe(EXIT_CODES.ok);
+      expect(first.report.invoiceLock).toEqual({ ...lock, action: 'create' });
+      expect(target.read().r2.find((entry) => entry.name === files).locks).toEqual([lock]);
+      const second = target.json(['provision', '--env', 'production']);
+      expect(second.report.invoiceLock).toEqual({ ...lock, action: 'keep' });
+      expect(target.read().r2.find((entry) => entry.name === files).locks).toEqual([lock]);
+
+      target.account({
+        r2: target.read().r2.map((bucket) => (bucket.name === files ? { ...bucket, locks: [{ ...lock, days: 30 }] } : bucket)),
+      });
+      const shorter = target.json(['provision', '--env', 'production']);
+      expect(shorter.report.invoiceLock.action).toBe('differs');
+      expect(target.read().r2.find((entry) => entry.name === files).locks).toEqual([{ ...lock, days: 30 }]);
+    });
+
+    it('locks nothing for a shop that does not issue invoices', () => {
+      const target = shop();
+      const { report } = target.json(['provision', '--env', 'production']);
+      expect(report.invoiceLock).toBeNull();
+      expect(target.read().r2.every((bucket) => !bucket.locks)).toBe(true);
+    });
+
     // Every bucket provisioned up to v0.3.31 expires EVERYTHING after 90 days,
     // which would take a pooled copy away from the archives still naming it.
     // A dry run says so; a real run replaces the rule.

@@ -26,6 +26,7 @@ import { guestLinkReissueEmail } from './guestLinkReissue';
 import { guestOrderUrl, getGuestAccess, sweepAbandonedGuestAccess } from '../orders/guestAccess.ts';
 import { ownerAlertRecipient, shouldSendCustomerOrderEmail } from './orderPolicy';
 import { logSafe } from '../observability/logSafe.ts';
+import { orderInvoiceAttachment } from '../invoices/files.ts';
 
 /**
  * Transactional-email outbox (see migration 0032). recordPaidOrder commits one
@@ -190,18 +191,26 @@ export async function deliverOrderNotifications(
         continue;
       }
       items ??= await listOrderItemsWithImages(db, orderId);
+      // The order's invoice, issued in the batch that recorded it, goes with
+      // the receipt (ADR 0036). A PDF that cannot be drawn never holds the
+      // receipt back: the buyer still has the order page.
+      const invoice = kind === 'customer-receipt' ? await invoiceForReceipt(db, orderId) : null;
       const msg =
         kind === 'customer-receipt'
-          ? orderConfirmationEmail(
-              order,
-              items,
-              origin,
-              storeName,
-              s.imageDelivery,
-              // Tokenized guest link — customer email is an allowlisted token
-              // position. The owner notification links to admin instead.
-              await guestOrderUrl(db, order.public_id, origin),
-            )
+          ? {
+              ...orderConfirmationEmail(
+                order,
+                items,
+                origin,
+                storeName,
+                s.imageDelivery,
+                // Tokenized guest link — customer email is an allowlisted token
+                // position. The owner notification links to admin instead.
+                await guestOrderUrl(db, order.public_id, origin),
+                invoice?.number ?? null,
+              ),
+              ...(invoice ? { attachments: [invoice.attachment] } : {}),
+            }
           : orderNotificationEmail(order, items, notifyTo!, origin, storeName, s.imageDelivery);
       // Keyed on public_id, not the row id: D1 ids restart per store, so two
       // stores sharing one Resend account would both mint customer-receipt/1 —
@@ -217,6 +226,15 @@ export async function deliverOrderNotifications(
       );
       await markFailed(db, orderId, kind, attempts, err);
     }
+  }
+}
+
+async function invoiceForReceipt(db: D1Database, orderId: number) {
+  try {
+    return await orderInvoiceAttachment(db, orderId);
+  } catch (err) {
+    console.error('Invoice attachment failed:', logSafe(err));
+    return null;
   }
 }
 

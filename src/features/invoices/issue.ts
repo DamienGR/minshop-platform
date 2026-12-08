@@ -10,7 +10,9 @@
  * The rank is allocated INSIDE the statement, the series' highest plus one:
  * a D1 batch is one transaction, run alone, so two settlements cannot read the
  * same highest rank, and UNIQUE (series, seq) would refuse the second if they
- * could. The statement is guarded on this settlement's claim of the order,
+ * could. A series restored from an older backup continues past the rank it
+ * had reached, which `invoice_floors` keeps (migration 0068). The statement
+ * is guarded on this settlement's claim of the order,
  * like every other one of the batch: a redelivered webhook issues nothing.
  *
  * Takes the database as a parameter and imports no binding, like orders/db.ts.
@@ -55,7 +57,8 @@ export function issueInvoiceStatement(
        SELECT 'invoice', ?1, next.seq, ?1 || '-' || printf('%0${RANK_DIGITS}d', next.seq), o.id, ?2, ?3, ?4,
               ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12
          FROM orders o,
-              (SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM invoices WHERE series = ?1) next
+              (SELECT MAX(COALESCE((SELECT MAX(seq) FROM invoices WHERE series = ?1), 0),
+                          COALESCE((SELECT seq FROM invoice_floors WHERE series = ?1), 0)) + 1 AS seq) next
         WHERE o.provider_session_id = ?13 AND o.settlement_token = ?14`,
     )
     .bind(

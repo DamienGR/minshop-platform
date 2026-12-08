@@ -8,6 +8,7 @@ export const shell = {
   'admin.shell.nav.dashboard': 'Tableau de bord',
   'admin.shell.nav.products': 'Produits',
   'admin.shell.nav.orders': 'Commandes',
+  'admin.shell.nav.invoices': 'Factures',
   'admin.shell.nav.customers': 'Clients',
   'admin.shell.nav.discounts': 'Codes promo',
   'admin.shell.nav.categories': 'Catégories',

@@ -527,6 +527,57 @@ export function removeLifecycleRule(bucket, name, { cwd, jurisdiction }) {
   wrangler(['r2', 'bucket', 'lifecycle', 'remove', bucket, '--name', name, '-J', jurisdiction], { cwd });
 }
 
+/** The lock rule that keeps a shop's invoices for ten years (ADR 0036):
+ *  the PDFs and documents the Worker archives under `invoices/` in the files
+ *  bucket, of a production that issues invoices. */
+export const INVOICE_LOCK_RULE = 'shopctl-invoices';
+export const INVOICE_LOCK_PREFIX = 'invoices/';
+/** Ten years and the leap days they may hold (art. L. 123-22 du Code de commerce). */
+export const INVOICE_LOCK_DAYS = 3653;
+
+/**
+ * A bucket's lock rules, as `{ name, enabled, prefix, days }` — `days` null for
+ * a rule kept indefinitely or until a date. `null` when the account could not
+ * be asked, which is reported as such and never read as "absent".
+ */
+export function lockRules(name, { cwd, jurisdiction }) {
+  const result = wrangler(['r2', 'bucket', 'lock', 'list', name, '-J', jurisdiction], { cwd, allowFailure: true });
+  if (result.status !== 0) return null;
+  return parseLockRules(stripAnsi(`${result.stdout}\n${result.stderr}`));
+}
+
+/** The same `label: value` blocks as the lifecycle listing; the condition
+ *  reads « after N days », « on YYYY-MM-DD » or « indefinitely ». */
+export function parseLockRules(text) {
+  const rules = [];
+  for (const line of String(text).split('\n')) {
+    const match = /^\s*(name|enabled|prefix|condition):\s*(.*?)\s*$/.exec(line);
+    if (!match) continue;
+    const [, field, value] = match;
+    if (field === 'name') {
+      rules.push({ name: value, enabled: true, prefix: '', days: null });
+      continue;
+    }
+    const rule = rules.at(-1);
+    if (!rule) continue;
+    if (field === 'enabled') rule.enabled = value === 'Yes';
+    if (field === 'prefix') rule.prefix = value === '(all prefixes)' ? '' : value;
+    if (field === 'condition') {
+      const days = /after (\d+(?:\.\d+)?) days?/.exec(value);
+      rule.days = days ? Number(days[1]) : null;
+    }
+  }
+  return rules;
+}
+
+/** Adds a lock rule. Never removed by this CLI: loosening a lock is a human's decision. */
+export function addLockRule(bucket, { name, prefix, days }, { cwd, jurisdiction }) {
+  wrangler(
+    ['r2', 'bucket', 'lock', 'add', bucket, name, prefix, '--retention-days', String(days), '-J', jurisdiction, '--force'],
+    { cwd },
+  );
+}
+
 /** R2 refuses to delete a bucket that still holds objects. That refusal is
  *  relayed rather than worked around: emptying a bucket on the operator's
  *  behalf is how a teardown deletes something nobody meant to lose. */

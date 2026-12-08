@@ -76,7 +76,10 @@ vente et un remboursement à déduire.
 
 **Le numéro est alloué dans le même lot**, au plus grand numéro de sa série
 plus un, sous une contrainte d'unicité (série, rang) : deux règlements
-concurrents ne peuvent ni partager un numéro ni en sauter un. Une série par
+concurrents ne peuvent ni partager un numéro ni en sauter un. Une table de
+planchers (`invoice_floors`) peut porter, pour une série, un rang sous lequel
+on ne numérote plus : c'est ce qu'une restauration pose quand des documents
+ont été émis après sa sauvegarde (plus bas). Une série par
 type et par année d'émission, l'année prise dans le fuseau de la boutique :
 `F-2027-000001` pour les factures, `AV-2027-000001` pour les avoirs. Les deux
 préfixes se règlent dans Admin → Réglages → Facturation tant qu'aucune facture
@@ -117,44 +120,67 @@ immatriculation (« RCS Rennes », « RNE »…), numéro de TVA s'il y en a un
 reste où l'ADR 0024 l'a mis.
 
 **L'acheteur est identifié par son adresse de facturation**, demandée à la
-caisse : obligatoire dans Stripe Checkout, une case « Adresse de facturation
-différente » sur `/checkout`, nom et adresse pour un produit numérique ou un
-retrait. Elle voyage sur la réservation comme l'adresse de livraison ; la
-facture porte aussi l'adresse de livraison quand elle diffère. Une commande
-qui n'a pas d'adresse de facturation (avant ce changement) prend l'adresse de
-livraison.
+caisse : Stripe Checkout la rend obligatoire dès que le module est en service,
+et la commande la garde (`bill_address`, migration 0068). La réservation porte
+la même colonne, et l'oublie avec l'adresse de livraison. Une commande sans
+adresse de facturation prend l'adresse de livraison ; la facture porte les
+deux quand elles diffèrent. La case « Adresse de facturation différente » de
+`/checkout`, pour le virement et Lightning, et le nom et l'adresse d'un panier
+sans livraison payé par ces moyens, sont le lot suivant (plus bas) : d'ici
+là, la facture d'un tel panier ne nomme l'acheteur que par son e-mail.
 
 **Le document est un PDF écrit par le Worker**, sans dépendance : police
 standard Helvetica, encodage WinAnsi (é, è, ç, œ, € y sont ; l'espace fine
 insécable devient une espace insécable), une page A4 et ses suites. Le rendu
 est déterministe : le même JSON donne les mêmes octets. Il est écrit une fois,
-avec son JSON, sous `invoices/` dans le bucket privé `FILES` ; `shopctl
-provision` y pose un verrou de bucket R2 de dix ans. Une copie qui échoue est
-reprise par le balayage du cron (`archived_at` vide).
+avec son JSON, sous `invoices/` dans le bucket privé `FILES`, par le cron
+(toutes les cinq minutes, dix documents par passage, `archived_at` vide) ; un
+objet déjà là n'est jamais réécrit. En production d'une boutique dont le
+manifeste dit `invoice`, `shopctl provision` pose sur ce préfixe un verrou de
+bucket R2 de 3 653 jours (règle `shopctl-invoices`) ; une règle de ce nom qui
+dit autre chose est signalée, jamais changée ni retirée.
 
 **L'acheteur reçoit sa facture en pièce jointe de l'e-mail de confirmation**,
 et un lien sur la page de commande. Le port `EmailProvider` apprend les pièces
-jointes ; un fournisseur qui ne les porte pas envoie le lien. L'avoir part de
-même avec l'e-mail de remboursement.
+jointes, que Resend et l'envoi de Cloudflare portent tous deux ; un document
+qui ne se dessine pas n'empêche jamais l'e-mail. L'avoir part de même avec
+l'e-mail de remboursement : les documents d'un remboursement sont émis avant
+l'avis qui l'annonce.
 
-**Le commerçant a une section Admin → Factures** : factures et avoirs dans
-l'ordre des numéros, filtre par période, PDF, téléchargement d'une période
-(archive ZIP des PDF et journal), et la facture de chaque commande sur sa
-fiche. Aucune action ne modifie un document.
+**Le commerçant a une section Admin → Factures** : factures et avoirs du plus
+récent au plus ancien, cinquante par page, le PDF de chacun, le journal des
+ventes de l'année en cours et de la précédente, et les documents de chaque
+commande sur sa fiche. Aucune action ne modifie un document. Le filtre par
+période et l'archive ZIP d'une période ne sont pas construits : le journal
+annuel et l'archive R2 couvrent ce que l'expert-comptable demande, et ils
+viendront s'il en demande plus.
 
 **Un avoir naît de chaque remboursement réussi d'une commande facturée** : du
 montant remboursé, qui cite la facture d'origine, la TVA au prorata et la
-mention d'exonération de la facture. Un remboursement partiel fait un avoir
-global ; la correction d'une saisie de remboursement (`manual_reversal`) fait
-une facture rectificative du montant annulé. Un avoir par ligne du registre,
-sous une contrainte d'unicité : un remboursement rejoué n'en fait pas deux.
+mention d'exonération de la facture ; le dernier avoir prend le reste, de sorte
+que les avoirs d'une commande remboursée en entier rendent sa TVA au centime.
+Un remboursement entier reprend les lignes de la facture ; un partiel fait un
+avoir global. La correction d'une saisie de remboursement (`manual_reversal`)
+fait une facture (série `F`) qui annule l'avoir de la saisie et le cite. Un
+document par ligne du registre, sous une contrainte d'unicité : un
+remboursement rejoué n'en fait pas deux.
+
+Les remboursements ont plusieurs chemins (webhook, actions de
+l'administration, reprise d'un événement) : l'avoir n'est donc pas écrit dans
+leur lot, mais juste après, par un balayage qui suit le registre (curseur
+`refund-documents`), lancé par chacun de ces chemins et par le cron. Un
+remboursement encore en attente arrête le balayage, qui reprend au passage
+suivant.
 
 **Le journal des ventes** est un second export, par exception à l'ADR 0010 :
-une ligne par facture ou avoir, dans l'ordre des numéros (date, numéro, type,
-client, commande, HT, TVA, TTC, exonération, moyen et date de paiement). Il
-décrit des documents, pas des commandes ; un avoir y tombe dans la période où
-il est né. C'est la forme du livre des recettes d'un micro-entrepreneur.
-L'export des commandes gagne une colonne « Invoice », en dernier.
+un CSV par année d'émission, une ligne par facture ou avoir, dans l'ordre des
+numéros série par série (numéro, type, date, commande, acheteur, HT, TVA, TTC,
+devise, taux, exonération, document corrigé, moyen de paiement, spécimen,
+empreinte ; en-têtes en anglais comme l'export des commandes). Les montants
+d'un avoir y sont négatifs. Il décrit des documents, pas des commandes ; un
+avoir y tombe dans l'année où il est né. C'est la forme du livre des recettes
+d'un micro-entrepreneur. L'export des commandes gagne une colonne « Invoice »,
+en dernier.
 
 **Une facture ne s'efface pas à la demande de l'acheteur.** Le RGPD (art. 17,
 § 3, b) n'oblige pas à effacer ce qu'une loi impose de garder. `shopctl privacy
@@ -162,11 +188,18 @@ anonymize` anonymise la commande comme avant et laisse ses factures ; `privacy
 export` les joint ; la carte des données personnelles déclare leurs colonnes
 gardées.
 
-**Une restauration ne rouvre jamais un numéro.** `shopctl restore` relit
-l'archive `invoices/` de R2, réimporte les factures émises après la sauvegarde
-restaurée, et refuse de rendre la main si une série a un trou. `shopctl
-destroy` et la procédure de sortie remettent l'archive au commerçant avant
-tout ; le bucket verrouillé ne se détruit pas avant l'échéance de son verrou.
+**Une restauration ne rouvre jamais un numéro.** `shopctl restore` refuse une
+base qui porte déjà une facture, `--overwrite` ou non : il n'écrit que dans
+une base vierge. Une sauvegarde s'arrête à sa nuit ; les documents émis depuis
+sont chez leurs acheteurs et dans `invoices/` du bucket qui les a archivés.
+`restore` nomme le dernier numéro de chaque série que la base restaurée
+connaît, et la commande qui pose un plancher (`invoice_floors`) ; le runbook
+« base corrompue » le fait faire avant de rouvrir la caisse, et dit la même
+chose d'un retour par Time Travel. Relire l'archive R2 depuis `restore` est le
+lot suivant : wrangler ne liste pas un bucket. Le bucket verrouillé ne se vide
+pas avant l'échéance de son verrou : `shopctl destroy` s'arrête sur lui comme
+sur tout bucket non vide, et la procédure de sortie remet l'archive au
+commerçant.
 
 **Pas de liaison avec un logiciel externe dans cette version.** Le commerçant
 ou son expert-comptable importe le journal. L'émission vit dans
@@ -204,7 +237,22 @@ sur sa plateforme agréée.
   référence admise jusqu'au 30 juin 2028) : chaque facture garde la mention en
   vigueur le jour de son émission, et le changement de `vat.exemption.franchise`
   est un ticket à part ;
-- la migration 0068 est à lister dans les notes de la version qui la porte.
+- la migration 0068 est à lister dans les notes de la version qui la porte ;
+- avant d'allumer le module dans une production, le lot suivant est fait
+  (ci-dessous) et le spécimen est relu par l'expert-comptable.
+
+## Le lot suivant
+
+Ce que la décision prévoit et que la PR #288 ne construit pas :
+
+- la case « Adresse de facturation différente » de `/checkout` (virement,
+  Lightning), et le nom et l'adresse d'un panier sans livraison payé par ces
+  moyens ;
+- une restauration qui relit l'archive `invoices/` et pose elle-même les
+  planchers, et une sauvegarde qui emporte l'archive vers un autre compte (la
+  sortie du compte mutualisé) ;
+- la mention de franchise du Code des impositions sur les biens et services
+  (1er janvier 2027), en ticket à part.
 
 ## Alternatives écartées
 
@@ -248,14 +296,23 @@ sur sa plateforme agréée.
 - `src/features/invoices/*.test.ts` : le SIREN et le numéro de TVA, le
   document figé (lignes, HT indicatif, franchise, port, remise, nature), les
   numéros et l'année dans le fuseau de la boutique, le PDF déterministe et son
-  encodage, l'avoir au prorata ;
+  encodage (`pdf/render.test.ts`), l'avoir au prorata et la facture
+  d'annulation (`credit.test.ts`), le journal (`journal.test.ts`) ;
+- `src/features/email/*.test.ts` : les pièces jointes des deux adaptateurs,
+  la facture jointe au seul e-mail de confirmation, l'avoir nommé dans l'avis
+  de remboursement ;
+- `test/scripts/provision.test.mjs` : le verrou posé en production d'une
+  boutique qui facture, gardé s'il est là, signalé et laissé s'il diffère ;
+  `privacy.test.mjs` : la facture gardée et signalée à l'effacement ;
+  `restore.test.mjs` : le dernier numéro de chaque série ;
 - `test/scripts/manifest.test.mjs` : l'interrupteur refusé quand le manifeste
   et `store.config.ts` ne disent pas la même chose ;
 - `test/integration/invoices.mjs`, contre un vrai D1 et le Worker construit :
   une facture par commande payée, aucune pour la démonstration ni module
   éteint, des numéros continus sous règlements concurrents, les déclencheurs
   qui refusent modification et effacement, le spécimen hors production, la
-  copie dans R2, l'avoir d'un remboursement et son unicité, l'anonymisation
-  qui laisse la facture intacte ;
-- `test/integration/history-reads.mjs` : la liste des factures et le journal
-  lisent par index.
+  copie dans R2 écrite une fois, l'avoir d'un remboursement et son unicité, la
+  facture qui annule un avoir, la pièce jointe, le plancher d'une série ;
+- `test/integration/history-reads.mjs` : les documents d'une commande, la
+  recherche par numéro et une page d'Admin → Factures lisent par index, quel
+  que soit le nombre de commandes.

@@ -14,7 +14,7 @@ import {
 import { markPendingSettled } from '../payments/lightning/pending';
 import { purgeStockProductCache } from '../cache/purge';
 import { logSafe } from '../observability/logSafe.ts';
-import { invoicingContext } from '../invoices/context';
+import { invoicingContext, issuePendingRefundDocuments } from '../invoices/context';
 
 /**
  * Persist a verified paid-webhook order (idempotent on the provider session id)
@@ -81,6 +81,9 @@ export async function recordPaidWebhookOrder(
       findSessionIdForPayment,
     });
     if (outcome.status === 'processed') {
+      // Its credit note first, when the order was invoiced (ADR 0036): the
+      // notice carries it.
+      await issuePendingRefundDocuments(settings);
       await sendRefundNotice(outcome.orderId, outcome.deltaCents, origin);
     }
     return;

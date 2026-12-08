@@ -195,6 +195,7 @@ async function releaseReservation(
         `UPDATE checkout_reservations
             SET status = ?1, terminal_at = CASE WHEN ?1 = 'released' THEN terminal_at ELSE datetime('now') END,
                 ship_address = CASE WHEN ?1 = 'released' THEN NULL ELSE ship_address END,
+                bill_address = CASE WHEN ?1 = 'released' THEN NULL ELSE bill_address END,
                 customization = CASE WHEN ?1 = 'released' THEN NULL ELSE customization END,
                 buyer_comment = CASE WHEN ?1 = 'released' THEN NULL ELSE buyer_comment END
           WHERE public_id = ?2 AND status IN ('active', 'payment_pending')

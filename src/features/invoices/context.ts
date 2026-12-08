@@ -17,6 +17,8 @@ import { getStoreSettings, type StoreSettings } from '../settings/db';
 import { t } from '../i18n/index.ts';
 import { sellerIsComplete } from './seller.ts';
 import type { InvoicingContext } from './issue.ts';
+import { issueRefundDocuments, type RefundDocumentContext } from './credit.ts';
+import { logSafe } from '../observability/logSafe.ts';
 
 /** The module's state, as the admin shows it. */
 export type InvoicingState = 'off' | 'incomplete' | 'in_service';
@@ -55,3 +57,38 @@ export async function invoicingContext(
     exemptionMention: t('vat.exemption.franchise'),
   };
 }
+
+/**
+ * What a refund's credit note is issued with, or null when the seller is not
+ * complete. Not gated on the module's switch: an order invoiced before the
+ * module was turned off still has its refunds credited.
+ */
+export async function refundDocumentContext(settings?: StoreSettings | null): Promise<RefundDocumentContext | null> {
+  const current = settings ?? (await getStoreSettings(env.DB));
+  const seller = current.invoiceSeller;
+  if (!sellerIsComplete(seller)) return null;
+  const config = getConfig();
+  return {
+    seller,
+    tradeName: current.storeName ?? config.storeName,
+    invoicePrefix: current.invoicePrefix,
+    creditNotePrefix: current.creditNotePrefix,
+    specimen: issuesSpecimens(),
+    timeZone: current.timeZone ?? config.timeZone,
+  };
+}
+
+/**
+ * Issue the credit notes the refunds recorded since the last pass call for
+ * (credit.ts). Called after every refund the shop records, and by the cron;
+ * never the reason a refund fails: an error waits for the next pass.
+ */
+export async function issuePendingRefundDocuments(settings?: StoreSettings | null): Promise<void> {
+  try {
+    const context = await refundDocumentContext(settings);
+    if (context) await issueRefundDocuments(env.DB, context);
+  } catch (err) {
+    console.error('Refund documents failed:', logSafe(err));
+  }
+}
+

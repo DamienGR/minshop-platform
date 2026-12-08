@@ -80,9 +80,19 @@ BEGIN
   SELECT RAISE(ABORT, 'an issued invoice cannot be deleted');
 END;
 
+-- The rank a series continues from when its rows do not say it (ADR 0036): a
+-- database restored from a backup older than its last invoices must not give
+-- the next order a number a buyer already holds. Written only by a restore,
+-- from what the database held before it was replaced; read by every
+-- allocation, which takes the higher of the series' last rank and this one.
+CREATE TABLE IF NOT EXISTS invoice_floors (
+  series TEXT PRIMARY KEY,
+  seq INTEGER NOT NULL CHECK (seq >= 0)
+);
+
 -- The buyer's billing address, when it is not the one the parcel goes to: a
--- JSON address like `ship_address`. Taken at /checkout and carried by the
--- reservation for every rail, or given by Stripe's page; the order keeps it,
+-- JSON address like `ship_address`. Given by Stripe's page, or carried by
+-- the reservation (forgotten with its delivery address); the order keeps it,
 -- the invoice copies it. Absent, the invoice takes the delivery address.
 ALTER TABLE checkout_reservations ADD COLUMN bill_address TEXT;
 ALTER TABLE orders ADD COLUMN bill_address TEXT;

@@ -5,6 +5,7 @@ import { customers } from './customers.ts';
 import { dashboard } from './dashboard.ts';
 import { discounts } from './discounts.ts';
 import { guide } from './guide.ts';
+import { invoices } from './invoices.ts';
 import { media } from './media.ts';
 import { navigation } from './navigation.ts';
 import { orders } from './orders.ts';
@@ -38,6 +39,7 @@ export const ADMIN_FRAGMENTS = {
   categories,
   media,
   orders,
+  invoices,
   customers,
   discounts,
   pages,
@@ -58,6 +60,7 @@ export const frAdmin = {
   ...categories,
   ...media,
   ...orders,
+  ...invoices,
   ...customers,
   ...discounts,
   ...pages,

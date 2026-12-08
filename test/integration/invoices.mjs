@@ -8,7 +8,10 @@
  * that race, a redelivery that issues nothing, the specimens numbered apart,
  * the billing address carried by the reservation, and the triggers of
  * migration 0068 that refuse to change or delete what was issued — nor the
- * order an invoice names.
+ * order an invoice names. Then what follows the batch: the credit notes of
+ * refunds and the invoice that cancels one, the PDF attached to
+ * the receipt, the lookups of the order page and the admin, and the archive
+ * in the private bucket, which writes a file once and dates its row once.
  *
  * Run: node --experimental-strip-types test/integration/invoices.mjs
  */
@@ -20,7 +23,10 @@ import { recordPaidOrder, getOrderByPublicId } from '../../src/features/orders/d
 import { vatTerms } from '../../src/features/legal/vat.ts';
 import { calendarDate } from '../../src/features/i18n/format.ts';
 import { documentDigest, parseDocument } from '../../src/features/invoices/document.ts';
-import { listOrderInvoices, hasIssuedDocuments } from '../../src/features/invoices/db.ts';
+import { listOrderInvoices, hasIssuedDocuments, listOrderDocuments, getOrderDocument, listDocumentsPage } from '../../src/features/invoices/db.ts';
+import { archiveKeys, archivePendingInvoices, orderInvoiceAttachment, refundCreditNoteAttachment } from '../../src/features/invoices/files.ts';
+import { issueRefundDocuments } from '../../src/features/invoices/credit.ts';
+import { recordExternalRefund, syncProviderRefund, voidRecordedRefund } from '../../src/features/refunds/db.ts';
 import { generatePublicId, publicIdToken } from '../../src/features/ids/publicId.ts';
 
 const mf = new Miniflare({
@@ -217,6 +223,164 @@ try {
     const invoice = await db.prepare('SELECT order_id FROM invoices ORDER BY id LIMIT 1').first();
     await assert.rejects(db.prepare('DELETE FROM orders WHERE id = ?').bind(invoice.order_id).run(), /FOREIGN KEY/i);
   });
+  const CREDIT = {
+    seller: SELLER,
+    tradeName: 'Atelier des Lilas',
+    invoicePrefix: 'F',
+    creditNotePrefix: 'AV',
+    specimen: false,
+    timeZone: TIME_ZONE,
+  };
+  const documentsOf = async (orderId) =>
+    (await db.prepare('SELECT * FROM invoices WHERE order_id = ? ORDER BY id').bind(orderId).all()).results;
+
+  await check('a refund recorded by hand gets a credit note on the invoice, once', async () => {
+    // The refunds recorded so far (none) and those of orders without an invoice move the cursor and issue nothing.
+    const plain = await sell({ invoicing: null });
+    assert.equal((await recordExternalRefund(db, { orderId: plain.id, amountCents: 500, idempotencyKey: 'k-plain' })).ok, true);
+    const { id } = await sell();
+    const result = await recordExternalRefund(db, { orderId: id, amountCents: 1000, idempotencyKey: 'k-partial' });
+    assert.equal(result.ok, true);
+    assert.equal(await issueRefundDocuments(db, CREDIT), 1);
+    assert.equal(await issueRefundDocuments(db, CREDIT), 0, 'a second pass issues nothing');
+    assert.equal((await documentsOf(plain.id)).length, 0);
+    const [invoice, note] = await documentsOf(id);
+    assert.equal(note.kind, 'credit_note');
+    assert.equal(note.number, `AV-${YEAR}-000001`);
+    assert.equal(note.refund_id, result.refund.id);
+    assert.equal(note.corrects_id, invoice.id);
+    assert.deepEqual({ total: note.total_cents, vat: note.vat_cents, rate: note.vat_rate_bps }, { total: 1000, vat: 167, rate: 2000 });
+    assert.equal(note.digest, await documentDigest(note.document));
+    assert.deepEqual(parseDocument(note.document).corrects, { number: invoice.number, issueDate: invoice.issue_date });
+  });
+
+  await check('the provider’s refunds, partial then complete, credit the invoice’s VAT to the cent', async () => {
+    const { id } = await sell();
+    await syncProviderRefund(db, { orderId: id, cumulativeRefundedCents: 1001, provider: 'stripe', idempotencyKey: 'k-p1' });
+    await syncProviderRefund(db, { orderId: id, cumulativeRefundedCents: 2002, provider: 'stripe', idempotencyKey: 'k-p2' });
+    await syncProviderRefund(db, { orderId: id, cumulativeRefundedCents: 5390, provider: 'stripe', idempotencyKey: 'k-p3' });
+    assert.equal(await issueRefundDocuments(db, CREDIT), 3);
+    const [invoice, ...notes] = await documentsOf(id);
+    assert.deepEqual(notes.map((note) => note.total_cents), [1001, 1001, 3388]);
+    assert.equal(notes.reduce((sum, note) => sum + note.vat_cents, 0), invoice.vat_cents);
+    assert.deepEqual(notes.map((note) => note.seq), [2, 3, 4], 'the credit notes follow in their own series');
+    // The refund notice carries the note of the latest refund, as a PDF.
+    const attached = await refundCreditNoteAttachment(db, id);
+    assert.equal(attached.number, notes.at(-1).number);
+    assert.equal(attached.attachment.filename, `avoir-${notes.at(-1).number}.pdf`);
+    assert.equal(new TextDecoder().decode(attached.attachment.content.subarray(0, 5)), '%PDF-');
+  });
+
+  await check('a whole refund at once credits the invoice’s own lines', async () => {
+    const { id } = await sell();
+    await syncProviderRefund(db, { orderId: id, cumulativeRefundedCents: 5390, provider: 'stripe', idempotencyKey: 'k-whole' });
+    await issueRefundDocuments(db, CREDIT);
+    const [invoice, note] = await documentsOf(id);
+    assert.deepEqual(parseDocument(note.document).lines, parseDocument(invoice.document).lines);
+    assert.equal(note.vat_cents, invoice.vat_cents);
+  });
+
+  await check('a refund entry voided by mistake is answered by an invoice that cancels its credit note', async () => {
+    const { id } = await sell();
+    const recorded = await recordExternalRefund(db, { orderId: id, amountCents: 700, idempotencyKey: 'k-mistake' });
+    await issueRefundDocuments(db, CREDIT);
+    const voided = await voidRecordedRefund(db, { refundId: recorded.refund.id, idempotencyKey: 'k-void' });
+    assert.equal(voided.ok, true);
+    assert.equal(await issueRefundDocuments(db, CREDIT), 1);
+    const [, note, cancelling] = await documentsOf(id);
+    assert.equal(cancelling.kind, 'invoice');
+    assert.match(cancelling.number, new RegExp(`^F-${YEAR}-\\d{6}$`));
+    assert.equal(cancelling.corrects_id, note.id);
+    assert.equal(cancelling.refund_id, voided.refund.id);
+    assert.deepEqual({ total: cancelling.total_cents, vat: cancelling.vat_cents }, { total: note.total_cents, vat: note.vat_cents });
+    assert.equal(await refundCreditNoteAttachment(db, id), null, 'a voided entry is not a refund to send a credit note for');
+    // A later refund of the same order credits from what is really refunded.
+    await recordExternalRefund(db, { orderId: id, amountCents: 5390, idempotencyKey: 'k-after' });
+    await issueRefundDocuments(db, CREDIT);
+    const last = (await documentsOf(id)).at(-1);
+    assert.equal(last.kind, 'credit_note');
+    assert.equal(last.vat_cents, (await documentsOf(id))[0].vat_cents);
+  });
+
+  /** The private bucket, in memory: what the archive wrote, and how often. */
+  const stored = new Map();
+  let puts = 0;
+  const storage = {
+    async put(key, data, contentType) {
+      puts++;
+      stored.set(key, { bytes: new Uint8Array(data), contentType });
+    },
+    async get(key) {
+      const object = stored.get(key);
+      return object ? { body: new Response(object.bytes).body, contentType: object.contentType } : null;
+    },
+    async delete(key) {
+      stored.delete(key);
+    },
+  };
+  const text = (bytes) => new TextDecoder().decode(bytes);
+
+  await check('the receipt’s attachment is the order’s invoice, as a PDF under its number', async () => {
+    const { id } = await sell();
+    const [invoice] = await listOrderInvoices(db, id);
+    const found = await orderInvoiceAttachment(db, id);
+    assert.equal(found.number, invoice.number);
+    assert.equal(found.attachment.filename, `facture-${invoice.number}.pdf`);
+    assert.equal(found.attachment.contentType, 'application/pdf');
+    assert.ok(text(found.attachment.content.slice(0, 8)).startsWith('%PDF-1.4'));
+    const none = await sell({ invoicing: null });
+    assert.equal(await orderInvoiceAttachment(db, none.id), null);
+  });
+
+  await check('an order’s documents are found by their order, and only by it', async () => {
+    const a = await sell();
+    const b = await sell();
+    const [summary] = await listOrderDocuments(db, a.id);
+    assert.equal('document' in summary, false, 'a list carries no document text');
+    assert.ok(await getOrderDocument(db, a.id, summary.number));
+    assert.equal(await getOrderDocument(db, b.id, summary.number), null);
+    const page = await listDocumentsPage(db, null, 2);
+    assert.equal(page.length, 3, 'one row more than asked: there is a next page');
+    assert.ok(page[0].id > page[1].id);
+    assert.equal(page[0].order_public_id, b.publicId);
+    const next = await listDocumentsPage(db, page[1].id, 2);
+    assert.ok(next.every((row) => row.id < page[1].id));
+  });
+
+  await check('the archive copies every document once, with its digest, and dates each row once', async () => {
+    const waiting = (await db.prepare('SELECT id FROM invoices WHERE archived_at IS NULL').all()).results.map((row) => row.id);
+    const pending = waiting.length;
+    assert.ok(pending > 0);
+    // A file already in the bucket is never written again: a locked bucket would refuse it.
+    const { id } = await sell();
+    const [latest] = await listOrderInvoices(db, id);
+    stored.set(archiveKeys(latest.number).pdf, { bytes: new Uint8Array([1]), contentType: 'application/pdf' });
+
+    assert.equal(await archivePendingInvoices(db, storage, 100), pending + 1);
+    assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM invoices WHERE archived_at IS NULL').first()).n, 0);
+    const { results } = await db.prepare('SELECT * FROM invoices WHERE archived_at IS NOT NULL').all();
+    for (const row of results.filter((each) => waiting.includes(each.id) || each.id === latest.id)) {
+      const keys = archiveKeys(row.number);
+      const record = JSON.parse(text(stored.get(keys.json).bytes));
+      assert.equal(record.digest, row.digest);
+      assert.equal(record.document, row.document);
+      assert.equal(await documentDigest(record.document), row.digest, 'the archive alone proves the document');
+      if (row.id !== latest.id) assert.ok(text(stored.get(keys.pdf).bytes.slice(0, 8)).startsWith('%PDF'));
+    }
+    assert.deepEqual([...stored.get(archiveKeys(latest.number).pdf).bytes], [1], 'not overwritten');
+
+    const before = puts;
+    assert.equal(await archivePendingInvoices(db, storage, 100), 0);
+    assert.equal(puts, before, 'a second pass writes nothing');
+  });
+  await check('a series continues past the floor a restore left it, never under it', async () => {
+    await db.prepare('INSERT INTO invoice_floors (series, seq) VALUES (?, 500)').bind(`F-${YEAR}`).run();
+    const { id } = await sell();
+    const [invoice] = await listOrderInvoices(db, id);
+    assert.equal(invoice.number, `F-${YEAR}-000501`);
+    const next = await sell();
+    assert.equal((await listOrderInvoices(db, next.id))[0].seq, 502);
+  });
 } finally {
   await mf.dispose();
 }
@@ -225,4 +389,4 @@ if (failures > 0) {
   console.error(`✗ invoices: ${failures} check(s) failed`);
   process.exit(1);
 }
-console.log('✓ invoices: issued with the order, numbered without gap under a race, specimens apart, billing address carried, immutable once issued');
+console.log('✓ invoices: issued with the order, numbered without gap under a race, specimens apart, billing address carried, immutable once issued, credited on refund, attached and archived once');

@@ -1,0 +1,133 @@
+---
+import { env } from 'cloudflare:workers';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { formatPrice, getConfig } from '../../../config';
+import Rich from '../../../features/i18n/Rich.astro';
+import { t } from '../../../features/i18n';
+import { calendarDate } from '../../../features/i18n/format';
+import { listDocumentsPage } from '../../../features/invoices/db';
+import { parseDocument } from '../../../features/invoices/document';
+import { invoicingState, issuesSpecimens } from '../../../features/invoices/context';
+import { issueYear, seriesFor } from '../../../features/invoices/number';
+import { printedDate } from '../../../features/invoices/pdf/render';
+import { publicIdToken } from '../../../features/ids/publicId';
+
+// Admin → Factures (ADR 0036): every invoice and credit note issued, newest
+// first, fifty to a page, each a link to its PDF and to its order. Nothing
+// here changes a document: migration 0068 refuses it.
+const PAGE = 50;
+const config = getConfig();
+const state = invoicingState(Astro.locals.settings);
+const timeZone = Astro.locals.settings?.timeZone ?? config.timeZone;
+const specimenSeries = issuesSpecimens()
+  ? seriesFor(Astro.locals.settings?.invoicePrefix ?? 'F', issueYear(calendarDate(new Date(), timeZone)), true)
+  : null;
+
+const beforeParam = Number(Astro.url.searchParams.get('avant'));
+const before = Number.isSafeInteger(beforeParam) && beforeParam > 0 ? beforeParam : null;
+const fetched = await listDocumentsPage(env.DB, before, PAGE);
+const rows = fetched.slice(0, PAGE).map((row) => ({
+  ...row,
+  buyer: parseDocument(row.document)?.buyer.name ?? null,
+  reference: row.order_public_id ? (publicIdToken(row.order_public_id, 'order') ?? row.order_public_id) : null,
+}));
+const nextBefore = fetched.length > PAGE ? rows[rows.length - 1].id : null;
+// The sales journal of this year and of the last (journal.csv.ts).
+const thisYear = issueYear(calendarDate(new Date(), timeZone));
+const journalYears = [thisYear, thisYear - 1];
+---
+
+<AdminLayout title={t('admin.invoices.title')} active="invoices">
+  <h1 class="mb-4 font-serif text-3xl tracking-tight">{t('admin.invoices.title')}</h1>
+  <p class="mb-6 max-w-prose text-sm text-gray-500">{t('admin.invoices.intro')}</p>
+
+  {
+    state === 'off' && (
+      <p data-invoicing-off class="mb-6 max-w-prose rounded-md border border-line bg-surface px-4 py-3 text-sm text-gray-700">
+        {t('admin.invoices.off')}
+      </p>
+    )
+  }
+  {
+    state === 'incomplete' && (
+      <p data-invoicing-incomplete class="mb-6 max-w-prose rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        <Rich message="admin.invoices.incomplete" href="/admin/settings#invoicing" linkClass="font-medium underline" />
+      </p>
+    )
+  }
+  {
+    state !== 'off' && specimenSeries && (
+      <p data-invoicing-specimen class="mb-6 max-w-prose text-sm text-gray-500">
+        {t('admin.invoices.specimen', { serie: specimenSeries })}
+      </p>
+    )
+  }
+
+  {
+    rows.length > 0 && (
+      <div class="mb-6" data-invoices-journal>
+        <p class="flex flex-wrap gap-4 text-sm">
+          {journalYears.map((year) => (
+            <a class="font-medium underline" href={`/admin/invoices/journal.csv?annee=${year}`}>
+              {t('admin.invoices.journal', { annee: String(year) })}
+            </a>
+          ))}
+        </p>
+        <p class="mt-1 max-w-prose text-xs text-gray-500">{t('admin.invoices.journalHelp')}</p>
+      </div>
+    )
+  }
+
+  {
+    rows.length === 0 ? (
+      <p class="text-sm text-gray-500">{t('admin.invoices.empty')}</p>
+    ) : (
+      <div class="sm:overflow-x-auto">
+        <table class="admin-table w-full text-left text-sm sm:min-w-[40rem]" data-invoices>
+          <thead>
+            <tr class="border-b border-line text-xs uppercase tracking-widest text-gray-400">
+              <th class="py-3 pr-4 font-normal">{t('admin.invoices.column.number')}</th>
+              <th class="py-3 pr-4 font-normal">{t('admin.invoices.column.date')}</th>
+              <th class="py-3 pr-4 font-normal">{t('admin.invoices.column.order')}</th>
+              <th class="py-3 pr-4 font-normal">{t('admin.invoices.column.buyer')}</th>
+              <th class="py-3 pr-4 text-right font-normal">{t('admin.invoices.column.total')}</th>
+              <th class="py-3 pr-4 text-right font-normal">{t('admin.invoices.column.vat')}</th>
+              <th class="py-3 font-normal"><span class="sr-only">{t('admin.invoices.pdf')}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr class="border-b border-line">
+                <td class="py-3 pr-4 font-mono text-xs">
+                  {row.number}
+                  {row.kind === 'credit_note' && (
+                    <span class="ml-2 rounded bg-surface px-1.5 py-0.5 font-sans text-gray-500">{t('admin.invoices.kind.creditNote')}</span>
+                  )}
+                </td>
+                <td class="py-3 pr-4 tabular-nums">{printedDate(row.issue_date)}</td>
+                <td class="py-3 pr-4">
+                  {row.order_public_id ? (
+                    <a class="underline" href={`/admin/orders/${row.order_public_id}`}>{row.reference}</a>
+                  ) : (
+                    '—'
+                  )}
+                </td>
+                <td class="py-3 pr-4">{row.buyer ?? '—'}</td>
+                <td class="py-3 pr-4 text-right tabular-nums">{formatPrice(row.total_cents, row.currency)}</td>
+                <td class="py-3 pr-4 text-right tabular-nums">{formatPrice(row.vat_cents, row.currency)}</td>
+                <td class="py-3 text-right">
+                  <a class="font-medium underline" href={`/api/admin/invoices/${row.number}`}>{t('admin.invoices.pdf')}</a>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+
+  <div class="mt-6 flex flex-wrap gap-4 text-sm">
+    {before && <a class="underline" href="/admin/invoices">{t('admin.invoices.first')}</a>}
+    {nextBefore && <a class="underline" href={`/admin/invoices?avant=${nextBefore}`}>{t('admin.invoices.next')}</a>}
+  </div>
+</AdminLayout>

@@ -325,6 +325,16 @@ describe('ce qu’un export dit et ce qu’il retient', () => {
     ]);
     expect(JSON.stringify(flagged)).not.toContain('Rappelé');
   });
+
+  /** ADR 0036: an issued invoice is an accounting record. It is exported,
+   *  reported, and never rewritten — the database would refuse it anyway. */
+  it('garde la facture émise, la signale, et ne la réécrit pas', () => {
+    const invoice = { id: 7, number: 'F-2027-000001', document: '{"buyer":{"name":"Jean Martin"}}' };
+    const flagged = reviewables({ invoices: [invoice] });
+    expect(flagged).toEqual([{ table: 'invoices', column: 'document', rows: 1, at: [7], why: expect.stringMatching(/dix ans/) }]);
+    expect(JSON.stringify(flagged)).not.toContain('Jean');
+    expect(verifyAnonymization({ invoices: [invoice] })).toEqual([]);
+  });
 });
 
 describe('la vérification d’après-coup', () => {
