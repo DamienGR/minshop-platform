@@ -4493,8 +4493,8 @@ minshop : cadrage et questions », 2026-12-08) en a posé dix-huit ; Damien a
 retenu les recommandations le même jour, et demandé que le module reste
 activable ou non pour chaque boutique. Aucun des jalons 0 à 10 n'avance.
 
-L'[ADR 0036](architecture/decisions/0036-facture-numerotee.md) (proposé)
-amende l'ADR 0010 : `commerce.invoiceStrategy: invoice` est construit.
+L'[ADR 0036](architecture/decisions/0036-facture-numerotee.md) (PR #288,
+fusionnée par Damien le 2026-12-08, qui accepte l'ADR) amende l'ADR 0010 : `commerce.invoiceStrategy: invoice` est construit.
 
 - l'interrupteur : `invoiceStrategy: invoice` au manifeste et
   `invoicing: { enabled: true }` dans `src/store.config.ts`, que
