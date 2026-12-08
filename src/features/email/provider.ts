@@ -3,6 +3,13 @@
  * App code sends a message; the adapter (Cloudflare `EMAIL` binding today) handles
  * delivery.
  */
+/** A file sent with a message (ADR 0036: an invoice's PDF, a few kilobytes). */
+export interface EmailAttachment {
+  filename: string;
+  contentType: string;
+  content: Uint8Array;
+}
+
 export interface EmailMessage {
   to: string;
   subject: string;
@@ -24,6 +31,12 @@ export interface EmailMessage {
    * display name, which would be a second free-text field in a header.
    */
   replyTo?: string;
+  /**
+   * Files sent with the message. The bytes must be the same on every retry:
+   * Resend refuses a reused idempotency key whose payload changed, which is
+   * why an invoice's PDF is deterministic.
+   */
+  attachments?: EmailAttachment[];
 }
 
 export interface EmailProvider {

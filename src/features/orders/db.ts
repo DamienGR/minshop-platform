@@ -7,6 +7,14 @@ import { generatePublicId } from '../ids/publicId.ts';
 import { orderVat } from '../legal/vat.ts';
 import type { DeliveryMethod } from '../shipping/calculator.ts';
 import { serializeCustomization, withCustomization, type CustomizationEntry } from '../products/customization.ts';
+import { publicIdToken } from '../ids/publicId.ts';
+import {
+  buildInvoiceDocument,
+  documentDigest,
+  serializeDocument,
+  vatIsKnown,
+} from '../invoices/document.ts';
+import { issueInvoiceStatement, type InvoicingContext } from '../invoices/issue.ts';
 
 export interface ShippingAddress {
   name: string | null;
@@ -60,6 +68,9 @@ export interface Order {
   /** 'pickup' | 'shipping' | 'relay' | NULL (pre-0035 or no shipping). Unknown = shipping. */
   delivery_method: string | null;
   ship_address: string | null; // JSON snapshot (ShippingAddress) or null
+  /** The billing address, JSON like ship_address, when the buyer gave one apart
+   *  (migration 0068); null otherwise, and the invoice took the delivery one. */
+  bill_address: string | null;
   /** The relay point picked at checkout, JSON (features/shipping/relay.ts), or null. */
   relay_point: string | null;
   /** Terms version the buyer accepted, or null when the gate was open. */
@@ -183,6 +194,17 @@ export async function resolveInventoryException(
   return (result.meta.changes ?? 0) > 0;
 }
 
+/** A stored JSON address snapshot, or null when there is none or it is not one. */
+export function parseAddress(raw: string | null | undefined): ShippingAddress | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as ShippingAddress | null;
+    return value && typeof value === 'object' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A paid order to persist, in provider-agnostic terms. */
 export interface PaidOrderInput {
   providerSessionId: string;
@@ -204,6 +226,9 @@ export interface PaidOrderInput {
   discountCents?: number;
   taxCents?: number;
   shippingAddress?: ShippingAddress | null;
+  /** The billing address the provider's page collected (Stripe), when it
+   *  collected one. /checkout's travels on the reservation instead. */
+  billingAddress?: ShippingAddress | null;
   currency: string;
   /** Which rail settled it ('stripe' | 'lightning' | 'opennode'). */
   paymentMethod?: string;
@@ -221,6 +246,12 @@ export interface PaidOrderInput {
    * so a payment is never marked settled unless ITS order row actually landed.
    */
   settlePaymentHash?: string | null;
+  /**
+   * Issue the order's invoice in the same batch (ADR 0036), with these terms;
+   * absent or null, none. The caller resolves it (features/invoices/context.ts):
+   * the module switched on for this shop, the seller complete, a real rail.
+   */
+  invoicing?: InvoicingContext | null;
 }
 
 /**
@@ -528,7 +559,7 @@ export async function recordPaidOrder(
   const carried = o.reservationId
     ? await db
         .prepare(
-          'SELECT terms_version, terms_accepted_at, vat_rate_bps, vat_exemption, relay_point, ship_address, customization, buyer_comment, discount_code_id, discount_code FROM checkout_reservations WHERE public_id = ?',
+          'SELECT terms_version, terms_accepted_at, vat_rate_bps, vat_exemption, relay_point, ship_address, bill_address, customization, buyer_comment, discount_code_id, discount_code FROM checkout_reservations WHERE public_id = ?',
         )
         .bind(o.reservationId)
         .first<{
@@ -538,6 +569,7 @@ export async function recordPaidOrder(
           vat_exemption: string | null;
           relay_point: string | null;
           ship_address: string | null;
+          bill_address: string | null;
           customization: string | null;
           buyer_comment: string | null;
           discount_code_id: number | null;
@@ -580,13 +612,17 @@ export async function recordPaidOrder(
     carried?.discount_code_id ?? null,
     carried?.discount_code ?? null,
   ] as const;
+  // The billing address: the one the buyer typed at /checkout, carried by the
+  // reservation, or the one Stripe's page collected. Neither, and the invoice
+  // takes the delivery address.
+  const billAddress = carried?.bill_address ?? (o.billingAddress ? JSON.stringify(o.billingAddress) : null);
   const orderColumns =
-    'provider_session_id, public_id, email, amount_total_cents, shipping_cents, shipping_label, shipping_instructions, shipping_weight_grams, delivery_method, discount_cents, tax_cents, currency, ship_address, status, payment_method, settlement_token, provider_payment_id, terms_version, terms_accepted_at, vat_rate_bps, vat_amount_cents, vat_exemption, relay_point, buyer_comment, discount_code_id, discount_code';
+    'provider_session_id, public_id, email, amount_total_cents, shipping_cents, shipping_label, shipping_instructions, shipping_weight_grams, delivery_method, discount_cents, tax_cents, currency, ship_address, status, payment_method, settlement_token, provider_payment_id, terms_version, terms_accepted_at, vat_rate_bps, vat_amount_cents, vat_exemption, relay_point, buyer_comment, discount_code_id, discount_code, bill_address';
   const insertOrder = o.reservationId
     ? db
         .prepare(
           `INSERT INTO orders (${orderColumns})
-           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
             WHERE EXISTS (
               SELECT 1 FROM checkout_reservations
                WHERE public_id = ? AND status IN ${settlementStatuses}
@@ -594,15 +630,15 @@ export async function recordPaidOrder(
            ON CONFLICT(provider_session_id) DO NOTHING
            RETURNING id`,
         )
-        .bind(...orderValues, ...carriedValues, o.reservationId)
+        .bind(...orderValues, ...carriedValues, billAddress, o.reservationId)
     : db
         .prepare(
           `INSERT INTO orders (${orderColumns})
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, NULL, ?, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, NULL, ?, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ?)
            ON CONFLICT(provider_session_id) DO NOTHING
            RETURNING id`,
         )
-        .bind(...orderValues);
+        .bind(...orderValues, billAddress);
   const stmts = [
     insertOrder,
     // Only one delivery can change NULL to its unique token. Every following
@@ -801,13 +837,53 @@ export async function recordPaidOrder(
     }
   }
 
+  // The invoice (ADR 0036), written with the order or not at all. Only for an
+  // order whose reservation carried its VAT: the legacy path, which predates
+  // reservations, records no split for an invoice to print.
+  if (o.invoicing && carried && vat && vatIsKnown(vat)) {
+    const document = buildInvoiceDocument({
+      specimen: o.invoicing.specimen,
+      issuedAt: new Date(),
+      timeZone: o.invoicing.timeZone,
+      currency: o.currency,
+      seller: o.invoicing.seller,
+      tradeName: o.invoicing.tradeName,
+      email: o.email,
+      billingAddress: parseAddress(billAddress),
+      shippingAddress: o.shippingAddress ?? parseAddress(carried.ship_address),
+      orderReference: publicIdToken(publicId, 'order') ?? '',
+      paymentMethod: o.paymentMethod ?? null,
+      items: items.map((item) => ({
+        name: item.name,
+        priceCents: item.priceCents,
+        quantity: item.quantity,
+        digital: !!item.fileKey,
+      })),
+      shippingLabel: o.shippingLabel ?? null,
+      shippingCents: o.shippingCents ?? 0,
+      discountCode: carried.discount_code ?? null,
+      discountCents: o.discountCents ?? 0,
+      totalCents: o.amountTotalCents,
+      vat,
+      exemptionMention: o.invoicing.exemptionMention,
+    });
+    const text = serializeDocument(document);
+    stmts.push(
+      issueInvoiceStatement(
+        db,
+        { document, text, digest: await documentDigest(text), prefix: o.invoicing.prefix },
+        { providerSessionId: o.providerSessionId, settlementToken },
+      ),
+    );
+  }
+
   if (o.reservationId) {
     stmts.push(
       db
         .prepare(
           // The order now holds the address, the buyer's personalisation text
           // and their comment; the reservation lets all three go.
-          `UPDATE checkout_reservations SET status = 'settled', ship_address = NULL, customization = NULL, buyer_comment = NULL
+          `UPDATE checkout_reservations SET status = 'settled', ship_address = NULL, bill_address = NULL, customization = NULL, buyer_comment = NULL
             WHERE public_id = ? AND status IN ${settlementStatuses} AND EXISTS (
               SELECT 1 FROM orders
                WHERE provider_session_id = ? AND settlement_token = ?

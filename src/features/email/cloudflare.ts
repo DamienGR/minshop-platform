@@ -10,6 +10,8 @@ export interface EmailBinding {
     text?: string;
     /** The binding's own field (`EmailMessageBuilder.replyTo` in workers-types). */
     replyTo?: string;
+    /** The binding's `EmailAttachment`, as a file to download. */
+    attachments?: Array<{ disposition: 'attachment'; filename: string; type: string; content: Uint8Array }>;
   }): Promise<unknown>;
 }
 
@@ -30,6 +32,16 @@ export function createCloudflareEmail(
         html: msg.html,
         text: msg.text,
         ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),
+        ...(msg.attachments?.length
+          ? {
+              attachments: msg.attachments.map((file) => ({
+                disposition: 'attachment' as const,
+                filename: file.filename,
+                type: file.contentType,
+                content: file.content,
+              })),
+            }
+          : {}),
       });
     },
   };

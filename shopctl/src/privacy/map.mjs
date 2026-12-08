@@ -72,6 +72,10 @@ export const COLUMN_POLICY = {
   orders: {
     email: { action: 'subject', why: "L'identité du client dans une boutique en commande invitée." },
     ship_address: { action: 'address', why: 'Nom, rue, ville et code postal du destinataire.' },
+    bill_address: {
+      action: 'address',
+      why: "L'adresse de facturation, quand l'acheteur en a donné une autre (ADR 0036). Sa facture en garde une copie, que l'effacement ne touche pas.",
+    },
     tracking_number: { action: 'erase', why: "Désigne chez le transporteur un colis et l'adresse qui l'a reçu." },
     label_url: { action: 'erase', why: "L'étiquette porte l'adresse de livraison en toutes lettres." },
     tracking_url: { action: 'erase', why: 'Ouvre le suivi du colis chez le transporteur, comme le numéro.' },
@@ -103,6 +107,10 @@ export const COLUMN_POLICY = {
       action: 'address',
       why: "L'adresse saisie à /checkout pour un paiement par carte, effacée au règlement, ou trois jours après un abandon.",
     },
+    bill_address: {
+      action: 'address',
+      why: "L'adresse de facturation saisie à /checkout, effacée au règlement, ou trois jours après un abandon.",
+    },
   },
   pending_payments: {
     email: { action: 'subject', why: "L'adresse saisie à un paiement qui n'a jamais abouti." },
@@ -119,6 +127,15 @@ export const COLUMN_POLICY = {
   },
   order_notifications: {
     last_error: { action: 'erase', why: "Le refus d'un fournisseur d'e-mail cite le destinataire." },
+  },
+  invoices: {
+    document: {
+      action: 'review',
+      why:
+        "La facture ou l'avoir émis garde le nom, l'adresse et l'e-mail de l'acheteur : une pièce comptable " +
+        "conservée dix ans (art. L. 123-22 du Code de commerce), qu'un effacement ne réécrit pas et que la base " +
+        'refuse de modifier (ADR 0036).',
+    },
   },
   refund_sync_events: {
     last_error: { action: 'erase', why: "Une erreur de rapprochement peut citer le payeur." },

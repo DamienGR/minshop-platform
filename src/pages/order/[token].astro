@@ -17,6 +17,7 @@ import { formatNumber, t } from '../../features/i18n';
 import { orderVatExemption } from '../../features/legal/vat';
 import { customizationText, parseCustomization } from '../../features/products/customization';
 import { discountLabel } from '../../features/discounts/code';
+import { listOrderDocuments } from '../../features/invoices/db';
 
 // Guest access: new orders are addressed ONLY by their otk_ access token
 // (resolved through the registry); legacy orders keep their pre-cutover
@@ -75,6 +76,9 @@ const vatIncluded =
   order && order.vat_amount_cents != null && order.vat_rate_bps
     ? { rateBps: order.vat_rate_bps, amountCents: order.vat_amount_cents }
     : null;
+// The order's invoice and credit notes (ADR 0036), behind the access token
+// like the downloads: a legacy link never had one issued anyway.
+const documents = order && token && isAccessToken(token) ? await listOrderDocuments(env.DB, order.id) : [];
 // The catalog is at / until the home page is pointed elsewhere.
 const shopHref = catalogPath(Astro.locals.settings?.homePage);
 ---
@@ -214,6 +218,19 @@ const shopHref = catalogPath(Astro.locals.settings?.homePage);
                   ),
                 })}
           </p>
+        )}
+        {documents.length > 0 && (
+          <ul class="mt-4 space-y-1 text-sm" data-order-invoices>
+            {documents.map((document) => (
+              <li>
+                <a href={`/order/${token}/invoice/${document.number}`} class="text-accent hover:underline">
+                  {document.kind === 'credit_note'
+                    ? t('invoice.downloadCreditNote', { numero: document.number })
+                    : t('invoice.download', { numero: document.number })}
+                </a>
+              </li>
+            ))}
+          </ul>
         )}
         <a href={shopHref} class="mt-6 inline-block text-accent hover:underline">
           &larr; {t('order.continueShopping')}

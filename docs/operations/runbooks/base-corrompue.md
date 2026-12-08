@@ -92,6 +92,37 @@ une fois la page ouverte. Les preuves de l'étape 8 de la certification
 (`client/certification/etape-8/` du pilote) donnent le temps réel de chaque
 étape : 29 minutes, du premier `provision` au test de fumée vert.
 
+## 3c. Une boutique qui facture
+
+Une boutique dont le manifeste dit `commerce.invoiceStrategy: invoice`
+([ADR 0036](../../architecture/decisions/0036-facture-numerotee.md)) a remis à
+ses acheteurs des factures et des avoirs numérotés. Un numéro remis ne se
+redonne pas, et un retour en arrière ramène la base à un moment où les
+derniers n'existaient pas encore.
+
+- `shopctl restore` refuse une base qui porte déjà une facture, `--overwrite`
+  ou non : il ne restaure une boutique qui facture que dans une base vierge
+  (supprimée puis recréée par `provision`, ou un environnement neuf). Time
+  Travel n'a pas ce garde-fou ;
+- après l'un ou l'autre, **avant de rouvrir l'encaissement**, relever dans le
+  tableau de bord Cloudflare (R2 → bucket `-files` de la production → dossier
+  `invoices/`) le dernier numéro de chaque série (`F-AAAA`, `AV-AAAA`), le
+  comparer au dernier que la base restaurée connaît (`restore` les nomme ;
+  sinon Admin → Factures), et poser chaque écart :
+
+  ```sh
+  npx wrangler d1 execute minshop-<slug>-production-db --remote --command \
+    "INSERT INTO invoice_floors (series, seq) VALUES ('F-2027', 123) ON CONFLICT(series) DO UPDATE SET seq = MAX(seq, excluded.seq)"
+  ```
+
+  La série reprend au numéro suivant. L'archive suit la base de cinq minutes
+  (le cron) : un document émis juste avant l'incident peut n'y être pas, et
+  l'e-mail de confirmation l'a porté ; le relever dans les envois du
+  fournisseur d'e-mails ;
+- une commande que la réconciliation réenregistre reçoit une nouvelle facture.
+  Si l'acheteur en tenait déjà une, l'expert-comptable dit laquelle garder ;
+  l'autre s'annule par un remboursement saisi puis annulé, jamais en base.
+
 ## 4. Revenir à la normale
 
 - `shopctl deploy --env production --yes` si la base a été recréée (le Worker

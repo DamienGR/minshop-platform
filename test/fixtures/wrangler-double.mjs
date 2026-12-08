@@ -528,6 +528,30 @@ if (command === 'r2 bucket lifecycle' && positionals[3] === 'remove') {
   done(`Removing lifecycle rule '${name}' from bucket '${bucket.name}'...\n✨ Removed lifecycle rule '${name}' from bucket '${bucket.name}'.`);
 }
 
+// Lock rules (ADR 0036): listed like the lifecycle rules, the condition read
+// « after N days »; `add` refuses a twin, like the API's validation.
+if (command === 'r2 bucket lock' && positionals[3] === 'list') {
+  const bucket = bucketEntry(positionals[4]);
+  if (!bucket) fail('The specified bucket does not exist.');
+  const rules = bucket.locks ?? [];
+  if (rules.length === 0) done(`Listing lock rules for bucket '${bucket.name}'...\nThere are no lock rules for bucket '${bucket.name}'.`);
+  done(
+    `Listing lock rules for bucket '${bucket.name}'...\n` +
+      rules
+        .map((rule) => `name:       ${rule.name}\nenabled:    Yes\nprefix:     ${rule.prefix || '(all prefixes)'}\ncondition:  after ${rule.days} days`)
+        .join('\n\n'),
+  );
+}
+
+if (command === 'r2 bucket lock' && positionals[3] === 'add') {
+  const bucket = bucketEntry(positionals[4]);
+  if (!bucket) fail('The specified bucket does not exist.');
+  const name = positionals[5];
+  if ((bucket.locks ?? []).some((rule) => rule.name === name)) fail(`A lock rule named '${name}' already exists.`);
+  bucket.locks = [...(bucket.locks ?? []), { name, prefix: positionals[6] ?? '', days: Number(flag('--retention-days')) }];
+  done(`✨ Added lock rule '${name}' to bucket '${bucket.name}'.`);
+}
+
 if (command === 'r2 bucket domain' && positionals[3] === 'list') {
   const name = positionals[4];
   const wanted = jurisdictionOf();

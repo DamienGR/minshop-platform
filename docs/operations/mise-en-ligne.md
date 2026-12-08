@@ -247,9 +247,14 @@ voient les clients. Ensuite, dans Admin → Réglages :
   [fiche de l'étape 11](../certification/etape-11-commandes.md), et
   `commerce.invoiceStrategy` qui en dit le résultat : un manifeste qui porte
   encore `pending-validation` ne vend pas ([ADR 0010](../architecture/decisions/0010-tva-facturation-et-consentement.md)).
-  Une facture numérotée, si la réponse la demande, se construit dans le socle
-  avant la première vente (la certification l'a reportée à la première
-  boutique réelle). La **franchise en base** (art. 293 B du CGI) se déclare
+  Une facture numérotée, si la réponse la demande, est celle du socle
+  ([ADR 0036](../architecture/decisions/0036-facture-numerotee.md)) :
+  `commerce.invoiceStrategy: invoice` au manifeste et `invoicing: { enabled:
+  true }` dans `src/store.config.ts` (`npm run config:validate` refuse l'un
+  sans l'autre), puis l'identité du vendeur dans Admin → Réglages →
+  Facturation. Avant la production, une commande de préproduction donne un
+  spécimen (`TEST-F-…`, « SPÉCIMEN ») que l'expert-comptable relit ; la
+  séquence réelle s'ouvre à la première commande payée en production. La **franchise en base** (art. 293 B du CGI) se déclare
   en deux lignes ([ADR 0024](../architecture/decisions/0024-franchise-en-base-de-tva.md)) :
   `commerce.vatExemption: franchise` au manifeste à la place de
   `defaultVatRate`, `legal: { vatExemption: 'franchise' }` dans

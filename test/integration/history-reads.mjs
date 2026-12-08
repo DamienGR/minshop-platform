@@ -12,6 +12,13 @@ import {
   discountStillHolds,
   listDiscountCodes,
 } from '../../src/features/discounts/db.ts';
+import {
+  getDocumentByNumber,
+  getOrderDocument,
+  listDocumentsPage,
+  listOrderDocuments,
+} from '../../src/features/invoices/db.ts';
+import { archivePendingInvoices, orderInvoiceAttachment } from '../../src/features/invoices/files.ts';
 import { parseCsvRecords } from '../../shopctl/src/catalog/csv.mjs';
 import { buildCatalogue } from '../../shopctl/src/catalog/contract.mjs';
 import { resolveCatalogueImages } from '../../shopctl/src/catalog/media.mjs';
@@ -206,6 +213,38 @@ try {
     assert.ok(n < 20, `a code's ${what} reads ${n} rows, not every order and reservation (${2 * ORDERS})`);
   }
   console.log(`  ✓ discount uses: ${counted} / ${held} / ${checked} / ${codesListed} rows (a scan would be ${2 * ORDERS})`);
+
+  // ── Invoices (ADR 0036): one per order, all archived but the last two ──
+  await raw
+    .prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${ORDERS})
+       INSERT INTO invoices (kind, series, seq, number, order_id, issued_at, issue_date, currency, total_cents, net_cents, vat_cents, document, digest, archived_at)
+       SELECT 'invoice', 'F-2026', i, printf('F-2026-%06d', i), i, '2026-11-08T10:00:00.000Z', '2026-11-08', 'eur', 1000, 833, 167, '{}', 'x',
+              CASE WHEN i > ${ORDERS - 2} THEN NULL ELSE datetime('now') END
+         FROM n`,
+    )
+    .run();
+  await listOrderDocuments(db, ORDERS / 2);
+  const orderDocuments = take();
+  await orderInvoiceAttachment(db, ORDERS / 2);
+  const attachment = take();
+  await getOrderDocument(db, ORDERS / 2, `F-2026-${String(ORDERS / 2).padStart(6, '0')}`);
+  const byOrder = take();
+  assert.ok(await getDocumentByNumber(db, 'F-2026-000007'));
+  const byNumber = take();
+  const nothingStored = { put: async () => {}, get: async () => null, delete: async () => {} };
+  await archivePendingInvoices(db, nothingStored);
+  const sweep = take();
+  for (const [what, n] of [['order’s documents', orderDocuments], ['attachment', attachment], ['order and number', byOrder], ['number', byNumber], ['archive sweep', sweep]]) {
+    assert.ok(n < 20, `the ${what} lookup reads ${n} rows, not every invoice (${ORDERS})`);
+  }
+  const firstPage = await listDocumentsPage(db, null, 50);
+  const listedFirst = take();
+  await listDocumentsPage(db, firstPage[49].id, 50);
+  const listedNext = take();
+  assert.equal(firstPage.length, 51);
+  assert.ok(listedFirst < 200 && listedNext < 200, `a page of Admin → Factures reads ${listedFirst} / ${listedNext} rows, not ${ORDERS}`);
+  console.log(`  ✓ invoices: ${orderDocuments} / ${attachment} / ${byOrder} / ${byNumber} / ${sweep} rows, a page ${listedFirst} / ${listedNext} (a scan would be ${ORDERS})`);
 
   // ── A catalogue import matching variants by SKU ──
   const csv = [

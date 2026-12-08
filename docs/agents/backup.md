@@ -139,6 +139,17 @@ the nightly run failing loudly — a nightly that stopped is an incident, not a
 quiet week. The CI's key is the operator's, placed by `shopctl repo` and KEPT
 when already there: archives are encrypted with it.
 
+A shop that issues invoices (ADR 0036) adds two rules. `restore` refuses a
+target whose `invoices` table holds a row, `--overwrite` or not: an issued
+document is never written over, and migration 0068's triggers would stop the
+script halfway anyway. And an archive stops at its night: the documents issued
+since are in the buyers' hands and under `invoices/` in the files bucket,
+which `objectInventory` does not carry (it holds rows, and the PDFs redraw
+from them). So `restore` names the last number of each series it brought back
+(`invoiceSeriesEnds`), and the operator sets `invoice_floors` from the bucket
+before the checkout reopens (`docs/operations/runbooks/base-corrompue.md`,
+3c). Reading the bucket from here needs a listing wrangler does not have.
+
 Gotchas that cost an afternoon:
 
 - **"empty" is not "zero rows".** Migration 0040 seeds the four French legal

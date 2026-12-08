@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 // .mjs like its neighbours: tsconfig pins `types` to the Cloudflare types, so
 // node builtins have no declarations in a .ts file here.
 import { EXIT_CODES } from '../../shopctl/src/errors.mjs';
+import { invoiceSeriesEnds } from '../../shopctl/src/commands/restore.mjs';
 import { generatedColumns } from '../../shopctl/src/backup/schema.mjs';
 import { digest, insertStatements, restoreScript } from '../../shopctl/src/backup/dump.mjs';
 import { authenticatedHeader, objectContext } from '../../shopctl/src/backup/archive.mjs';
@@ -67,6 +68,20 @@ function asFormatOne(target, id) {
 }
 
 vi.setConfig({ testTimeout: 60_000 });
+
+describe('the invoices a restore stops at', () => {
+  it('names the last document of each series, whatever order the rows come in', () => {
+    const rows = [
+      { series: 'F-2027', seq: 2, number: 'F-2027-000002' },
+      { series: 'AV-2027', seq: 1, number: 'AV-2027-000001' },
+      { series: 'F-2027', seq: 11, number: 'F-2027-000011' },
+      { series: 'F-2026', seq: 40, number: 'F-2026-000040' },
+      { series: 'F-2027', seq: 9, number: 'F-2027-000009' },
+    ];
+    expect(invoiceSeriesEnds(rows).map((end) => end.number)).toEqual(['AV-2027-000001', 'F-2026-000040', 'F-2027-000011']);
+    expect(invoiceSeriesEnds([])).toEqual([]);
+  });
+});
 
 describe('the restore script', () => {
   /**
@@ -278,6 +293,22 @@ describe('shopctl restore', () => {
       expect(result.status).toBe(EXIT_CODES.precondition);
       expect(result.stderr).toMatch(/n'est pas vide/);
       expect(result.stderr).toMatch(/--overwrite/);
+    });
+
+    // ADR 0036: what was issued stays issued, and a restore never reopens a
+    // number its buyer already holds.
+    it('refuses a database that holds an issued invoice, even with --overwrite', () => {
+      const target = seededShop();
+      const id = takeBackup(target);
+      target.sql([
+        `INSERT INTO invoices (kind, series, seq, number, order_id, issued_at, issue_date, currency, total_cents, net_cents, vat_cents, document, digest)
+           VALUES ('invoice', 'F-2027', 1, 'F-2027-000001', 1, '2027-01-02T10:00:00.000Z', '2027-01-02', 'eur', 4900, 4083, 817, '{}', 'x');`,
+      ]);
+
+      const result = target.run(['restore', '--env', 'staging', '--from', id, '--overwrite']);
+      expect(result.status).toBe(EXIT_CODES.precondition);
+      expect(result.stderr).toMatch(/1 facture\(s\) ou avoir\(s\) émis/);
+      expect(target.query('SELECT number FROM invoices')).toEqual([{ number: 'F-2027-000001' }]);
     });
 
     it('proceeds when the operator says so', () => {

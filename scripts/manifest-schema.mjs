@@ -147,7 +147,7 @@ export const MANIFEST_SPEC = {
       },
       invoiceStrategy: {
         schema: { type: 'string', enum: ['pending-validation', 'stripe-receipt', 'invoice'] },
-        description: 'Billing document strategy. `pending-validation` means the accounting review of plan §6 (jalon 3) has not happened yet.',
+        description: 'Billing document strategy. `pending-validation` means the accounting review of plan §6 (jalon 3) has not happened yet; `invoice` is the core\'s numbered invoice (ADR 0036), switched on by `invoicing: { enabled: true }` in src/store.config.ts.',
       },
     },
   },

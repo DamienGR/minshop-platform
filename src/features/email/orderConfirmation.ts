@@ -181,6 +181,8 @@ export function orderConfirmationEmail(
   imageDelivery: ImageDelivery = 'original',
   /** Tokenized guest link (allowlisted email position); null = omit the link. */
   guestOrderUrl?: string | null,
+  /** The number of the invoice attached to this message (ADR 0036), or null. */
+  invoiceNumber?: string | null,
 ): EmailMessage {
   const cfg = getConfig();
   const num = orderReference(order.public_id, order.id, cfg.orderNumber);
@@ -206,6 +208,7 @@ export function orderConfirmationEmail(
     ...delivery.text,
     ...relay.text,
     ...comment.text,
+    ...(invoiceNumber ? [``, t('invoice.attached', { numero: invoiceNumber })] : []),
     ...(hasDigital && orderUrl ? [``, t('email.order.download')] : []),
     ...(orderUrl ? [``, t('email.order.viewOrderLine', { url: orderUrl })] : []),
   ].join('\n');
@@ -233,6 +236,9 @@ export function orderConfirmationEmail(
       delivery.html +
       relay.html +
       comment.html +
+      (invoiceNumber
+        ? `<p style="margin:20px 0 0;font-size:14px;">${escapeHtml(t('invoice.attached', { numero: invoiceNumber }))}</p>`
+        : '') +
       (hasDigital && orderUrl
         ? `<p style="margin:20px 0 0;font-size:14px;">${escapeHtml(t('email.order.download'))}</p>`
         : '') +
@@ -481,6 +487,8 @@ export function orderRefundedEmail(
   storeName: string,
   /** Tokenized guest link (allowlisted email position); null = omit the link. */
   guestOrderUrl?: string | null,
+  /** The number of the credit note attached to this message (ADR 0036), or null. */
+  creditNoteNumber?: string | null,
 ): EmailMessage {
   const cfg = getConfig();
   const num = orderReference(order.public_id, order.id, cfg.orderNumber);
@@ -515,6 +523,7 @@ export function orderRefundedEmail(
     ...(full ? [] : [`${t('email.refund.stillPaid')} : ${money(remaining)}`]),
     ``,
     timing,
+    ...(creditNoteNumber ? [``, t('invoice.creditAttached', { numero: creditNoteNumber })] : []),
     ...(orderUrl ? [``, t('email.order.viewOrderLine', { url: orderUrl })] : []),
   ].join('\n');
 
@@ -540,6 +549,9 @@ export function orderRefundedEmail(
         )
         .join('')}</table>` +
       `<p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:${PALETTE.muted};">${escapeHtml(timing)}</p>` +
+      (creditNoteNumber
+        ? `<p style="margin:0 0 16px;font-size:14px;">${escapeHtml(t('invoice.creditAttached', { numero: creditNoteNumber }))}</p>`
+        : '') +
       (orderUrl ? emailButton(orderUrl, t('email.order.viewOrder')) : ''),
   });
 

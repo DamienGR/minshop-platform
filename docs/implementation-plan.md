@@ -4484,3 +4484,42 @@ recherche intact).
 
 Reste : le délai d'acheminement (`transitTime`), qui dépend de la zone et
 demanderait un champ par zone dans Admin → Livraison, et #283.
+
+### 13.38 La facture numérotée
+
+Demandé par Damien le 2026-12-08 : un système de facturation dans le socle,
+cadré d'abord par des questions. L'étude (« Facturation dans le socle
+minshop : cadrage et questions », 2026-12-08) en a posé dix-huit ; Damien a
+retenu les recommandations le même jour, et demandé que le module reste
+activable ou non pour chaque boutique. Aucun des jalons 0 à 10 n'avance.
+
+L'[ADR 0036](architecture/decisions/0036-facture-numerotee.md) (proposé)
+amende l'ADR 0010 : `commerce.invoiceStrategy: invoice` est construit.
+
+- l'interrupteur : `invoiceStrategy: invoice` au manifeste et
+  `invoicing: { enabled: true }` dans `src/store.config.ts`, que
+  `config:validate` compare (`scripts/store-invoicing.mjs`) ; éteint par
+  défaut, réglé par l'agence, jamais par un bouton du commerçant ;
+- l'identité du vendeur dans Admin → Réglages → Facturation ; le module n'est
+  en service qu'une fois elle complète ;
+- une facture par commande payée, numérotée dans le lot de `recordPaidOrder`
+  (`F-AAAA-NNNNNN`, `TEST-F` et « SPÉCIMEN » hors production), document figé
+  dans `invoices` (migration 0068), que des déclencheurs protègent ;
+- le PDF écrit par le Worker, sans dépendance (`features/invoices/pdf/`),
+  joint à l'e-mail de confirmation, téléchargeable depuis la page de commande,
+  copié une fois dans `FILES/invoices/` par le cron, sous un verrou R2 de dix
+  ans que `shopctl provision` pose en production ; Admin → Factures ;
+- un avoir (`AV-AAAA-NNNNNN`) par remboursement réussi, joint à l'avis de
+  remboursement, et une facture qui annule l'avoir d'une saisie corrigée ; le
+  journal des ventes (CSV par année) ; la facture gardée et signalée à
+  l'effacement RGPD ; une restauration qui refuse une base facturée et nomme
+  les planchers à poser (`invoice_floors`).
+
+Avant d'allumer le module dans une production : un spécimen (préproduction)
+relu par son expert-comptable, et le lot suivant de l'ADR 0036 — l'adresse de
+facturation de `/checkout` pour le virement et Lightning, une restauration qui
+relit l'archive R2 elle-même, une sauvegarde qui l'emporte vers un autre
+compte. Reste, avant l'été 2027 : les acheteurs professionnels (facture
+électronique obligatoire au 1er septembre 2027) et l'export des agrégats de
+l'e-reporting ; la mention de franchise du Code des impositions sur les biens
+et services (1er janvier 2027), en ticket à part.

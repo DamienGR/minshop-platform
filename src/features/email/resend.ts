@@ -1,5 +1,15 @@
 import type { EmailProvider, EmailMessage } from './provider';
 
+/** Bytes as Base64, the form Resend's JSON takes an attachment in. */
+export function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  // In slices: String.fromCharCode over a whole file overflows the call stack.
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
 /**
  * Resend adapter — a plain HTTPS call to the Resend API, so it works on the
  * Workers free plan (no `send_email` binding / paid plan needed). Get a free API
@@ -28,6 +38,10 @@ export function createResendEmail(
           html: msg.html,
           text: msg.text,
           ...(msg.replyTo ? { reply_to: msg.replyTo } : {}),
+          // The type follows the file name's extension.
+          ...(msg.attachments?.length
+            ? { attachments: msg.attachments.map((file) => ({ filename: file.filename, content: toBase64(file.content) })) }
+            : {}),
         }),
       });
       if (!res.ok) {

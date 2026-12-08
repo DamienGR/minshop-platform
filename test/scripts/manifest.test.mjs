@@ -32,6 +32,8 @@ import {
 } from '../../scripts/manifest.mjs';
 import { isValidThemeId } from '../../scripts/themes.mjs';
 import { builtVat, vatDisagreement } from '../../scripts/store-vat.mjs';
+import { builtInvoicing, invoicingDisagreement } from '../../scripts/store-invoicing.mjs';
+import { scratchDir } from '../helpers/scratch.mjs';
 
 const root = new URL('../../', import.meta.url).pathname;
 const fixture = (slug) => `test/fixtures/clients/${slug}/client.yaml`;
@@ -829,6 +831,44 @@ describe('the VAT a build sells under, against its manifest', () => {
     expect(vatDisagreement(liable, FRANCHISE)).toMatch(/without the VAT it owes/);
     expect(vatDisagreement(liable, { rateBps: 550, exemption: null })).toMatch(/legal.vatRateBps 550/);
     expect(vatDisagreement(liable, { rateBps: null, exemption: null })).toMatch(/legal.vatRateBps 0/);
+  });
+});
+
+// ADR 0036: the numbered invoice is switched on shop by shop, in two places
+// the agency writes, and the gate holds them together.
+describe('whether a build issues invoices, against its manifest', () => {
+  it('reads the effective value the Worker reads', async () => {
+    const { getConfig } = await import('../../src/config.ts');
+    expect(await builtInvoicing(root)).toEqual({ enabled: getConfig().invoicing.enabled });
+  });
+
+  it('reads a store.config.ts that switches the module on', async () => {
+    const dir = scratchDir('store-invoicing-');
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(
+      join(dir, 'src/store.config.ts'),
+      "import type { DeepPartial, SiteConfig } from './config';\nexport const storeOverrides: DeepPartial<SiteConfig> = { invoicing: { enabled: true } };\n",
+    );
+    expect(await builtInvoicing(dir)).toEqual({ enabled: true });
+  });
+
+  const ON = { enabled: true };
+  const OFF = { enabled: false };
+  const declared = (invoiceStrategy) => ({ commerce: { invoiceStrategy } });
+
+  it('agrees when both say the same thing', () => {
+    expect(invoicingDisagreement(declared('invoice'), ON)).toBeNull();
+    expect(invoicingDisagreement(declared('stripe-receipt'), OFF)).toBeNull();
+    expect(invoicingDisagreement(declared('pending-validation'), OFF)).toBeNull();
+  });
+
+  it('refuses a manifest that announces invoices over a build that issues none', () => {
+    expect(invoicingDisagreement(declared('invoice'), OFF)).toMatch(/invoicing: \{ enabled: true \}/);
+  });
+
+  it('refuses a build that issues invoices under any other strategy', () => {
+    expect(invoicingDisagreement(declared('stripe-receipt'), ON)).toMatch(/invoiceStrategy: invoice/);
+    expect(invoicingDisagreement(declared('pending-validation'), ON)).toMatch(/"pending-validation"/);
   });
 });
 

@@ -46,6 +46,16 @@ La section **Référencement** dit à Google, sur chaque fiche, qui vend et à q
 
 Google peut mettre quelques semaines à afficher ces informations. Le rapport « Fiches de marchand » de la Search Console dit ce qu’il en a lu.
 
+### Facturation
+
+Cette section n’apparaît que si votre boutique émet des factures : la personne qui s’occupe de votre boutique l’active avec vous, après l’accord de votre expert-comptable. La boutique émet alors une facture numérotée pour chaque commande payée, quel que soit le moyen de paiement.
+
+1. Dans **Facturation**, renseignez l’identité du vendeur telle qu’elle doit figurer sur vos factures : **Dénomination ou nom**, **Forme juridique** (« EI » si vous êtes entrepreneur individuel, micro-entrepreneur compris), l’adresse, le **SIREN**, l’**Immatriculation** et, si vous en avez un, le **Numéro de TVA intracommunautaire**.
+2. Choisissez le **Préfixe des factures** et le **Préfixe des avoirs**, si ceux proposés ne vous conviennent pas. Ils se fixent à la première facture.
+3. Cliquez sur **Enregistrer**.
+
+Tant que l’identité n’est pas complète, un bandeau le rappelle sur chaque écran, et les commandes sont enregistrées sans facture. Une facture émise ne se modifie plus : un changement d’adresse ne vaut que pour les factures suivantes.
+
 ### Accès de l’agence
 
 La personne qui s’occupe de votre boutique peut entrer dans l’administration sans connaître votre mot de passe : avec un jeton à usage unique, valable un quart d’heure, que seul le compte d’hébergement de la boutique permet de créer. Il ouvre une session de 8 heures. Votre mot de passe ne change pas, et vous restez connecté.

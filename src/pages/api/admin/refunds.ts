@@ -6,6 +6,7 @@ import { sendRefundNotice } from '../../../features/refunds/notify';
 import { getOrder } from '../../../features/orders/db';
 import { getPaymentProvider, type PaymentMethod } from '../../../features/payments';
 import { t } from '../../../features/i18n';
+import { issuePendingRefundDocuments } from '../../../features/invoices/context';
 
 export const prerender = false;
 
@@ -68,6 +69,7 @@ export const POST: APIRoute = async ({ request, redirect }) => {
     // recognised, so this is the path that owes the customer the notice — the
     // original webhook could not send one because it never matched an order.
     if (outcome.status === 'processed') {
+      await issuePendingRefundDocuments();
       await sendRefundNotice(
         outcome.orderId,
         outcome.deltaCents,

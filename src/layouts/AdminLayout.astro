@@ -11,6 +11,7 @@ import GuidePanel from '../features/adminGuide/GuidePanel.astro';
 import { adminGuideRevision } from '../features/adminGuide/content';
 import { guideHref } from '../features/adminGuide/guide';
 import { CORE_VERSION, supportHref } from '../features/adminShell/footer';
+import { invoicingState } from '../features/invoices/context';
 // Admin's OWN stylesheet — never global.css, which carries the active
 // storefront set's tokens and base-layer rules. A dark set would otherwise
 // restyle every authenticated Admin page (see src/styles/admin.css).
@@ -20,6 +21,7 @@ type Section =
   | 'dashboard'
   | 'products'
   | 'orders'
+  | 'invoices'
   | 'customers'
   | 'discounts'
   | 'categories'
@@ -66,11 +68,19 @@ const alertRecipientMissing =
   !!openMethods?.some((m) => m !== 'demo') &&
   !ownerAlertRecipient(Astro.locals.settings?.emailNotifyTo, config.email.notifyTo);
 const inventoryExceptionCount = await countUnresolvedInventoryExceptions(env.DB);
+// The numbered invoice switched on for this shop (ADR 0036) but not in
+// service: orders are recorded without an invoice until the seller is complete.
+const invoicingIncomplete =
+  !!Astro.locals.settings && invoicingState(Astro.locals.settings) === 'incomplete' && !Astro.url.pathname.startsWith('/admin/setup');
 
 const nav: { key: Section; label: string; href: string }[] = [
   { key: 'dashboard', label: t('admin.shell.nav.dashboard'), href: '/admin' },
   { key: 'products', label: t('admin.shell.nav.products'), href: '/admin/products' },
   { key: 'orders', label: t('admin.shell.nav.orders'), href: '/admin/orders' },
+  // Only for a shop the agency switched the numbered invoice on for (ADR 0036).
+  ...(config.invoicing.enabled
+    ? [{ key: 'invoices' as const, label: t('admin.shell.nav.invoices'), href: '/admin/invoices' }]
+    : []),
   { key: 'customers', label: t('admin.shell.nav.customers'), href: '/admin/customers' },
   { key: 'discounts', label: t('admin.shell.nav.discounts'), href: '/admin/discounts' },
   { key: 'categories', label: t('admin.shell.nav.categories'), href: '/admin/categories' },
@@ -233,6 +243,20 @@ const footerSupportHref = supportHref(
               <span>
                 <strong class="font-semibold">{t('admin.shell.alertRecipient.title')}</strong>{' '}
                 {t('admin.shell.alertRecipient.detail')}
+              </span>
+              <span aria-hidden="true">&rarr;</span>
+            </a>
+          )
+        }
+        {
+          invoicingIncomplete && (
+            <a
+              href="/admin/settings#invoicing"
+              class="mb-6 flex items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 transition hover:border-amber-500"
+            >
+              <span>
+                <strong class="font-semibold">{t('admin.shell.invoicingIncomplete.title')}</strong>{' '}
+                {t('admin.shell.invoicingIncomplete.detail')}
               </span>
               <span aria-hidden="true">&rarr;</span>
             </a>

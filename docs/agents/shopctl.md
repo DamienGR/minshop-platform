@@ -85,6 +85,14 @@ Access that is how a fresh shop is tried, on a public production it is an order
 form that takes no payment, from the first deploy until Stripe is configured.
 Once installed, the setting is the merchant's and a re-run leaves it alone.
 
+In PRODUCTION of a shop whose manifest says `commerce.invoiceStrategy:
+invoice` (ADR 0036), it also locks `invoices/` in the files bucket for 3 653
+days: an R2 bucket lock rule named `shopctl-invoices` (`r2 bucket lock list`,
+then `add`). A rule of that name that says something else is reported and left
+as it is: the CLI never removes, shortens or rewrites a lock, because a lock
+the agency can loosen protects nothing. The JSON report carries it as
+`invoiceLock`. Staging never gets one — its documents are specimens.
+
 On the shared account of ADR 0019 a resource's name no longer proves whose it
 is: two shops that derive the same names find each other's database, and
 `provision` adopts a database by its name. So the database carries a MARKER

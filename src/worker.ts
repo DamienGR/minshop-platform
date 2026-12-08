@@ -3,6 +3,9 @@ import { env } from 'cloudflare:workers';
 import { sweepStaleNotifications } from './features/email/outbox';
 import { releaseExpiredReservations } from './features/orders/reservations';
 import { getSetting } from './features/settings/db';
+import { archivePendingInvoices } from './features/invoices/files.ts';
+import { issuePendingRefundDocuments } from './features/invoices/context';
+import { getFileStorage } from './features/storage';
 import { logSafe } from './features/observability/logSafe.ts';
 
 /**
@@ -48,6 +51,19 @@ async function runScheduledSweeps(): Promise<void> {
     }
   } catch (err) {
     console.error('Scheduled notification sweep failed:', logSafe(err));
+  }
+
+  // A refund whose credit note was not issued on the spot — the request that
+  // recorded it died first — gets it here (ADR 0036). It catches its errors.
+  await issuePendingRefundDocuments();
+
+  // Invoices and credit notes to copy into the private bucket (ADR 0036). Not
+  // gated on the module's switch: a shop that turned it off keeps archiving
+  // what it already issued.
+  try {
+    await archivePendingInvoices(db, getFileStorage());
+  } catch (err) {
+    console.error('Scheduled invoice archive failed:', logSafe(err));
   }
 }
 

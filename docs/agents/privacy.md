@@ -56,6 +56,13 @@ shopctl/src/privacy/   map      ← declared, and GATED
   a report that ends up in a ticket. The Stripe ids stay because erasing them
   would remove the merchant's only handle for asking Stripe to erase the same
   person; the report lists them as a separate request.
+- **an issued invoice is never rewritten** (ADR 0036). Its `document` names
+  the buyer, and so do its PDF and its copy under `invoices/` in R2: the law
+  that makes the order an accounting record makes the invoice one too, and
+  forbids altering it (RGPD art. 17 § 3 b). The map declares the column
+  `review`: the export carries it, the erasure leaves it and the report says
+  so, for the reply to the person. Migration 0068's triggers would refuse the
+  write anyway.
 - **the rewrite verifies itself.** The same predicates are re-evaluated after
   the write: the roots must find nothing, every rewritten column is re-read.
   That is what catches an order placed by the same person between the read and

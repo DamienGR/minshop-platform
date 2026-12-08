@@ -259,6 +259,16 @@ export function runRestore(args, reporter) {
     );
     counts.settings = Number(row?.n ?? 0);
   }
+  // An issued invoice is never written over, --overwrite or not (ADR 0036):
+  // the archive is older than the target, and a restore over it would give the
+  // next order the number of an invoice its buyer already holds. Migration
+  // 0068's triggers would stop the script halfway; this stops it before.
+  if ((counts.invoices ?? 0) > 0) {
+    throw preconditionError(
+      `${names.database} porte ${counts.invoices} facture(s) ou avoir(s) émis : une restauration les effacerait.`,
+      'Une facture émise ne s\'efface pas et son numéro ne se rouvre pas (ADR 0036). Restaurez dans une base vierge, jamais par-dessus celle-ci.',
+    );
+  }
   const occupied = Object.entries(counts).filter(([name, count]) => count > 0 && !seeded.has(name));
   if (occupied.length > 0 && args.values['--overwrite'] !== true) {
     throw preconditionError(
@@ -432,6 +442,18 @@ export function runRestore(args, reporter) {
       );
     }
   }
+  // The invoices the archive holds stop at the night it was taken; those
+  // issued since are in the buyers' hands and in the files bucket of the
+  // environment that issued them, not here (ADR 0036). Until their numbers
+  // are set as the series' floors, the next order would be given one again.
+  const series = invoiceSeriesEnds(dump.invoices?.rows ?? []);
+  if (series.length > 0 && remote) {
+    reporter.section('Factures');
+    reporter.warn(
+      `La base restaurée s'arrête à ${series.map((end) => end.number).join(', ')}.`,
+      `Avant de rouvrir la caisse, relevez dans ${archive.env === env && !elsewhere ? names.files : `le bucket de fichiers de ${archive.env}`}, sous invoices/, le dernier numéro de chaque série, et posez-le : npx wrangler d1 execute ${names.database} --remote --command "INSERT INTO invoice_floors (series, seq) VALUES ('<série>', <rang>) ON CONFLICT(series) DO UPDATE SET seq = MAX(seq, excluded.seq)". Un numéro déjà remis à un acheteur ne se redonne pas (docs/operations/runbooks/base-corrompue.md).`,
+    );
+  }
   if (!args.values['--json']) {
     if (local) {
       reporter.section(`${manifest.client.slug} restauré en local depuis ${archive.id}.`);
@@ -442,6 +464,21 @@ export function runRestore(args, reporter) {
     }
   }
   return 0;
+}
+
+/**
+ * The last document of each series an archive's `invoices` rows hold, in the
+ * order of the series: what a restored database will number after.
+ */
+export function invoiceSeriesEnds(rows) {
+  const ends = new Map();
+  for (const row of rows) {
+    const seq = Number(row.seq);
+    if (typeof row.series !== 'string' || !Number.isInteger(seq)) continue;
+    const known = ends.get(row.series);
+    if (!known || seq > known.seq) ends.set(row.series, { series: row.series, seq, number: String(row.number) });
+  }
+  return [...ends.values()].sort((a, b) => a.series.localeCompare(b.series));
 }
 
 /**

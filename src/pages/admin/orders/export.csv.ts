@@ -57,7 +57,18 @@ export const GET: APIRoute = async ({ url }) => {
     // every column added after the first export, so a bookkeeper's sheet that
     // reads the others by position keeps reading them.
     'VAT exemption',
+    // The order's invoice (ADR 0036): its number, empty for an order the shop
+    // did not invoice. Its credit notes are in the sales journal.
+    'Invoice',
   ];
+  const invoiced = new Map(
+    ((
+      await env.DB.prepare("SELECT order_id, number FROM invoices WHERE kind = 'invoice' AND refund_id IS NULL").all<{
+        order_id: number;
+        number: string;
+      }>()
+    ).results ?? []).map((row) => [row.order_id, row.number]),
+  );
   const rows = orders.map((o) => [
     orderReference(o.public_id, o.id, onCfg),
     o.created_at,
@@ -94,6 +105,7 @@ export const GET: APIRoute = async ({ url }) => {
     o.tracking_number ?? '',
     ...deliveryCells(o),
     orderVatExemption(o) ?? '',
+    invoiced.get(o.id) ?? '',
   ]);
 
   const csv = [header, ...rows].map((r) => r.map(esc).join(',')).join('\r\n') + '\r\n';

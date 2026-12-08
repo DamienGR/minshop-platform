@@ -31,6 +31,7 @@ import {
 } from './manifest.mjs';
 import { classifyPath } from './path-ownership.mjs';
 import { STORE_CONFIG, builtVat, vatDisagreement } from './store-vat.mjs';
+import { builtInvoicing, invoicingDisagreement } from './store-invoicing.mjs';
 import { CONFIG_FILE, resolveConfiguredTheme } from './themes.mjs';
 
 const args = process.argv.slice(2);
@@ -148,6 +149,28 @@ async function checkVatSelection(entries) {
   return disagreement ? { ok: false, message: disagreement, vat: built } : { ok: true, vat: built };
 }
 
+/**
+ * The same, for the numbered invoice (ADR 0036): the manifest's
+ * `invoiceStrategy` is the agency's record, `invoicing.enabled` in
+ * src/store.config.ts the switch the Worker reads. Only in a shop.
+ */
+async function checkInvoicingSelection(entries) {
+  if (!isShopRepository(root)) return null;
+  const own = entries.find(({ file }) => file === 'client/client.yaml');
+  if (!own) return null;
+  let built;
+  try {
+    built = await builtInvoicing(root);
+  } catch (error) {
+    return {
+      ok: false,
+      message: `${STORE_CONFIG} could not be read outside the Worker (${error.message}), so whether the build issues invoices cannot be compared with the manifest. Keep that file to plain values, with type-only imports.`,
+    };
+  }
+  const disagreement = invoicingDisagreement(own.manifest, built);
+  return disagreement ? { ok: false, message: disagreement, invoicing: built } : { ok: true, invoicing: built };
+}
+
 const core = coreVersion(root);
 const files = discoverManifests(root);
 const loaded = files.map((file) => loadManifest(file, { root, core }));
@@ -157,6 +180,7 @@ const schema = checkSchemaFile();
 const leaks = findClientLeaks(valid, coreText());
 const themeSelection = checkThemeSelection(valid);
 const vatSelection = await checkVatSelection(valid);
+const invoicingSelection = await checkInvoicingSelection(valid);
 
 const failed = loaded.filter((entry) => entry.errors.length > 0);
 const ok =
@@ -165,7 +189,8 @@ const ok =
   schema.ok &&
   leaks.length === 0 &&
   (themeSelection?.ok ?? true) &&
-  (vatSelection?.ok ?? true);
+  (vatSelection?.ok ?? true) &&
+  (invoicingSelection?.ok ?? true);
 
 if (asJson) {
   console.log(
@@ -187,6 +212,7 @@ if (asJson) {
         coreNeutrality: { ok: leaks.length === 0, findings: leaks },
         themeSelection,
         vatSelection,
+        invoicingSelection,
       },
       null,
       2,
@@ -231,6 +257,11 @@ if (vatSelection && !vatSelection.ok) console.error(`✗ ${vatSelection.message}
 else if (vatSelection) {
   const terms = vatSelection.vat.exemption ? `exemption ${vatSelection.vat.exemption}` : `${vatSelection.vat.rateBps / 100} %`;
   console.log(`✓ ${STORE_CONFIG} sells at the manifest's VAT (${terms})`);
+}
+
+if (invoicingSelection && !invoicingSelection.ok) console.error(`✗ ${invoicingSelection.message}`);
+else if (invoicingSelection) {
+  console.log(`✓ ${STORE_CONFIG} ${invoicingSelection.invoicing.enabled ? 'issues' : 'issues no'} invoices, as the manifest says`);
 }
 
 if (schema.wrote) console.log(`✓ ${SCHEMA_FILE} regenerated`);

@@ -138,7 +138,15 @@ de flotte par une pull request, et `git worktree remove ../<slug>-mutualise`.
   Une boutique venue du compte mutualisé n'en avait aucun : la section 1 bis
   les a posés avec les jetons de B ;
 - [ ] **la documentation** : ce dossier `docs/operations/`, les ADR, le plan,
-  et les dérogations écrites encore ouvertes.
+  et les dérogations écrites encore ouvertes ;
+- [ ] **les factures**, pour une boutique qui facture
+  ([ADR 0036](../architecture/decisions/0036-facture-numerotee.md)) : le
+  journal des ventes de chaque année (Admin → Factures) et les PDF sous
+  `invoices/` du bucket de fichiers de la production. Le commerçant les garde
+  dix ans. Une sauvegarde porte les factures en base, pas ces copies ; et sa
+  nouvelle production reprend la numérotation après le dernier numéro de
+  l'archive (planchers : [base corrompue](runbooks/base-corrompue.md),
+  section 3c).
 
 S'il quitte aussi Cloudflare : une archive pleine (`backup` sans `--no-media`,
 qui emporte les octets des images et des fichiers vendus), copiée hors du

@@ -83,6 +83,10 @@ declare namespace Cloudflare {
     // template renders no such var, so a deployed environment takes the build's
     // switch (plan §13.3, lot 6).
     RELAY_POINTS?: string;
+    // 'on' switches the numbered invoice (ADR 0036) on when the shop's
+    // store.config.ts leaves config.invoicing.enabled unset. Tests of the built
+    // Worker only, like RELAY_POINTS: the wrangler template renders no such var.
+    INVOICING?: string;
     // Absolute base URL for product images (e.g. an R2 custom domain) so they
     // bypass the Worker's /images route. Absent = serve via /images.
     IMAGE_BASE_URL?: string;

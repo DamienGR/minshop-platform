@@ -10,6 +10,7 @@ import { createOpenNodeProvider } from './opennode';
 import { createDemoProvider } from './demo';
 import { createBankTransferProvider } from './bank-transfer-provider';
 import { getSecret, vaultReady } from '../secrets/store';
+import { invoicingState } from '../invoices/context';
 import {
   enabledMethods as methodsEnabled,
   hasRealMethod as realMethodConfigured,
@@ -94,6 +95,7 @@ export async function getPaymentProvider(method?: PaymentMethod): Promise<Paymen
       }
       return createStripeProvider(secretKey, webhookSecret, {
         livemode: mode ? mode === 'live' : undefined,
+        collectBillingAddress: invoicingState(settings) === 'in_service',
       });
     }
   }
