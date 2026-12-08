@@ -109,6 +109,7 @@ export const POST: APIRoute = async ({ request, params, redirect }) => {
     description: parsed.data.description,
     seo_title: parsed.data.seo_title,
     seo_description: parsed.data.seo_description,
+    page_text: parsed.data.pageText,
     hidden: parsed.data.hidden,
   });
   // Unchanged keys are written again: the statement is the same guarded one

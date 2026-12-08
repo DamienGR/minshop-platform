@@ -9,6 +9,7 @@ import {
   customValueLength,
   type ProductCustomField,
 } from './customization.ts';
+import { touchProduct } from './db.ts';
 
 /**
  * The free-text fields a merchant asks on a product (ticket #125, ADR 0022):
@@ -247,5 +248,8 @@ export async function applyCustomFieldForm(
         .run(),
     );
   }
+  // A new field changes the page (ticket #277); edits and removals move the
+  // date through migration 0067's triggers.
+  if (creates.length > 0) await touchProduct(db, productId);
   return {};
 }

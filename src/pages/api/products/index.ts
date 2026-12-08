@@ -9,6 +9,8 @@ import { parseCatalogListQuery } from '../../../features/catalog/query';
 import { getConfig } from '../../../config';
 import { publicOrigin } from '../../../features/http/origin';
 import { addCacheTags, productCacheTags } from '../../../features/cache/tags';
+import { readCardVariants } from '../../../features/storefront/reads';
+import { parseCardVariants } from '../../../features/products/cardVariants';
 
 export const prerender = false;
 
@@ -37,16 +39,19 @@ export const GET: APIRoute = async ({ url }) => {
   }
 
   const imageBaseUrl = getConfig().images.baseUrl;
-  const categories = await categoriesForProducts(
-    env.DB,
-    page.map((p) => p.id),
-  );
+  const ids = page.map((p) => p.id);
+  // The variants too, for the price the page shows (ticket #280) and the
+  // availability: one statement for the page, as the search page reads them.
+  const [categories, cardVariants] = await Promise.all([
+    categoriesForProducts(env.DB, ids),
+    readCardVariants(env.DB, ids),
+  ]);
   const products = page.map((p) =>
     toCatalogProduct(
       p,
       (categories.get(p.id) ?? []).map((c) => c.name),
       origin,
-      { imageBaseUrl },
+      { imageBaseUrl, listedVariants: parseCardVariants(cardVariants.get(p.id)) },
     ),
   );
 

@@ -165,8 +165,8 @@ export function planImport(desired, store, options) {
     // #228): last if the merchant has ranged it, at its alphabetical place (0)
     // if not. Several land in the order the file first names them.
     statements.push(
-      `INSERT INTO categories (name, slug, public_id, position)\n` +
-        `  SELECT ${text(titleFromSlug(slug))}, ${text(slug)}, ${newPublicId('cat')},\n` +
+      `INSERT INTO categories (name, slug, public_id, updated_at, position)\n` +
+        `  SELECT ${text(titleFromSlug(slug))}, ${text(slug)}, ${newPublicId('cat')}, datetime('now'),\n` +
         `         (SELECT CASE WHEN MAX(position) > 0 THEN MAX(position) + 1 ELSE 0 END FROM categories WHERE parent_id IS NULL)\n` +
         `   WHERE NOT EXISTS (SELECT 1 FROM categories WHERE slug = ${text(slug)});`,
     );
@@ -250,12 +250,12 @@ export function planImport(desired, store, options) {
       summary.productsCreated += 1;
       productChanges.push({ kind: 'product.create', subject: product.sku, detail: product.name });
       productStatements.push(
-        `INSERT INTO products (name, slug, sku, description, price_cents, currency, stock, active, variant_label, weight_grams, requires_shipping, tags, seo_title, seo_description, public_id)\n` +
+        `INSERT INTO products (name, slug, sku, description, price_cents, currency, stock, active, variant_label, weight_grams, requires_shipping, tags, seo_title, seo_description, public_id, updated_at)\n` +
           `  VALUES (${text(product.name)}, ${text(product.slug)}, ${text(product.sku)}, ${textOrNull(product.description)}, ` +
           `${integer(product.price_cents)}, ${text(currency.toLowerCase())}, ${integer(product.stock)}, ${integer(product.active)}, ` +
           `${textOrNull(product.variant_label)}, ${integerOrNull(product.weight_grams)}, ${integer(product.requires_shipping)}, ` +
           `${textOrNull(product.tags ?? null)}, ${textOrNull(product.seo_title ?? null)}, ${textOrNull(product.seo_description ?? null)}, ` +
-          `${newPublicId('prod')});`,
+          `${newPublicId('prod')}, datetime('now'));`,
       );
     } else {
       // A catalogue without a `tags` column says nothing about tags, nor one
@@ -297,6 +297,10 @@ export function planImport(desired, store, options) {
             `  SELECT ${productId}, ${text(variant.label)}, ${integer(variant.price_cents)}, ${integer(variant.stock)}, ${text(variant.sku)}, ` +
             `${integer(variant.position)}, 1, ${integerOrNull(variant.weight_grams)}, ${newPublicId('var')}\n` +
             `   WHERE NOT EXISTS (SELECT 1 FROM product_variants WHERE sku = ${text(variant.sku)});`,
+          // A new row under a product moves its sitemap date (migration 0067,
+          // ticket #277): an INSERT is the writer's to say, an UPDATE or a
+          // DELETE the triggers'.
+          touchProduct(productId),
         );
         continue;
       }
@@ -335,8 +339,10 @@ export function planImport(desired, store, options) {
           `INSERT INTO product_categories (product_id, category_id)\n` +
             `  SELECT ${productId}, (SELECT id FROM categories WHERE slug = ${text(slug)})\n` +
             `   WHERE EXISTS (SELECT 1 FROM categories WHERE slug = ${text(slug)});`,
+          `UPDATE categories SET updated_at = datetime('now') WHERE slug = ${text(slug)};`,
         );
       }
+      productStatements.push(touchProduct(productId));
     }
 
     // ── Gallery ─────────────────────────────────────────────────────────────
@@ -355,6 +361,7 @@ export function planImport(desired, store, options) {
             `  VALUES (${productId}, ${text(key)}, ${integer(position)}, ${newPublicId('pimg')});`,
         );
       }
+      productStatements.push(touchProduct(productId));
       // A variant may point at a gallery row (0018). Rebuilding the gallery
       // gives it new row ids, so any variant still holding an old one is left
       // pointing at nothing; clear those rather than leaving a dangling id.
@@ -406,6 +413,14 @@ function sameValue(current, wanted) {
   const right = wanted === undefined ? null : wanted;
   if (left === null || right === null) return left === right;
   return String(left) === String(right);
+}
+
+/** The statement that moves a product's sitemap date (ticket #277), for the
+ *  rows this plan INSERTS under it: migration 0067's triggers see only
+ *  updates and deletes. `productId` is already SQL (an integer, or the
+ *  subquery that finds a product the same run creates). */
+function touchProduct(productId) {
+  return `UPDATE products SET updated_at = datetime('now') WHERE id = ${productId};`;
 }
 
 /** A display name for a category the file only names by slug. Deliberately

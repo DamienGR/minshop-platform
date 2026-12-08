@@ -158,6 +158,7 @@ export const NOT_PERSONAL = {
     "Empreinte HMAC du réseau de qui essaie le mot de passe de l'administration, jamais l'adresse ; " +
     "effacée quinze minutes après, elle ne se rattache à aucun acheteur.",
   'categories.name': 'Catalogue.',
+  'categories.page_text': 'Contenu éditorial du marchand : le texte long de la page de catégorie.',
   'media.original_name': "Le nom du fichier que le marchand a téléversé, pas celui d'un client.",
   'menu_items.label': 'Navigation de la boutique.',
   'order_items.name': "Le libellé du produit, figé à la commande. Il décrit un article, pas un acheteur.",

@@ -46,3 +46,25 @@ describe('« Cacher cette catégorie »', () => {
     expect(hidden({})).toBe(false);
   });
 });
+
+describe('the text of a category’s page (ticket #282)', () => {
+  const pageText = (value: string | undefined) => {
+    const parsed = parseCategoryForm(form({ name: 'Sacs', ...(value === undefined ? {} : { page_text: value }) }));
+    return 'error' in parsed ? parsed : parsed.data.pageText;
+  };
+
+  it('keeps the Markdown as typed, its lines included, without the blank lines around it', () => {
+    expect(pageText('\r\n## Nos sacs\r\n\r\nCousus [main](/products/sac).  \r\n\r\n')).toBe(
+      '## Nos sacs\n\nCousus [main](/products/sac).',
+    );
+  });
+
+  it('keeps no text when nothing was typed', () => {
+    expect(pageText(undefined)).toBeNull();
+    expect(pageText(' \n\n ')).toBeNull();
+  });
+
+  it('takes a long text, as a page body', () => {
+    expect(pageText('Un paragraphe. '.repeat(500).trim())).toHaveLength(7499);
+  });
+});

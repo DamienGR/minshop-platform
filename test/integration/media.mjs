@@ -101,7 +101,9 @@ try {
        name TEXT NOT NULL,
        slug TEXT,
        active INTEGER NOT NULL DEFAULT 1,
-       image_key TEXT)`,
+       image_key TEXT,
+       -- migrations/0067_lastmod.sql: a photo attached moves the page's date.
+       updated_at TEXT)`,
     `CREATE TABLE product_images (
        id INTEGER PRIMARY KEY AUTOINCREMENT,
        public_id TEXT UNIQUE,

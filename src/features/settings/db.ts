@@ -7,6 +7,7 @@ import {
 import { defaultWeightUnit, isWeightUnit, type WeightUnit } from '../shipping/weight';
 import { parseHoldDays } from '../payments/bankTransfer.ts';
 import { parseUmamiSettings, type UmamiSettings } from '../audience/umami.ts';
+import { parseDayRange, parseReturnPolicy, parseSameAs, type DayRange, type ReturnPolicy } from '../seo/merchant.ts';
 
 /**
  * Runtime settings — the small set of values the setup wizard persists to D1 so
@@ -75,6 +76,10 @@ export type SettingKey =
   // Audience measurement by Umami (ADR 0034): both or neither; absent = off.
   | 'umami_script_url' // the tracker's https address
   | 'umami_website_id' // the website ID Umami gave the shop
+  // What the structured data says of the shop (ticket #279, features/seo/merchant.ts); absent = nothing said.
+  | 'same_as' // its pages on other sites, one https address per line
+  | 'handling_days' // preparation before dispatch, working days, `min,max`
+  | 'return_policy' // `days,customer|free`
   | `enc:${string}`; // AES-GCM-encrypted secret (see features/secrets/store.ts), e.g. 'enc:stripe_secret_key'. Never loaded as plaintext into locals.
 
 /** The storefront features that can be flipped at runtime (default on). */
@@ -182,6 +187,12 @@ export interface StoreSettings {
    *  measurement. Null too when either stored value is missing or invalid, so
    *  a half-written configuration never loads a script. */
   umami: UmamiSettings | null;
+  /** The shop's pages on other sites, for `sameAs` (ticket #279). */
+  sameAs: string[];
+  /** Working days between the order and dispatch, or null when never said. */
+  handlingDays: DayRange | null;
+  /** What the shop accepts back, or null when never said. */
+  returnPolicy: ReturnPolicy | null;
 }
 
 /** One setting value, or null if unset. */
@@ -292,6 +303,9 @@ export function parseStoreSettings(
     contactTo: map.get('contact_to') ?? null,
     contactReasons: lines(map.get('contact_reasons')),
     umami: parseUmamiSettings(map.get('umami_script_url'), map.get('umami_website_id')),
+    sameAs: parseSameAs(map.get('same_as')),
+    handlingDays: parseDayRange(map.get('handling_days')),
+    returnPolicy: parseReturnPolicy(map.get('return_policy')),
   };
 }
 

@@ -1,14 +1,22 @@
 import { plainTitle } from '../titleMarks/marks.ts';
+import { markdownExcerpt } from '../pages/markdown.ts';
+import { parseCardVariants } from '../products/cardVariants.ts';
+import { displayPrice } from '../products/displayPrice.ts';
+import { formatMoney } from '../../money.ts';
 
 /**
  * Lines of `/llms.txt` (src/pages/llms.txt.ts), pure so the suite can read
- * them with a theme's title codes (ticket #251).
+ * them with a theme's title codes (ticket #251) and a product's variants
+ * (ticket #280).
  */
 
 /** Markdown link text can't contain unescaped brackets; names and titles are
  *  free text, so strip brackets and collapse whitespace. Slugs are URL-safe
  *  already. */
 export const llmsLinkText = (s: string) => s.replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim();
+
+/** How long a product's description runs on its line. */
+export const LLMS_DESCRIPTION_LENGTH = 100;
 
 /** A published page: its title as plain text, the theme's codes removed
  *  before the brackets, which would leave the code's word behind. */
@@ -18,6 +26,33 @@ export function llmsPageLine(
   titleMarks: readonly string[],
 ): string {
   return `- [${llmsLinkText(plainTitle(page.title, titleMarks))}](${origin}/pages/${page.slug})`;
+}
+
+/**
+ * A product: the price its page shows, « from » when its variants differ
+ * (ticket #280), then the start of its description, cut on a word.
+ *
+ * An AI that reads this file copies the price it finds, so it is the page's,
+ * never the base price a product with variants is not sold at. The row comes
+ * from a listing that read its variants (`card_variants`). No availability:
+ * the whole-catalogue response is cached under coarse tags, which a sale does
+ * not purge (llms.txt.ts says why).
+ */
+export function llmsProductLine(
+  product: {
+    name: string;
+    slug: string;
+    description: string | null;
+    price_cents: number;
+    card_variants: string | null;
+  },
+  origin: string,
+  currency: string,
+): string {
+  const price = displayPrice(product, parseCardVariants(product.card_variants));
+  const amount = formatMoney(price.cents, currency);
+  const desc = product.description ? markdownExcerpt(product.description, LLMS_DESCRIPTION_LENGTH) : '';
+  return `- [${llmsLinkText(product.name)}](${origin}/products/${product.slug}): ${price.varies ? 'from ' : ''}${amount}${desc ? ` — ${desc}` : ''}`;
 }
 
 /**
@@ -48,7 +83,7 @@ export function llmsIntro(storeName: string, currency: string, agentCheckout: bo
  * not exist. It sells, so a shop closed to agent purchases never names it.
  */
 export function llmsAgentSection(origin: string, options: { agentCheckout: boolean; mcpUrl: string }): string {
-  const catalog = `- [Browse the catalog as JSON](${origin}/api/products): \`GET\` (\`?q=\`, \`?limit=\`, \`?offset=\`) → products with prefixed public IDs (\`id: "prod_…"\`; the detail route \`/api/products/<slug>\` adds variants \`var_…\`, extras \`xtra_…\` and \`customization_fields\` \`cfld_…\`, the free-text answers a personalised product needs; one with an \`extra_id\` is asked only when that extra is chosen).`;
+  const catalog = `- [Browse the catalog as JSON](${origin}/api/products): \`GET\` (\`?q=\`, \`?limit=\`, \`?offset=\`) → products with prefixed public IDs (\`id: "prod_…"\`; \`price\` is the one the product page shows, the lowest of its variants when \`price_varies\`; the detail route \`/api/products/<slug>\` adds variants \`var_…\`, extras \`xtra_…\` and \`customization_fields\` \`cfld_…\`, the free-text answers a personalised product needs; one with an \`extra_id\` is asked only when that extra is chosen).`;
   const search = `- [Search the catalog](${origin}/search?q=): append a query, e.g. \`/search?q=leather\`. Keyword + semantic matching.`;
   const sitemap = `- [Sitemap](${origin}/sitemap.xml): every product, category, and page URL.`;
   if (!options.agentCheckout) return ['## Catalog data', catalog, search, sitemap].join('\n');

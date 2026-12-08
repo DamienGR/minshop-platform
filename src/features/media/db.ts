@@ -1,6 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import { withPublicId } from '../ids/publicId.ts';
 import { t } from '../i18n/index.ts';
+import { touchProduct } from '../products/db.ts';
 
 export interface Media {
   id: number;
@@ -195,7 +196,11 @@ export async function attachMediaToProduct(
       .first<{ image_key: string }>(),
   );
 
-  if (row) return { ok: true, imageKey: row.image_key };
+  if (row) {
+    // A new photo in the gallery: the page changed (ticket #277).
+    await touchProduct(db, productId);
+    return { ok: true, imageKey: row.image_key };
+  }
 
   // Nothing inserted — say which of the two guards refused.
   const media = await getMedia(db, mediaId);

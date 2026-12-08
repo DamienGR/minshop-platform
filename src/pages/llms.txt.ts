@@ -1,22 +1,15 @@
-import { markdownExcerpt } from '../features/pages/markdown.ts';
 import type { APIRoute } from 'astro';
 import { PUBLIC_CACHE_CONTROL } from '../features/cache/public';
 import { env } from 'cloudflare:workers';
-import { getConfig, formatPrice } from '../config';
-import { listProducts, countProducts } from '../features/products/db';
+import { getConfig } from '../config';
+import { listListedProducts, countProducts } from '../features/products/db';
 import { listVisibleCategories } from '../features/categories/db';
 import { listPublishedPages } from '../features/pages/db';
 import { publicOrigin } from '../features/http/origin';
-import { llmsAgentSection, llmsIntro, llmsLinkText as linkText, llmsPageLine } from '../features/seo/llms';
+import { llmsAgentSection, llmsIntro, llmsLinkText as linkText, llmsPageLine, llmsProductLine } from '../features/seo/llms';
 import { activeTitleMarks } from '../features/titleMarks/active';
 
 export const prerender = false;
-
-const oneLine = (s: string | null, max = 100) => {
-  if (!s) return '';
-  const t = s.replace(/\s+/g, ' ').trim();
-  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
-};
 
 // /llms.txt — the llmstxt.org convention: a concise, link-rich map of the store
 // for LLMs/agents. Beyond the usual catalog, it documents the JSON checkout so an
@@ -31,17 +24,15 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const storeName = locals.settings?.storeName ?? getConfig().storeName;
 
   const total = await countProducts(env.DB);
-  const products = total > 0 ? await listProducts(env.DB, total, 0) : [];
+  // With their variants: a line says the price the page shows (ticket #280).
+  const products = total > 0 ? await listListedProducts(env.DB, total, 0) : [];
   const categories = await listVisibleCategories(env.DB);
   const pages = await listPublishedPages(env.DB);
 
-  const productLines = products.map((p) => {
-    const desc = oneLine(p.description ? markdownExcerpt(p.description, 300) : null);
-    // This whole-catalog response carries coarse tags, so checkout-frequency
-    // product-tag purges cannot keep stock honest here. Omit availability; the
-    // catalog API and checkout resolve it through product-scoped/live reads.
-    return `- [${linkText(p.name)}](${origin}/products/${p.slug}): ${formatPrice(p.price_cents, currency)}${desc ? ` — ${desc}` : ''}`;
-  });
+  // This whole-catalog response carries coarse tags, so checkout-frequency
+  // product-tag purges cannot keep stock honest here. Omit availability; the
+  // catalog API and checkout resolve it through product-scoped/live reads.
+  const productLines = products.map((p) => llmsProductLine(p, origin, currency));
 
   const categoryLines = categories.map(
     (c) => `- [${linkText(c.name)}](${origin}/categories/${c.slug})`,

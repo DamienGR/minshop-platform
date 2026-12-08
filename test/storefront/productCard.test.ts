@@ -37,6 +37,7 @@ const product = (overrides: Partial<ListedProduct> = {}): ListedProduct => ({
   tags: null,
   seo_title: null,
   seo_description: null,
+  updated_at: null,
   created_at: '2026-01-01T00:00:00Z',
   card_variants: null,
   ...overrides,

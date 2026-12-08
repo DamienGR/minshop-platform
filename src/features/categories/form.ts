@@ -18,6 +18,9 @@ export interface ParsedCategoryForm extends SeoFields {
   /** The media key the picker chose; null clears the image. Resolved against
    *  `media` by the guarded write, never trusted as it stands. */
   imageKey: string | null;
+  /** « Texte de la page » (ticket #282): Markdown, line breaks kept; null
+   *  when nothing but blank lines was typed. No limit, as a page body. */
+  pageText: string | null;
   /** « Cacher cette catégorie » (ticket #240): a box, ticked or absent. */
   hidden: boolean;
 }
@@ -59,8 +62,18 @@ export function parseCategoryForm(
       parentPublicId,
       description: description || null,
       imageKey: imageKey || null,
+      pageText: pageText(form.get('page_text')),
       hidden: form.get('hidden') != null,
       ...seo.data,
     },
   };
+}
+
+/** The page's text as typed, its line endings made `\n` — Markdown reads
+ *  them — and the blank lines around it dropped. */
+function pageText(value: FormDataEntryValue | null): string | null {
+  const text = String(value ?? '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/^\s*\n|\s+$/g, '');
+  return text.trim() ? text : null;
 }

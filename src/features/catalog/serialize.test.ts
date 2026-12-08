@@ -25,6 +25,7 @@ const base: Product = {
   tags: null,
   seo_title: null,
   seo_description: null,
+  updated_at: null,
   created_at: '2026-06-18 00:00:00',
 };
 const ORIGIN = 'https://shop.example.com';
@@ -95,5 +96,26 @@ describe('toCatalogProduct', () => {
     expect(c.extras).toEqual([
       { id: 'xtra_q3vr8jm2np', label: 'Gift wrap', price_delta: { amount: 5, cents: 500, currency: 'USD' } },
     ]);
+    // The price the page shows, not the base one (ticket #280).
+    expect(c.price.cents).toBe(2400);
+    expect(c.price_varies).toBe(true);
+  });
+
+  it('says the price the page shows on the list shape too, from the listing’s variants', () => {
+    const p = { ...base, price_cents: 4500, stock: 0, variant_label: 'Taille' };
+    const c = toCatalogProduct(p, [], ORIGIN, {
+      listedVariants: [
+        { price_cents: 3300, stock: 0 },
+        { price_cents: 3000, stock: 2 },
+      ],
+    });
+    expect(c.price).toEqual({ amount: 30, cents: 3000, currency: 'USD' });
+    expect(c.price_varies).toBe(true);
+    expect(c.in_stock).toBe(true);
+    expect(c.variants).toBeUndefined();
+  });
+
+  it('says a single price does not vary', () => {
+    expect(toCatalogProduct(base, [], ORIGIN).price_varies).toBe(false);
   });
 });

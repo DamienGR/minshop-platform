@@ -85,6 +85,14 @@ import SeoFields from '../../features/seo/SeoFields.astro';
 import { parseSeoFields } from '../../features/seo/fields';
 import { ORDER_COMMENT_MAX_LENGTH } from '../../features/orders/comment';
 import { parseUmamiForm, UMAMI_CLOUD_SCRIPT } from '../../features/audience/umami';
+import {
+  parseMerchantForm,
+  serializeDayRange,
+  serializeReturnPolicy,
+  MAX_HANDLING_DAYS,
+  MAX_RETURN_DAYS,
+  MIN_RETURN_DAYS,
+} from '../../features/seo/merchant';
 
 const capabilities: RuntimeCapabilities = {
   vault: vaultReady(),
@@ -544,6 +552,7 @@ if (flash) Astro.cookies.delete('flash', { path: '/admin/settings' });
 const msg = validationError || flash || Astro.url.searchParams.get('msg');
 
 const settings = await getStoreSettings(env.DB);
+// What the boxes show before the merchant ever chose: what the shop does then.
 const disabledSet = new Set(settings.disabledPaymentMethods);
 // Store name is a runtime overlay (this field / the setup wizard) over STORE_NAME.
 const storeName = settings.storeName ?? cfg.storeName;
@@ -786,6 +795,7 @@ const sections = [
   { id: 'turnstile', label: t('admin.settings.section.turnstile') },
   { id: 'search', label: t('admin.settings.section.search') },
   { id: 'audience', label: t('admin.settings.section.audience') },
+  { id: 'seo', label: t('admin.settings.section.seo') },
   { id: 'agency-access', label: t('admin.settings.section.agencyAccess') },
   { id: 'build-time', label: t('admin.settings.section.buildTime') },
 ];
@@ -1903,6 +1913,89 @@ const sections = [
       </label>
       <p class="text-xs text-gray-500">{t('admin.settings.audience.excluded')}</p>
       <p class="text-xs text-amber-700">{t('admin.settings.audience.privacy')}</p>
+      <button
+        type="submit"
+        class="rounded-md bg-brand px-4 py-2 text-xs font-medium uppercase tracking-wider text-white hover:bg-brand-hover"
+      >
+        {t('admin.common.save')}
+      </button>
+    </form>
+  </section>
+
+  {/* ── Référencement: what the shop tells search engines and AI robots ─────── */}
+  <section id="seo" class="mt-10 scroll-mt-16">
+    <h2 class="mb-2 text-lg font-bold">{t('admin.settings.section.seo')}</h2>
+    <p class="mb-4 text-sm text-gray-500">{t('admin.settings.seo.intro')}</p>
+
+    {/* What every page's structured data says of the shop (ticket #279). */}
+    <form method="POST" class="mb-10 space-y-4 rounded-lg border border-gray-200 bg-white p-4" data-merchant-info>
+      <input type="hidden" name="_action" value="save_merchant_info" />
+      <h3 class="text-sm font-semibold">{t('admin.settings.seo.merchant.heading')}</h3>
+      <p class="text-sm text-gray-500">{t('admin.settings.seo.merchant.intro')}</p>
+      <label class="block text-sm">
+        <span class="font-medium">{t('admin.settings.seo.merchant.sameAs')}</span>
+        <textarea
+          name="same_as"
+          rows="3"
+          class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 font-mono text-xs"
+          placeholder="https://www.instagram.com/…">{settings.sameAs.join('\n')}</textarea>
+        <span class="mt-1 block text-xs text-gray-500">{t('admin.settings.seo.merchant.sameAsHelp')}</span>
+      </label>
+      <fieldset class="text-sm">
+        <legend class="font-medium">{t('admin.settings.seo.merchant.handling')}</legend>
+        <div class="mt-1 flex flex-wrap items-center gap-2">
+          <label class="flex items-center gap-2">
+            {t('admin.settings.seo.merchant.handlingFrom')}
+            <input
+              type="number"
+              name="handling_min"
+              min="0"
+              max={MAX_HANDLING_DAYS}
+              value={settings.handlingDays?.min ?? ''}
+              class="w-20 rounded-md border border-gray-300 px-2 py-1"
+            />
+          </label>
+          <label class="flex items-center gap-2">
+            {t('admin.settings.seo.merchant.handlingTo')}
+            <input
+              type="number"
+              name="handling_max"
+              min="0"
+              max={MAX_HANDLING_DAYS}
+              value={settings.handlingDays?.max ?? ''}
+              class="w-20 rounded-md border border-gray-300 px-2 py-1"
+            />
+          </label>
+          <span>{t('admin.settings.seo.merchant.handlingUnit')}</span>
+        </div>
+        <span class="mt-1 block text-xs text-gray-500">{t('admin.settings.seo.merchant.handlingHelp')}</span>
+      </fieldset>
+      <div class="text-sm">
+        <label class="flex flex-wrap items-center gap-2">
+          <span class="font-medium">{t('admin.settings.seo.merchant.returns')}</span>
+          <input
+            type="number"
+            name="return_days"
+            min={MIN_RETURN_DAYS}
+            max={MAX_RETURN_DAYS}
+            value={settings.returnPolicy?.days ?? ''}
+            class="w-20 rounded-md border border-gray-300 px-2 py-1"
+          />
+          <span>{t('admin.settings.seo.merchant.returnsUnit')}</span>
+        </label>
+        <label class="mt-2 flex flex-wrap items-center gap-2">
+          <span>{t('admin.settings.seo.merchant.fees')}</span>
+          <select name="return_fees" class="rounded-md border border-gray-300 px-2 py-1">
+            <option value="customer" selected={settings.returnPolicy?.fees !== 'free'}>
+              {t('admin.settings.seo.merchant.feesCustomer')}
+            </option>
+            <option value="free" selected={settings.returnPolicy?.fees === 'free'}>
+              {t('admin.settings.seo.merchant.feesFree')}
+            </option>
+          </select>
+        </label>
+        <span class="mt-1 block text-xs text-gray-500">{t('admin.settings.seo.merchant.returnsHelp')}</span>
+      </div>
       <button
         type="submit"
         class="rounded-md bg-brand px-4 py-2 text-xs font-medium uppercase tracking-wider text-white hover:bg-brand-hover"

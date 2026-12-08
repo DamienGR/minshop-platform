@@ -79,6 +79,17 @@ const seoFallbackDescription = t('shell.meta.description', { boutique: storeName
     >{category?.description ?? ''}</textarea>
   </div>
 
+  {/* Ticket #282: the page's own text, under its products. Markdown, read by
+      the storefront's renderer like a product description. */}
+  <div>
+    <label class="block text-sm font-medium" for="page_text">
+      {t('admin.categories.form.pageText')}
+      <span class="text-faint">{t('admin.categories.form.pageTextHint')}</span>
+    </label>
+    <textarea id="page_text" name="page_text" rows="10" class={inputClass}>{category?.page_text ?? ''}</textarea>
+    <p class="mt-1 text-xs text-gray-500">{t('admin.categories.form.pageTextHelp')}</p>
+  </div>
+
   {/* The image is a USE of a media item (invariant 10): the picker writes its
       key here, and the server takes it only through a statement sourced from
       `media`. Choosing or removing does not save — the form's button does. */}
