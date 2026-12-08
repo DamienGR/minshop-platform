@@ -35,7 +35,7 @@ Pour arrêter la mesure, videz les deux champs et enregistrez.
 
 ### Référencement
 
-La section **Référencement** dit aux moteurs de recherche et aux robots d’intelligence artificielle ce qu’ils peuvent faire de la boutique.
+La section **Référencement** dit à Google, sur chaque fiche, qui vend et à quelles conditions. Ce que les robots d’intelligence artificielle peuvent faire de la boutique se règle, lui, à son déploiement : demandez-le à la personne qui s’occupe de votre boutique.
 
 **Votre boutique dans Google** : ce que vos fiches disent à Google en plus du nom, du prix et des photos. Google le montre sous vos produits, dans ses résultats et dans Google Shopping. Chaque champ peut rester vide : la boutique n’annonce alors rien à sa place.
 
@@ -45,14 +45,6 @@ La section **Référencement** dit aux moteurs de recherche et aux robots d’in
 4. Cliquez sur **Enregistrer**.
 
 Google peut mettre quelques semaines à afficher ces informations. Le rapport « Fiches de marchand » de la Search Console dit ce qu’il en a lu.
-
-**Robots d’IA** : trois cases, cochées tant que vous n’avez rien choisi.
-
-- **Laisser les moteurs de réponse et les assistants lire la boutique** : ChatGPT, Perplexity, Claude ou Siri peuvent lire vos pages pour répondre à quelqu’un, et citer la boutique avec un lien.
-- **Laisser les robots d’entraînement copier la boutique** : vos textes et vos fiches peuvent servir à entraîner des modèles d’IA. Décochée, la boutique le leur refuse. Google Recherche, lui, lit la boutique quoi que vous choisissiez.
-- **Inviter les agents à acheter** : un agent peut commander pour quelqu’un sans passer par les pages. Décochée, la boutique ne le propose plus.
-
-Cliquez sur **Enregistrer** : votre choix est écrit dans le fichier robots.txt de la boutique, que les robots lisent avant tout. Cloudflare peut aussi refuser des robots avant même la boutique : demandez à la personne qui s’occupe de votre boutique de l’accorder à votre choix.
 
 ### Accès de l’agence
 

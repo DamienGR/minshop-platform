@@ -331,7 +331,7 @@ export const settings = {
   'admin.settings.contact.error.noRecipient': 'Le formulaire reste hors service : indiquez un destinataire, ici ou dans E-mail.',
 
   // ─── Référencement : robots d’IA (ticket #281) ─────────────────────────────────
-  'admin.settings.seo.intro': 'Ce que la boutique dit à Google et aux robots d’intelligence artificielle, en plus de ses pages.',
+  'admin.settings.seo.intro': 'Ce que la boutique dit à Google en plus de ses pages.',
   'admin.settings.seo.merchant.heading': 'Votre boutique dans Google',
   'admin.settings.seo.merchant.intro': 'Ce que vos fiches disent à Google en plus du prix : vos pages ailleurs, le délai d’envoi, les retours. Google les montre sous vos produits, dans ses résultats et dans Google Shopping. Laissez vide ce que vous ne voulez pas annoncer : rien n’est dit à sa place.',
   'admin.settings.seo.merchant.sameAs': 'Vos pages sur d’autres sites',
@@ -351,16 +351,6 @@ export const settings = {
   'admin.settings.seo.merchant.error.sameAsCount': 'Dix adresses au plus.',
   'admin.settings.seo.merchant.error.handling': 'Le délai de préparation va de 0 à 60 jours ouvrés, le premier nombre avant le second.',
   'admin.settings.seo.merchant.error.returnDays': 'Les retours se comptent en jours, de 14 à 365.',
-  'admin.settings.seo.ai.heading': 'Robots d’IA',
-  'admin.settings.seo.ai.intro': 'Ce que les robots d’intelligence artificielle peuvent faire de la boutique. Le fichier robots.txt leur dit ce qu’ils peuvent lire, et llms.txt ce qu’ils peuvent faire. Google Recherche lit la boutique quoi que vous choisissiez.',
-  'admin.settings.seo.ai.unset': 'Pas encore choisi : la boutique laisse tout lire, sans rien dire de l’IA. Enregistrez pour écrire votre choix.',
-  'admin.settings.seo.ai.answers': 'Laisser les moteurs de réponse et les assistants lire la boutique',
-  'admin.settings.seo.ai.answersHelp': 'ChatGPT, Perplexity, Claude ou Siri, quand ils cherchent une réponse ou lisent une page à la demande de quelqu’un. Ils citent alors la boutique, avec un lien.',
-  'admin.settings.seo.ai.training': 'Laisser les robots d’entraînement copier la boutique',
-  'admin.settings.seo.ai.trainingHelp': 'Ce qu’ils lisent sert à entraîner des modèles d’IA, sans lien vers la boutique : GPTBot, ClaudeBot, Common Crawl, Google-Extended, Applebot-Extended.',
-  'admin.settings.seo.ai.checkout': 'Inviter les agents à acheter',
-  'admin.settings.seo.ai.checkoutHelp': 'llms.txt décrit aux agents le catalogue en JSON et la commande sans passer par les pages. Décoché, il ne la décrit plus et robots.txt leur ferme ces adresses.',
-  'admin.settings.seo.ai.cloudflare': 'Cloudflare peut aussi refuser les robots d’IA avant même la boutique. Demandez à la personne qui s’occupe de votre boutique d’accorder ce réglage à votre choix.',
 
   // ─── Fixé au déploiement ───────────────────────────────────────────────────────
   'admin.settings.buildTime.intro.before': 'Les réglages ci-dessous sont',

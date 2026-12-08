@@ -168,6 +168,27 @@ défaire.
   ```
 
   Attendu : `301`, vers `https://<domaine>/products`.
+- [ ] **Robots d'IA** : AI Crawl Control, sur la même zone, dit ce que dit
+  `ai` dans `src/store.config.ts` (ticket #281, depuis `v0.15.0`). Chaque
+  robot que robots.txt range dans un groupe `Disallow: /` y est bloqué :
+  GPTBot, ClaudeBot et CCBot quand l'entraînement est refusé ;
+  OAI-SearchBot, ChatGPT-User, PerplexityBot, Claude-SearchBot, Claude-User
+  et Applebot quand les moteurs de réponse le sont. Les autres restent
+  autorisés : une zone nouvelle peut bloquer les robots d'IA d'emblée, ce
+  qu'une boutique sans réglage `ai` ne demande pas. Google-Extended et
+  Applebot-Extended ne parcourent rien, robots.txt parle seul pour eux. Ne
+  pas laisser Cloudflare gérer robots.txt : il écrirait ses propres groupes
+  et son propre `Content-Signal` devant ceux de la boutique. Le réglage
+  change par une pull request ; cet alignement suit le Deploy qui la met en
+  ligne. Contrôle :
+
+  ```sh
+  curl -s https://<domaine>/robots.txt | head -n 1
+  ```
+
+  Attendu : `User-agent: *`, ou `# Content signals (https://contentsignals.org) …`
+  quand le réglage refuse un usage : la première ligne est celle de la
+  boutique.
 
 ## 5. Installer et saisir sur B
 
@@ -200,22 +221,6 @@ voient les clients. Ensuite, dans Admin → Réglages :
   déploiement. Et le reçu de Stripe, à décider
   avec lui : la boutique envoie déjà le sien, et Stripe en ajoute un second si
   « Paiements réussis » est activé dans ses E-mails aux clients ;
-- [ ] **Référencement** → **Robots d’IA** : le choix du commerçant pour les
-  moteurs de réponse, l'entraînement et l'achat par agent, enregistré
-  (ticket #281). robots.txt et llms.txt le disent ; tant que rien n'est
-  enregistré, robots.txt laisse tout lire sans rien dire de l'IA. Puis le
-  même choix à la porte : dans Cloudflare, la zone du domaine → **AI Crawl
-  Control** (anciennement « Block AI bots »), que Cloudflare propose
-  d'activer sur une zone nouvelle. Laissé tel quel, il peut refuser à la
-  porte ce que robots.txt autorise. Contrôle :
-
-  ```sh
-  curl -s https://<domaine>/robots.txt
-  curl -s https://<domaine>/llms.txt | grep -c '^## For agents'
-  ```
-
-  Attendu : `Content-Signal` et un groupe par famille refusée dans le
-  premier, et `1` dans le second si l'achat par agent est ouvert, `0` sinon ;
 - [ ] **Référencement** → **Votre boutique dans Google** : ses pages sur
   d'autres sites, le délai de préparation et les retours, tels que le
   commerçant les tient (ticket #279). Vides, les fiches n'annoncent ni délai

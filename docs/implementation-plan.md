@@ -4409,19 +4409,46 @@ Reste : #277 (`<lastmod>` du sitemap, avec une migration), #283 (une image
 de partage pour l'accueil, les catégories et les pages) et la seconde moitié
 de #281 (le réglage des robots d'IA), qui attendent des décisions.
 
-### 13.36 Les prix, les dates et les conditions que lisent les moteurs
+### 13.36 Ce que les robots d'IA font de la boutique
+
+La seconde moitié du ticket #281, que v0.14.0 laissait à trois décisions,
+prises le 2026-11-30 : le réglage va dans `store.config.ts` (choix de Damien,
+pour qu'il change avec AI Crawl Control, au même Deploy) ; `Content-Signal`
+s'écrit ; l'achat par agent reste ouvert par défaut, comme le ticket le
+proposait. Le commerçant de la première boutique à le régler a répondu : citer
+oui, entraîner non, acheter non.
+
+Pour le socle v0.15.0, sans migration :
+
+- `ai: { answerEngines, training, agentCheckout }` dans `SiteConfig`, tout
+  ouvert par défaut ; la valeur par défaut vit dans
+  `src/features/seo/robots.ts`, que Node charge sans le runtime ;
+- robots.txt : un groupe `Disallow: /` par famille refusée, et, dès qu'un
+  usage l'est, `Content-Signal` sous `User-agent: *` avec un commentaire qui
+  réserve les droits (article 4 de la directive 2019/790) ; `/api/checkout`
+  et le point MCP fermés quand l'achat par agent l'est ; sans réglage, le
+  fichier de v0.14.0 ;
+- llms.txt : ni « For agents » ni point MCP quand l'achat par agent est
+  coupé, « Catalog data » à la place ;
+- le checkout JSON reste servi : les contrôles distants achètent par lui ;
+- la section 4 de la procédure de mise en ligne aligne AI Crawl Control.
+
+Tenu par `src/features/seo/robots.test.ts` (les huit combinaisons, et chaque
+chemin que llms.txt annonce permis par robots.txt), `llms.test.ts` et
+`test/integration/indexing.mjs`, qui lit le réglage du build.
+
+Reste #277 et #283, qui attendent des décisions.
+
+### 13.37 Les prix, les dates et les conditions que lisent les moteurs
 
 Suite de l'audit du 2026-11-28 : Damien a demandé le 2026-11-30 de traiter
 les tickets #277 à #282. Aucun des jalons 0 à 10 n'avance. Deux migrations,
-0066 et 0067.
+0066 et 0067. La seconde moitié de #281 est au §13.36 (v0.15.0).
 
 - #280 : llms.txt et `/api/products` disent le prix de la fiche, le plus bas
   des variantes, avec « from » (llms.txt) ou `price_varies` (JSON) quand il
   varie (`features/products/displayPrice.ts`, une règle pour toutes les
   surfaces) ;
-- #281, seconde moitié : Réglages → Référencement → Robots d'IA, trois cases
-  (moteurs de réponse, entraînement, achat par agent). Tant que rien n'est
-  enregistré, robots.txt reste celui d'avant, sans `Content-Signal` ;
 - #282 : le texte long d'une catégorie (migration 0066), en Markdown, sous
   sa grille, sur sa première page ;
 - #277 : `<lastmod>` au sitemap. `updated_at` des produits et des catégories
@@ -4448,12 +4475,12 @@ les tickets #277 à #282. Aucun des jalons 0 à 10 n'avance. Deux migrations,
   seul ; une zone « * », une zone au poids pour un article sans poids, le
   retrait et le relais n'en annoncent pas.
 
-Tenu par `displayPrice.test.ts`, `llms.test.ts`, `robots.test.ts`,
-`sitemap.test.ts`, `merchant.test.ts`, `structuredData.test.ts`,
-`test/storefront/productDetailLoader.test.ts`, `test/integration/indexing.mjs`,
-`test/integration/lastmod.mjs` (les déclencheurs contre un vrai D1, et une
-restauration qui remet les dates telles quelles) et `catalog.test.mjs` (un
-renommage contre SQLite, l'index de recherche intact).
+Tenu par `displayPrice.test.ts`, `llms.test.ts`, `sitemap.test.ts`,
+`merchant.test.ts`, `structuredData.test.ts`,
+`test/storefront/productDetailLoader.test.ts`, `test/integration/lastmod.mjs`
+(les déclencheurs contre un vrai D1, et une restauration qui remet les dates
+telles quelles) et `catalog.test.mjs` (un renommage contre SQLite, l'index de
+recherche intact).
 
 Reste : le délai d'acheminement (`transitTime`), qui dépend de la zone et
 demanderait un champ par zone dans Admin → Livraison, et #283.
