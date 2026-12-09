@@ -57,3 +57,4 @@ Utiliser [`0000-template.md`](0000-template.md) pour un nouvel ADR.
 | [0034](0034-mesure-d-audience-umami.md) | La mesure d'audience par Umami, réglée dans l'administration | Accepté |
 | [0035](0035-rapport-trimestriel.md) | Le rapport trimestriel au commerçant, produit par le socle et lancé par la flotte | Accepté |
 | [0036](0036-facture-numerotee.md) | La facture numérotée, émise par le socle, activable par boutique | Accepté |
+| [0037](0037-gestion-au-telephone.md) | La gestion au téléphone, une section de l'administration installable | Proposé |
