@@ -10,12 +10,27 @@ import { dirname, join, resolve } from 'node:path';
 
 import { CsvError, parseCsv, parseCsvRecords, sniffDelimiter } from '../../shopctl/src/catalog/csv.mjs';
 import { COLUMNS, buildCatalogue, normalizeTags, parseCount, parsePrice, seoText, slugify, templateHeader } from '../../shopctl/src/catalog/contract.mjs';
-import { MAX_BYTES, readCatalogImage, resolveCatalogueImages, sniffType } from '../../shopctl/src/catalog/media.mjs';
+import { MAX_BYTES, readCatalogImage, resolveCatalogueImages, sniffType, stripImageMetadata } from '../../shopctl/src/catalog/media.mjs';
 import { planImport } from '../../shopctl/src/catalog/plan.mjs';
 import { integer, text } from '../../shopctl/src/catalog/sql.mjs';
-import { assertWranglerNamesShop, extractJson, imagesBucket } from '../../shopctl/src/catalog/store.mjs';
+import { assertWranglerNamesShop, extractJson, imagesBucket, putObject } from '../../shopctl/src/catalog/store.mjs';
 import { importsReadme } from '../../shopctl/src/commands/new.mjs';
 import { MEDIA_MOVE_SQL, REFERENCE_MOVE_SQL } from '../../src/features/media/optimize.ts';
+import { stripImageMetadata as storeStripImageMetadata } from '../../src/features/media/metadata.ts';
+import { REAL_IMAGES } from '../helpers/image-bytes.mjs';
+import {
+  JPEG_16X8,
+  PNG_16X8,
+  TELLTALES,
+  WEBP_16X8,
+  brokenImages,
+  containsText,
+  exifOnlyJpeg,
+  jpegOrientation,
+  phoneJpeg,
+  phonePng,
+  phoneWebp,
+} from '../helpers/image-metadata.mjs';
 import { slugify as storeSlugify } from '../../src/features/products/slug.ts';
 import { normalizeTags as storeNormalizeTags } from '../../src/features/products/tags.ts';
 import { seoText as storeSeoText } from '../../src/features/seo/fields.ts';
@@ -306,6 +321,72 @@ describe('les images sont jugées sur leurs octets', () => {
     const { directory, cleanup } = catalogue([], { images: { 'a.png': png(64, 32) } });
     expect(readCatalogImage('a.png', { root: directory }).media.dimensions).toEqual({ width: 64, height: 32 });
     cleanup();
+  });
+
+  // Ticket #291: the store keeps a photo without the position a phone wrote
+  // in it. The key stays the hash of the file as received, so a catalogue
+  // imported before the cleaning still recognises its photos.
+  it('envoie la photo sans sa position, sous la clé du fichier reçu', () => {
+    const phone = phoneJpeg({ orientation: 6 });
+    const { directory, cleanup } = catalogue([], { images: { 'telephone.jpg': phone, 'propre.jpg': JPEG_16X8 } });
+    const { media } = readCatalogImage('telephone.jpg', { root: directory });
+    expect(media.key).toBe(readCatalogImage('telephone.jpg', { root: directory }).media.key);
+    expect(media.key).not.toBe(readCatalogImage('propre.jpg', { root: directory }).media.key);
+    for (const word of TELLTALES) expect(containsText(media.bytes, word), word).toBe(false);
+    expect(jpegOrientation(media.bytes)).toBe(6);
+    expect(containsText(media.bytes, 'ICC_PROFILE')).toBe(true);
+    expect(media.size_bytes).toBe(media.bytes.length);
+    expect(media.size_bytes).toBeLessThan(phone.length);
+    expect(media.dimensions).toEqual({ width: 16, height: 8 });
+    cleanup();
+  });
+
+  it('relancé sur une photo de téléphone, l\'import n\'envoie rien', () => {
+    const phone = phoneJpeg();
+    const { file, cleanup } = catalogue([row({ images: 'photos/telephone.jpg' })], { images: { 'photos/telephone.jpg': phone } });
+    try {
+      const result = scenario({ csv: file, runs: 2 });
+      expect(result.runs[0].uploads).toHaveLength(1);
+      expect(result.runs[1].uploads).toHaveLength(0);
+      expect(result.runs[1].statements).toBe(0);
+      expect(result.state.media).toHaveLength(1);
+      expect(result.state.media[0].size_bytes).toBe(stripImageMetadata(phone).bytes.length);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('refuse une photo tronquée ou abîmée plutôt que de l\'envoyer avec sa position', () => {
+    const broken = brokenImages();
+    const names = Object.keys(broken).map((what, n) => [what, `photo-${n}.${what.startsWith('JPEG') ? 'jpg' : what.startsWith('PNG') ? 'png' : 'webp'}`]);
+    const { directory, cleanup } = catalogue([], { images: Object.fromEntries(names.map(([what, name]) => [name, broken[what]])) });
+    for (const [what, name] of names) {
+      expect(readCatalogImage(name, { root: directory }), what).toMatchObject({ ok: false, error: expect.stringMatching(/ne se lit pas jusqu'au bout/) });
+    }
+    cleanup();
+  });
+
+  it('envoie à R2 les octets nettoyés, jamais le fichier du catalogue', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'shopctl-put-'));
+    try {
+      // A wrangler that keeps the file it is handed, and the arguments.
+      mkdirSync(join(directory, 'node_modules/.bin'), { recursive: true });
+      const fake = join(directory, 'node_modules/.bin/wrangler');
+      writeFileSync(
+        fake,
+        `#!/usr/bin/env node\nconst fs = require('node:fs');\nconst args = process.argv.slice(2);\nfs.copyFileSync(args[args.indexOf('--file') + 1], ${JSON.stringify(join(directory, 'sent'))});\nfs.writeFileSync(${JSON.stringify(join(directory, 'args'))}, JSON.stringify(args));\n`,
+        { mode: 0o755 },
+      );
+      const cleaned = stripImageMetadata(phoneJpeg()).bytes;
+      putObject({ key: 'media/abc.jpg', path: '/catalogue/telephone.jpg', bytes: cleaned, mime_type: 'image/jpeg' }, { cwd: directory, bucket: 'minshop-atelier-images' });
+      expect(Buffer.from(readFileSync(join(directory, 'sent')))).toEqual(Buffer.from(cleaned));
+      const args = JSON.parse(readFileSync(join(directory, 'args'), 'utf8'));
+      expect(args.slice(0, 4)).toEqual(['r2', 'object', 'put', 'minshop-atelier-images/media/abc.jpg']);
+      expect(args).not.toContain('/catalogue/telephone.jpg');
+      expect(() => putObject({ key: 'media/abc.jpg', path: '/catalogue/telephone.jpg', mime_type: 'image/jpeg' }, { cwd: directory, bucket: 'b' })).toThrow(/cleaned bytes/);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });
 
@@ -841,6 +922,30 @@ describe('les règles partagées avec le cœur ne dérivent pas', () => {
       ' \u00a0Titre\u202f:\r\n\tlong\u00a0', 'a \u00a0 b',
     ];
     for (const input of texts) expect([input, seoText(input)]).toEqual([input, storeSeoText(input)]);
+  });
+
+  // Ticket #291: the photo the admin stores and the photo the import sends are
+  // one file, byte for byte, or the same photo is two objects and a re-import
+  // sees a change.
+  it('une photo est débarrassée de ses métadonnées de la même façon des deux côtés', () => {
+    const corpus = {
+      ...Object.fromEntries(Object.entries(REAL_IMAGES).map(([type, bytes]) => [`1×1 ${type}`, bytes])),
+      'JPEG 16×8': JPEG_16X8,
+      'PNG 16×8': PNG_16X8,
+      'WebP 16×8': WEBP_16X8,
+      'JPEG de téléphone': phoneJpeg(),
+      'JPEG de téléphone, déjà nettoyé': storeStripImageMetadata(phoneJpeg()).bytes,
+      'JPEG droit': phoneJpeg({ orientation: 1 }),
+      'JPEG sans position': phoneJpeg({ gps: false }),
+      'JPEG, Exif gros-boutiste': exifOnlyJpeg({ orientation: 8, little: false }),
+      'PNG de téléphone': phonePng(),
+      'WebP de téléphone': phoneWebp(),
+      ...brokenImages(),
+    };
+    const shape = (result) => (result ? { changed: result.changed, location: result.location, bytes: Buffer.from(result.bytes).toString('base64') } : null);
+    for (const [what, bytes] of Object.entries(corpus)) {
+      expect([what, shape(stripImageMetadata(bytes))]).toEqual([what, shape(storeStripImageMetadata(bytes))]);
+    }
   });
 
   // Two copies that agree can still be wrong together: before #218 both folded

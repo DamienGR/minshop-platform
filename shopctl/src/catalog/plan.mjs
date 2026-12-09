@@ -133,11 +133,15 @@ export function planImport(desired, store, options) {
       // The object is written before the row, matching uploadMedia(): a row
       // pointing at a missing object shows a broken image everywhere it is used,
       // where an object with no row is an orphan nobody sees.
-      uploads.push({ key: media.key, path: media.absolutePath, mime_type: media.mime_type, size_bytes: media.size_bytes });
+      // `bytes` is the photo without its metadata (ticket #291): what is sent,
+      // under the key of the file as it was received.
+      uploads.push({ key: media.key, path: media.absolutePath, bytes: media.bytes, mime_type: media.mime_type, size_bytes: media.size_bytes });
       statements.push(
-        `INSERT INTO media (image_key, original_name, mime_type, size_bytes, width, height, public_id)\n` +
+        // 'clean': what is sent has no metadata left (migration 0069), so
+        // Médias never reads it again to look for a place.
+        `INSERT INTO media (image_key, original_name, mime_type, size_bytes, width, height, public_id, metadata)\n` +
           `  SELECT ${text(media.key)}, ${text(media.original_name)}, ${text(media.mime_type)}, ${integer(media.size_bytes)}, ` +
-          `${integerOrNull(media.dimensions?.width ?? null)}, ${integerOrNull(media.dimensions?.height ?? null)}, ${newPublicId('med')}\n` +
+          `${integerOrNull(media.dimensions?.width ?? null)}, ${integerOrNull(media.dimensions?.height ?? null)}, ${newPublicId('med')}, 'clean'\n` +
           `   WHERE NOT EXISTS (SELECT 1 FROM media WHERE image_key = ${text(media.key)} OR source_key = ${text(media.key)});`,
       );
     }

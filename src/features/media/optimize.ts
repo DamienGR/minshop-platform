@@ -1,4 +1,4 @@
-import type { D1Database } from '@cloudflare/workers-types';
+import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
 // Explicit .ts: test/integration/media-optimize.mjs loads this module through
 // Node's type stripping, which does not resolve extensionless relative imports.
 import { queryHref } from '../../pagination.ts';
@@ -6,8 +6,9 @@ import type { StorageProvider } from '../storage/provider.ts';
 import { logSafe } from '../observability/logSafe.ts';
 import type { Media } from './db.ts';
 import { readImageDimensions } from './dimensions.ts';
+import { stripImageMetadata } from './metadata.ts';
 import { OPTIMIZED_TYPE, transformForStorage } from './transform.ts';
-import { mediaKeyFor, validateUpload } from './upload.ts';
+import { exactBuffer, mediaKeyFor, validateUpload } from './upload.ts';
 
 /**
  * « Optimiser » in Médias (ticket #255): a photo already stored goes through the
@@ -122,7 +123,8 @@ export async function countOptimizableAfter(
 /**
  * The media row's half of the move. Binds (old key, new key, type, size,
  * width, height). `source_key` keeps the FIRST key the photo had: the one the
- * catalogue's CSV names, through any later optimization.
+ * catalogue's CSV names, through any later optimization. The new file is
+ * stored without metadata (ticket #291), hence `metadata = 'clean'`.
  */
 export const MEDIA_MOVE_SQL = `UPDATE media
     SET image_key = ?2,
@@ -131,7 +133,8 @@ export const MEDIA_MOVE_SQL = `UPDATE media
         width = ?5,
         height = ?6,
         source_key = COALESCE(source_key, ?1),
-        optimized_at = datetime('now')
+        optimized_at = datetime('now'),
+        metadata = 'clean'
   WHERE image_key = ?1`;
 
 /**
@@ -199,11 +202,50 @@ async function deleteQuietly(storage: StorageProvider, key: string, event: strin
 }
 
 /**
- * Optimize one stored photo. The new object is written first and the old one
- * deleted last, so every moment between them has a row pointing at an object
- * that exists: a failure costs an orphan in the bucket at worst, never a
- * broken image.
+ * Put a stored photo's new file under its new key and move everything that
+ * names the photo to it (invariant 10): « Optimiser », and the cleaning of a
+ * photo's metadata (ticket #291, `metadataPass.ts`). `mediaMove` is the media
+ * row's half, bound to (old key, new key, …) and guarded on the old key.
+ *
+ * The new object is written first and the old one deleted last, so every
+ * moment between them has a row pointing at an object that exists: a failure
+ * costs an orphan in the bucket at worst, never a broken image. False when
+ * nothing moved — another pass or a delete got to the row first — and the new
+ * object is deleted again.
  */
+export async function moveToNewKey(
+  db: D1Database,
+  storage: StorageProvider,
+  move: { oldKey: string; newKey: string; body: ArrayBuffer; type: string; mediaMove: D1PreparedStatement },
+  log: { conflict: (error?: unknown) => void; orphanEvent: string },
+): Promise<boolean> {
+  const { oldKey, newKey } = move;
+  await storage.put(newKey, move.body, move.type);
+  let moved = false;
+  try {
+    const [mediaMove] = await db.batch([
+      move.mediaMove,
+      ...REFERENCE_MOVE_SQL.map((sql) => db.prepare(sql).bind(oldKey, newKey)),
+    ]);
+    moved = (mediaMove?.meta?.changes ?? 0) > 0;
+  } catch (error) {
+    // A batch is atomic: nothing moved. The new object is ours alone.
+    log.conflict(error);
+    await deleteQuietly(storage, newKey, log.orphanEvent);
+    return false;
+  }
+  if (!moved) {
+    log.conflict();
+    await deleteQuietly(storage, newKey, log.orphanEvent);
+    return false;
+  }
+
+  // Last: nothing names the old object any more.
+  await deleteQuietly(storage, oldKey, 'media_object_delete_failed');
+  return true;
+}
+
+/** Optimize one stored photo, moved by `moveToNewKey()`. */
 export async function optimizeStoredMedia(
   db: D1Database,
   storage: StorageProvider,
@@ -251,42 +293,33 @@ export async function optimizeStoredMedia(
     logFailure(oldKey, 'invalid');
     return { status: 'failed', reason: 'invalid' };
   }
-  const dimensions = readImageDimensions(new Uint8Array(optimized));
+  // Whatever the binding kept of the original's metadata goes too (ticket
+  // #291): `validateUpload()` read the file through, so this cannot be null.
+  const cleaned = stripImageMetadata(new Uint8Array(optimized));
+  if (!cleaned) {
+    logFailure(oldKey, 'invalid');
+    return { status: 'failed', reason: 'invalid' };
+  }
+  const bytes = cleaned.bytes;
+  const dimensions = readImageDimensions(bytes);
   const newKey = mediaKeyFor(file);
 
-  await storage.put(newKey, optimized, OPTIMIZED_TYPE);
-  let moved = false;
-  try {
-    const [mediaMove] = await db.batch([
-      db
+  const moved = await moveToNewKey(
+    db,
+    storage,
+    {
+      oldKey,
+      newKey,
+      body: exactBuffer(bytes),
+      type: OPTIMIZED_TYPE,
+      mediaMove: db
         .prepare(MEDIA_MOVE_SQL)
-        .bind(
-          oldKey,
-          newKey,
-          OPTIMIZED_TYPE,
-          optimized.byteLength,
-          dimensions?.width ?? null,
-          dimensions?.height ?? null,
-        ),
-      ...REFERENCE_MOVE_SQL.map((sql) => db.prepare(sql).bind(oldKey, newKey)),
-    ]);
-    moved = (mediaMove?.meta?.changes ?? 0) > 0;
-  } catch (error) {
-    // A batch is atomic: nothing moved. The new object is ours alone.
-    logFailure(oldKey, 'conflict', error);
-    await deleteQuietly(storage, newKey, 'media_optimize_orphan');
-    return { status: 'failed', reason: 'conflict' };
-  }
-  if (!moved) {
-    // Another optimization, or a delete, got to the row first.
-    logFailure(oldKey, 'conflict');
-    await deleteQuietly(storage, newKey, 'media_optimize_orphan');
-    return { status: 'failed', reason: 'conflict' };
-  }
-
-  // Last: nothing names the old object any more.
-  await deleteQuietly(storage, oldKey, 'media_object_delete_failed');
-  return { status: 'optimized', oldKey, newKey, before, after: optimized.byteLength };
+        .bind(oldKey, newKey, OPTIMIZED_TYPE, bytes.byteLength, dimensions?.width ?? null, dimensions?.height ?? null),
+    },
+    { conflict: (error) => logFailure(oldKey, 'conflict', error), orphanEvent: 'media_optimize_orphan' },
+  );
+  if (!moved) return { status: 'failed', reason: 'conflict' };
+  return { status: 'optimized', oldKey, newKey, before, after: bytes.byteLength };
 }
 
 /** What a run of optimizations did, in the terms Médias reports. */

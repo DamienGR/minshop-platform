@@ -10,6 +10,7 @@ import {
   setProductFile,
 } from '../../../../features/products/db';
 import { parseProductForm } from '../../../../features/products/form';
+import { countStock, readShownStock } from '../../../../features/products/stockCount';
 import { zonesRequireWeight } from '../../../../features/shipping/calculator';
 import { shippingFor } from '../../../../features/shipping/effective';
 import { uniqueSlug } from '../../../../features/products/slug';
@@ -211,7 +212,19 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
     }
   }
 
-  await updateProduct(env.DB, id, { ...parsed.data, image_key, slug });
+  // The stock is counted, never written back (ticket #292): the form says what
+  // it showed when it opened, and a sale or a cart's hold since then is not
+  // undone by a save that corrected the description. A form that says nothing
+  // comes from a page opened before the rule, and is written as it was.
+  const shownStock = readShownStock(form.get('stock_seen'));
+  await updateProduct(env.DB, id, {
+    ...parsed.data,
+    image_key,
+    slug,
+    stock: shownStock === null ? parsed.data.stock : null,
+  });
+  const stockCount =
+    shownStock === null ? null : await countStock(env.DB, { kind: 'product', id }, shownStock, parsed.data.stock);
   if (attachmentActive() && deliverable instanceof File && deliverable.size > 0) {
     await setProductFile(env.DB, id, await uploadDigitalFile(getFileStorage(), deliverable));
   } else if (attachmentActive() && form.get('remove_deliverable') != null) {
@@ -247,5 +260,17 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
   }
 
   await purgeCacheTags([CACHE_TAG.catalog, CACHE_TAG.product(publicId)]);
+
+  // Everything else is saved; a stock that moved while the form was open is
+  // not, and the form comes back with its value as it now is.
+  const stockConflicts = [
+    ...(stockCount?.status === 'conflict'
+      ? [t('admin.products.error.stockChanged', { stock: stockCount.current })]
+      : []),
+    ...(variantResult.stockConflicts ?? []).map((conflict) =>
+      t('admin.products.error.variantStockChanged', { variante: conflict.label, stock: conflict.current }),
+    ),
+  ];
+  if (stockConflicts.length > 0) return fail(stockConflicts.join(' '));
   return redirect('/admin/products', 303);
 };

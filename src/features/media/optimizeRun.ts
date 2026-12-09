@@ -26,30 +26,56 @@ export async function runOptimizations(
   const config = getConfig().images;
   const storage = getStorage();
 
-  const newKeys: string[] = [];
+  const moves: Array<{ oldKey: string; newKey: string }> = [];
   let lastId = 0;
   for (const photo of photos) {
     const result = await optimizeStoredMedia(env.DB, storage, images, photo, config.maxWidth);
     total = tally(total, result);
-    if (result.status === 'optimized') newKeys.push(result.newKey);
+    if (result.status === 'optimized') moves.push(result);
     lastId = photo.id;
   }
-  if (newKeys.length === 0) return { total, lastId };
+  await settleMovedPhotos(moves, context);
+  return { total, lastId };
+}
+
+/**
+ * What photos moved to a new key ask of the storefront once their batch is
+ * done: « Optimiser », and the cleaning of their metadata (ticket #291,
+ * `metadataPass.ts`).
+ */
+export async function settleMovedPhotos(
+  moves: ReadonlyArray<{ oldKey: string; newKey: string }>,
+  context: { waitUntil?: (promise: Promise<unknown>) => void; origin: string },
+): Promise<void> {
+  if (moves.length === 0) return;
 
   // Any storefront page may show one of them: a card, a gallery, a category's
   // tile, a page, the logo in the shell. Every one carries both tags.
   await purgeCacheTags([CACHE_TAG.shell, CACHE_TAG.catalog]);
 
+  // `/images/<old key>` is gone from the bucket, but each data centre that
+  // served it keeps its copy until the copy is evicted: a Worker can delete
+  // only its own data centre's. The others answer the old address until then,
+  // and nothing names it any more (src/pages/images/[...key].ts).
+  if (typeof caches !== 'undefined') {
+    for (const { oldKey } of moves) {
+      try {
+        await caches.default.delete(new Request(`${context.origin}/images/${oldKey}`));
+      } catch (error) {
+        console.error(JSON.stringify({ event: 'image_cache_delete_failed', key: oldKey, message: logSafe(error) }));
+      }
+    }
+  }
+
   // The responsive ladder of each new key, behind the response, as an upload
   // warms its own (src/pages/api/admin/media.ts).
-  if (context.waitUntil && config.baseUrl) {
-    const baseUrl = config.baseUrl;
+  const baseUrl = getConfig().images.baseUrl;
+  if (context.waitUntil && baseUrl) {
     context.waitUntil(
       (async () => {
         if ((await getSetting(env.DB, 'image_delivery')) !== 'cloudflare') return;
-        for (const key of newKeys) await prewarmImageTransforms(key, baseUrl, context.origin);
+        for (const { newKey } of moves) await prewarmImageTransforms(newKey, baseUrl, context.origin);
       })().catch((error) => console.error(JSON.stringify({ event: 'image_prewarm_failed', message: logSafe(error) }))),
     );
   }
-  return { total, lastId };
 }

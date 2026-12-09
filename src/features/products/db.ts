@@ -486,11 +486,21 @@ export async function createProduct(db: D1Database, p: ProductInput): Promise<nu
   });
 }
 
-export async function updateProduct(db: D1Database, id: number, p: ProductInput): Promise<void> {
+/**
+ * Write a product's fields. `stock: null` leaves the stock as it is: the
+ * product form counts it separately, guarded on the value it showed
+ * (`countStock()`, ticket #292), so a save that corrects a description never
+ * writes back a stock a sale has since moved.
+ */
+export async function updateProduct(
+  db: D1Database,
+  id: number,
+  p: Omit<ProductInput, 'stock'> & { stock: number | null },
+): Promise<void> {
   await db
     .prepare(
       `UPDATE products
-         SET name = ?, slug = ?, sku = ?, description = ?, price_cents = ?, currency = ?, image_key = ?, stock = ?, active = ?,
+         SET name = ?, slug = ?, sku = ?, description = ?, price_cents = ?, currency = ?, image_key = ?, stock = COALESCE(?, stock), active = ?,
              weight_grams = ?, requires_shipping = ?, tags = ?, seo_title = ?, seo_description = ?
        WHERE id = ?`,
     )

@@ -1,0 +1,22 @@
+-- Migration 0069: what a stored photo says besides its pixels (ticket #291).
+--
+-- A phone's photo carries its metadata: the model, the date, and often the
+-- place it was taken. Since ticket #291 every upload path stores a photo
+-- without it (src/features/media/metadata.ts), but the photos stored before
+-- were kept as they came, and `/images/*` serves them to anyone. Médias reads
+-- them once, counts those that tell a place, then cleans them under a NEW key
+-- (src/features/media/metadataPass.ts), the way « Optimiser » moves a photo
+-- (migration 0063, invariant 10).
+--
+-- metadata:
+--   NULL         never read: a photo stored before ticket #291.
+--   'clean'      nothing to take out: stored since, read and found clean, or
+--                cleaned.
+--   'location'   carries the place it was taken (GPS coordinates).
+--   'other'      carries other metadata (camera, date, XMP, IPTC, comment),
+--                which may still name a place in words.
+--   'unreadable' could not be read through to its end: it stays as it is, and
+--                Médias names it so the merchant can replace it.
+--
+-- NULL for every existing row: nothing is read until a merchant clicks.
+ALTER TABLE media ADD COLUMN metadata TEXT;
