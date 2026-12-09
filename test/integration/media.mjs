@@ -110,7 +110,9 @@ try {
        size_bytes INTEGER,
        width INTEGER,
        height INTEGER,
-       created_at TEXT NOT NULL DEFAULT (datetime('now')))`,
+       created_at TEXT NOT NULL DEFAULT (datetime('now')),
+       -- migrations/0069_media_metadata.sql: what the stored file carries.
+       metadata TEXT)`,
     `CREATE TABLE products (
        id INTEGER PRIMARY KEY AUTOINCREMENT,
        public_id TEXT UNIQUE,
