@@ -26,6 +26,7 @@ import { documentDigest, parseDocument } from '../../src/features/invoices/docum
 import { listOrderInvoices, hasIssuedDocuments, listOrderDocuments, getOrderDocument, listDocumentsPage } from '../../src/features/invoices/db.ts';
 import { archiveKeys, archivePendingInvoices, orderInvoiceAttachment, refundCreditNoteAttachment } from '../../src/features/invoices/files.ts';
 import { issueRefundDocuments } from '../../src/features/invoices/credit.ts';
+import { floorsPending, reconcileFloors } from '../../src/features/invoices/floors.ts';
 import { recordExternalRefund, syncProviderRefund, voidRecordedRefund } from '../../src/features/refunds/db.ts';
 import { generatePublicId, publicIdToken } from '../../src/features/ids/publicId.ts';
 
@@ -317,6 +318,13 @@ try {
     async delete(key) {
       stored.delete(key);
     },
+    // R2 lists in key order, a page at a time: two keys a page, to go through the cursor.
+    async list(prefix, cursor) {
+      const keys = [...stored.keys()].filter((key) => key.startsWith(prefix)).sort();
+      const start = cursor ? Number(cursor) : 0;
+      const page = keys.slice(start, start + 2);
+      return { keys: page, cursor: start + 2 < keys.length ? String(start + 2) : null };
+    },
   };
   const text = (bytes) => new TextDecoder().decode(bytes);
 
@@ -380,6 +388,27 @@ try {
     assert.equal(invoice.number, `F-${YEAR}-000501`);
     const next = await sell();
     assert.equal((await listOrderInvoices(db, next.id))[0].seq, 502);
+  });
+
+  await check('after a restore, the series pick up after the archive, and the request is cleared once read', async () => {
+    // Issued before the database went back in time: in the archive, no longer in D1.
+    const reached = (await db.prepare('SELECT MAX(seq) AS seq FROM invoices WHERE series = ?').bind(`F-${YEAR}`).first()).seq;
+    stored.set(`invoices/F-${YEAR}-${String(reached + 3).padStart(6, '0')}.pdf`, { bytes: new Uint8Array([1]), contentType: 'application/pdf' });
+    stored.set(`invoices/AV-${YEAR}-000090.json`, { bytes: new Uint8Array([1]), contentType: 'application/json' });
+    stored.set('invoices/sans-numero.pdf', { bytes: new Uint8Array([1]), contentType: 'application/pdf' });
+    await db.prepare("INSERT INTO settings (key, value) VALUES ('invoice_floors_pending', '1')").run();
+    assert.equal(await floorsPending(db), true);
+
+    const floors = await reconcileFloors(db, storage);
+    assert.deepEqual(floors, [
+      { series: `AV-${YEAR}`, seq: 90 },
+      { series: `F-${YEAR}`, seq: reached + 3 },
+    ]);
+    assert.equal(await floorsPending(db), false);
+    const { id } = await sell();
+    assert.equal((await listOrderInvoices(db, id))[0].seq, reached + 4, 'never a number the archive holds');
+    // A series the archive has not gone further in keeps its own continuation.
+    assert.deepEqual(await reconcileFloors(db, storage), []);
   });
 } finally {
   await mf.dispose();

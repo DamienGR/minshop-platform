@@ -78,6 +78,7 @@ import {
 import { checkDiscountCode, discountStillHolds } from '../../features/discounts/db.ts';
 import { writeAppliedCode } from '../../features/discounts/cookie.ts';
 import { discountsOn } from '../../features/discounts/enabled';
+import { invoicingState } from '../../features/invoices/context';
 
 export const prerender = false;
 
@@ -365,7 +366,18 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
       boxtalConfigured(settings.configuredSecrets, vaultReady()) &&
       zoneOffersRelay(effectiveShipping, cartCountry)) ||
       zoneHasInstructions(effectiveShipping, cartCountry));
-  if ((IN_APP_SHIPPING_RAILS.includes(selected) || cardThroughCheckout) && shippingApplies) {
+  // A basket that ships nothing goes there too while the shop issues invoices
+  // (ADR 0036), on the rails whose own page asks no billing address: /checkout
+  // asks it, and places the order from that step. Stripe's page asks its own,
+  // and the demo is never invoiced.
+  const billedThroughCheckout =
+    !shippingApplies &&
+    ['lightning', 'opennode', 'bank_transfer'].includes(selected) &&
+    invoicingState(settings) === 'in_service';
+  if (
+    ((IN_APP_SHIPPING_RAILS.includes(selected) || cardThroughCheckout) && shippingApplies) ||
+    billedThroughCheckout
+  ) {
     const params = new URLSearchParams({ method: selected });
     if (cardThroughCheckout && cartCountry !== '*') params.set('country', cartCountry);
     if (productPublicId) {

@@ -72,6 +72,13 @@ export interface CreateCheckoutParams {
     collectPhone?: boolean;
   };
   /**
+   * The buyer's e-mail when /checkout asked it without a delivery: a basket
+   * that ships nothing, billed while the shop issues invoices (ADR 0036). The
+   * rails without a page of their own keep it as `selectedShipping.email`
+   * otherwise; Stripe's page asks its own.
+   */
+  customerEmail?: string | null;
+  /**
    * Set when the in-app step has ALREADY collected an address and a chosen rate
    * (Lightning, OpenNode, Demo). Adapters charge and snapshot exactly this instead
    * of guessing from an unselected list — picking `options[0]` was how the demo

@@ -97,7 +97,7 @@ export function createOpenNodeProvider(
         amountSat: null,
         amountTotalCents: totalCents,
         currency,
-        email: params.selectedShipping?.email ?? null,
+        email: params.selectedShipping?.email ?? params.customerEmail ?? null,
         itemsJson: params.orderItemsJson ?? null,
         discountCents,
         shippingCents,

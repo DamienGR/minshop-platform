@@ -145,10 +145,21 @@ document is never written over, and migration 0068's triggers would stop the
 script halfway anyway. And an archive stops at its night: the documents issued
 since are in the buyers' hands and under `invoices/` in the files bucket,
 which `objectInventory` does not carry (it holds rows, and the PDFs redraw
-from them). So `restore` names the last number of each series it brought back
-(`invoiceSeriesEnds`), and the operator sets `invoice_floors` from the bucket
-before the checkout reopens (`docs/operations/runbooks/base-corrompue.md`,
-3c). Reading the bucket from here needs a listing wrangler does not have.
+from them). Wrangler cannot list a bucket, but the Worker can: `restore`
+writes the setting `invoice_floors_pending`, and the Worker lists
+`invoices/` before it numbers anything (`src/features/invoices/floors.ts`,
+called by `floorsReady()` from the invoice, the credit note and the cron),
+sets `invoice_floors` from the last rank of each series it finds, and clears
+the request in the same batch. `restore` also writes every invoice back with
+`archived_at` empty (`undatedInvoices`; migration 0068 lets it be set once,
+from empty), so the cron copies each document into the target's own bucket:
+restored into another account, the archive travels with the rows. The
+comparison after the write leaves those two writes out of both sides
+(`comparableRows`). `restore` still names the last number of each series it
+brought back (`invoiceSeriesEnds`); what the target's bucket cannot hold —
+documents the old one archived after the backup, or a Time Travel return
+that never ran `restore` — is set by hand
+(`docs/operations/runbooks/base-corrompue.md`, 3c).
 
 Gotchas that cost an afternoon:
 

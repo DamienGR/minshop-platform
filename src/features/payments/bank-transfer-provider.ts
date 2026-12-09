@@ -60,7 +60,7 @@ export function createBankTransferProvider(db: D1Database, settings: StoreSettin
         amountSat: null,
         amountTotalCents: totalCents,
         currency: params.lineItems[0]?.currency ?? 'eur',
-        email: params.selectedShipping?.email ?? null,
+        email: params.selectedShipping?.email ?? params.customerEmail ?? null,
         itemsJson: params.orderItemsJson ?? null,
         discountCents,
         shippingCents,

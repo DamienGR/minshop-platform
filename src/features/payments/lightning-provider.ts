@@ -137,6 +137,7 @@ export function createLightningProvider(
         subtotalCents,
         discountCents: params.discount?.amountCents ?? 0,
         itemsJson: params.orderItemsJson ?? null,
+        email: params.customerEmail ?? null,
         reservationId: params.metadata?.reservation_id ?? null,
       });
       return {

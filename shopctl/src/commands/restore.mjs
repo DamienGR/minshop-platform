@@ -284,7 +284,18 @@ export function runRestore(args, reporter) {
   // Computed by the TARGET's schema, not the archive's: what a restore may not
   // write is what this database refuses to be told, whatever the source said.
   const generated = Object.fromEntries(order.map((name) => [name, [...generatedColumns(targetSql.get(name) ?? '')]]));
-  const statements = restoreScript({ order, tables: dump, generated });
+  // A shop that issues invoices (ADR 0036) gets them back undated in its
+  // archive, and asked to read that archive before it numbers again: its
+  // Worker copies each document into its own files bucket (a copy already
+  // there stays as it is), and sets the floors the documents issued since this
+  // backup call for (features/invoices/floors.ts). Into another account — the
+  // way out of the shared one — that is how the archive travels: the PDFs
+  // redraw from the rows, byte for byte.
+  const invoicing = (dump.invoices?.rows?.length ?? 0) > 0 || manifest.commerce?.invoiceStrategy === 'invoice';
+  const statements = [
+    ...restoreScript({ order, tables: undatedInvoices(dump), generated }),
+    ...(invoicing ? [FLOORS_REQUEST] : []),
+  ];
 
   // The archive names the buckets of the environment it was TAKEN in; the
   // bytes go back by binding, into the target's own. Written to the source's
@@ -379,9 +390,17 @@ export function runRestore(args, reporter) {
   const differences = [];
   for (const table of archive.tables) {
     const held = after[table.name] ?? { columns: [], rows: [] };
-    const found = tableDigest({ name: table.name, columns: table.columns, rows: held.rows });
-    if (found !== table.digest || held.rows.length !== table.rows) {
-      differences.push({ table: table.name, expected: { rows: table.rows, digest: table.digest }, found: { rows: held.rows.length, digest: found } });
+    // The two writes the restore adds on purpose (above) are left out of both
+    // sides; everything else is held to the archive's own digest.
+    const adjusted = ADJUSTED_TABLES.has(table.name);
+    const rows = adjusted ? comparableRows(table.name, held.rows) : held.rows;
+    const expected = adjusted
+      ? tableDigest({ name: table.name, columns: table.columns, rows: comparableRows(table.name, dump[table.name]?.rows ?? []) })
+      : table.digest;
+    const expectedRows = adjusted ? comparableRows(table.name, dump[table.name]?.rows ?? []).length : table.rows;
+    const found = tableDigest({ name: table.name, columns: table.columns, rows });
+    if (found !== expected || rows.length !== expectedRows) {
+      differences.push({ table: table.name, expected: { rows: expectedRows, digest: expected }, found: { rows: rows.length, digest: found } });
     }
   }
 
@@ -444,15 +463,20 @@ export function runRestore(args, reporter) {
   }
   // The invoices the archive holds stop at the night it was taken; those
   // issued since are in the buyers' hands and in the files bucket of the
-  // environment that issued them, not here (ADR 0036). Until their numbers
-  // are set as the series' floors, the next order would be given one again.
-  const series = invoiceSeriesEnds(dump.invoices?.rows ?? []);
-  if (series.length > 0 && remote) {
+  // environment that issued them (ADR 0036). The Worker reads that bucket
+  // before it numbers again, which is why it must be the one they are in.
+  if (invoicing) {
+    const series = invoiceSeriesEnds(dump.invoices?.rows ?? []);
     reporter.section('Factures');
-    reporter.warn(
-      `La base restaurée s'arrête à ${series.map((end) => end.number).join(', ')}.`,
-      `Avant de rouvrir la caisse, relevez dans ${archive.env === env && !elsewhere ? names.files : `le bucket de fichiers de ${archive.env}`}, sous invoices/, le dernier numéro de chaque série, et posez-le : npx wrangler d1 execute ${names.database} --remote --command "INSERT INTO invoice_floors (series, seq) VALUES ('<série>', <rang>) ON CONFLICT(series) DO UPDATE SET seq = MAX(seq, excluded.seq)". Un numéro déjà remis à un acheteur ne se redonne pas (docs/operations/runbooks/base-corrompue.md).`,
+    reporter.ok(
+      `${series.length > 0 ? `la base restaurée s'arrête à ${series.map((end) => end.number).join(', ')} ; ` : ''}la boutique relira ${names.files}/invoices/ avant de numéroter, et reprendra chaque série après son dernier numéro`,
     );
+    if (remote && elsewhere) {
+      reporter.warn(
+        `Les documents émis par ${archive.env}${archive.account?.name ? ` sur ${archive.account.name}` : ''} après cette sauvegarde ne sont pas dans ${names.files}.`,
+        'Leur caisse fermée avant la sauvegarde, il n\'y en a aucun ; sinon, relevez le dernier numéro de chaque série dans l\'ancien bucket et posez-le avant de rouvrir la caisse (docs/operations/runbooks/base-corrompue.md, 3c).',
+      );
+    }
   }
   if (!args.values['--json']) {
     if (local) {
@@ -464,6 +488,34 @@ export function runRestore(args, reporter) {
     }
   }
   return 0;
+}
+
+/** The setting that asks the Worker to read its invoices' archive (features/invoices/floors.ts). */
+export const FLOORS_PENDING_KEY = 'invoice_floors_pending';
+
+/** The statement that writes it. */
+const FLOORS_REQUEST = `INSERT INTO settings (key, value) VALUES ('${FLOORS_PENDING_KEY}', '1') ON CONFLICT(key) DO UPDATE SET value = excluded.value;`;
+
+/** The tables the restore writes otherwise than the archive says, on purpose. */
+const ADJUSTED_TABLES = new Set(['invoices', 'settings']);
+
+/**
+ * The archive's tables with every invoice undated (`archived_at` empty), so
+ * the Worker that serves the restored database copies each document into its
+ * own bucket. Migration 0068 lets `archived_at` be written once, from empty:
+ * this is the one moment a row can be given it back.
+ */
+export function undatedInvoices(tables) {
+  const invoices = tables.invoices;
+  if (!invoices?.rows?.length || !invoices.columns?.includes('archived_at')) return tables;
+  return { ...tables, invoices: { ...invoices, rows: invoices.rows.map((row) => ({ ...row, archived_at: null })) } };
+}
+
+/** A table's rows as the comparison reads them: without the restore's own two writes. */
+export function comparableRows(name, rows) {
+  if (name === 'invoices') return rows.map((row) => ({ ...row, archived_at: null }));
+  if (name === 'settings') return rows.filter((row) => row.key !== FLOORS_PENDING_KEY);
+  return rows;
 }
 
 /**

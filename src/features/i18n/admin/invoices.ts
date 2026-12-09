@@ -7,6 +7,8 @@ export const invoices = {
     'Chaque commande payée reçoit une facture numérotée, jointe à l’e-mail de confirmation et téléchargeable depuis la page de la commande. Une facture émise ne se modifie plus : un remboursement donne un avoir.',
   'admin.invoices.off': 'La facturation n’est pas activée pour cette boutique. Elle s’allume dans le code de la boutique ; demandez-le à l’agence.',
   'admin.invoices.incomplete': 'Les commandes ne reçoivent pas encore de facture : complétez l’identité du vendeur dans [Réglages → Facturation].',
+  'admin.invoices.floorsPending':
+    'La boutique a été restaurée : elle relit l’archive des factures avant d’en numéroter une nouvelle. Si ce message reste affiché plus de cinq minutes, cette lecture échoue et les commandes payées sont enregistrées sans facture : prévenez l’agence.',
   'admin.invoices.specimen': 'Hors production, les factures sont des spécimens, numérotés à part dans la série {serie} et marqués « sans valeur ».',
   'admin.invoices.empty': 'Aucune facture pour l’instant.',
   'admin.invoices.column.number': 'Numéro',

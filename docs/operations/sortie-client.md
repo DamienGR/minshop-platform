@@ -143,9 +143,12 @@ de flotte par une pull request, et `git worktree remove ../<slug>-mutualise`.
   ([ADR 0036](../architecture/decisions/0036-facture-numerotee.md)) : le
   journal des ventes de chaque année (Admin → Factures) et les PDF sous
   `invoices/` du bucket de fichiers de la production. Le commerçant les garde
-  dix ans. Une sauvegarde porte les factures en base, pas ces copies ; et sa
-  nouvelle production reprend la numérotation après le dernier numéro de
-  l'archive (planchers : [base corrompue](runbooks/base-corrompue.md),
+  dix ans. Une sauvegarde porte les factures en base, pas ces copies : sa
+  nouvelle production, restaurée par `shopctl restore`, réécrit chaque
+  document dans son propre bucket et reprend la numérotation après le dernier
+  numéro qu'elle y lit. Fermer la caisse de l'ancienne avant la sauvegarde
+  finale : un document émis après elle reste dans l'ancien bucket seul, et
+  son numéro se pose à la main ([base corrompue](runbooks/base-corrompue.md),
   section 3c).
 
 S'il quitte aussi Cloudflare : une archive pleine (`backup` sans `--no-media`,

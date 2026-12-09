@@ -124,10 +124,18 @@ caisse : Stripe Checkout la rend obligatoire dès que le module est en service,
 et la commande la garde (`bill_address`, migration 0068). La réservation porte
 la même colonne, et l'oublie avec l'adresse de livraison. Une commande sans
 adresse de facturation prend l'adresse de livraison ; la facture porte les
-deux quand elles diffèrent. La case « Adresse de facturation différente » de
-`/checkout`, pour le virement et Lightning, et le nom et l'adresse d'un panier
-sans livraison payé par ces moyens, sont le lot suivant (plus bas) : d'ici
-là, la facture d'un tel panier ne nomme l'acheteur que par son e-mail.
+deux quand elles diffèrent. Le virement, Lightning et OpenNode, dont la page
+ne demande rien, la demandent sur `/checkout` (lot du 2026-12-09) : sous
+l'adresse de livraison, la case « Adresse de facturation différente » ouvre
+le nom ou la raison sociale, l'adresse et le pays ; cochée, ils sont exigés,
+suivent les étapes en champs cachés et partent avec la réservation. Un panier
+sans livraison payé par ces moyens passe lui aussi par `/checkout` tant que le
+module est en service : l'étape de l'adresse y demande l'adresse de
+facturation, dans n'importe quel pays, et passe la commande, sans tarif après
+elle. La démonstration n'est jamais facturée et ne demande rien. La commande
+passée par l'API JSON n'a pas de `bill_to` : sa facture prend l'adresse
+`ship_to`, et celle d'un panier sans livraison ne nomme l'acheteur que par son
+e-mail.
 
 **Le document est un PDF écrit par le Worker**, sans dépendance : police
 standard Helvetica, encodage WinAnsi (é, è, ç, œ, € y sont ; l'espace fine
@@ -192,11 +200,23 @@ gardées.
 base qui porte déjà une facture, `--overwrite` ou non : il n'écrit que dans
 une base vierge. Une sauvegarde s'arrête à sa nuit ; les documents émis depuis
 sont chez leurs acheteurs et dans `invoices/` du bucket qui les a archivés.
-`restore` nomme le dernier numéro de chaque série que la base restaurée
-connaît, et la commande qui pose un plancher (`invoice_floors`) ; le runbook
-« base corrompue » le fait faire avant de rouvrir la caisse, et dit la même
-chose d'un retour par Time Travel. Relire l'archive R2 depuis `restore` est le
-lot suivant : wrangler ne liste pas un bucket. Le bucket verrouillé ne se vide
+La boutique relit ce bucket elle-même (lot du 2026-12-09), parce que wrangler
+ne liste pas un bucket et que son Worker le peut : `restore` pose dans les
+réglages une demande (`invoice_floors_pending`), et le Worker, avant de
+numéroter quoi que ce soit (facture, avoir, passage du cron), liste
+`invoices/` et pose dans `invoice_floors` le dernier rang de chaque série qu'il
+y trouve, puis retire la demande dans le même lot. Tant que cette lecture
+échoue, une commande payée est enregistrée sans facture, le journal le dit
+(`Invoice floors not read from the archive`) et Admin → Factures aussi.
+`restore` rend aussi les factures sans date d'archivage : le cron réécrit
+chaque document dans le bucket de la boutique restaurée (une copie déjà là
+reste telle quelle). Restaurée dans un autre compte, c'est ainsi que l'archive
+le suit, la sortie du compte mutualisé comprise ; les PDF se redessinent à
+l'octet près depuis les lignes. Seuls les documents émis après la sauvegarde
+restent alors dans l'ancien bucket : `restore` le rappelle, et le runbook
+« base corrompue » dit comment poser leur plancher à la main, comme après un
+retour par Time Travel, qui ne passe pas par `restore` et pose la demande par
+une commande. Le bucket verrouillé ne se vide
 pas avant l'échéance de son verrou : `shopctl destroy` s'arrête sur lui comme
 sur tout bucket non vide, et la procédure de sortie remet l'archive au
 commerçant.
@@ -238,21 +258,21 @@ sur sa plateforme agréée.
   vigueur le jour de son émission, et le changement de `vat.exemption.franchise`
   est un ticket à part ;
 - la migration 0068 est à lister dans les notes de la version qui la porte ;
-- avant d'allumer le module dans une production, le lot suivant est fait
-  (ci-dessous) et le spécimen est relu par l'expert-comptable.
+- avant d'allumer le module dans une production, le spécimen est relu par
+  l'expert-comptable.
 
-## Le lot suivant
+## Ce qui reste
 
-Ce que la décision prévoit et que la PR #288 ne construit pas :
+La PR #288 a construit la décision ; l'adresse de facturation de `/checkout`
+et la relecture de l'archive après une restauration l'ont suivie le
+2026-12-09. Restent :
 
-- la case « Adresse de facturation différente » de `/checkout` (virement,
-  Lightning), et le nom et l'adresse d'un panier sans livraison payé par ces
-  moyens ;
-- une restauration qui relit l'archive `invoices/` et pose elle-même les
-  planchers, et une sauvegarde qui emporte l'archive vers un autre compte (la
-  sortie du compte mutualisé) ;
 - la mention de franchise du Code des impositions sur les biens et services
-  (1er janvier 2027), en ticket à part.
+  (1er janvier 2027), en ticket à part ;
+- un `bill_to` pour l'API JSON de `/api/checkout` ;
+- le filtre par période et l'archive ZIP d'Admin → Factures (le journal
+  annuel en tient lieu) ;
+- les acheteurs professionnels et l'e-reporting (plus haut).
 
 ## Alternatives écartées
 
@@ -304,7 +324,9 @@ Ce que la décision prévoit et que la PR #288 ne construit pas :
 - `test/scripts/provision.test.mjs` : le verrou posé en production d'une
   boutique qui facture, gardé s'il est là, signalé et laissé s'il diffère ;
   `privacy.test.mjs` : la facture gardée et signalée à l'effacement ;
-  `restore.test.mjs` : le dernier numéro de chaque série ;
+  `restore.test.mjs` : les factures rendues sans date d'archivage, la
+  demande de relecture posée pour une boutique qui facture et pour elle
+  seule ;
 - `test/scripts/manifest.test.mjs` : l'interrupteur refusé quand le manifeste
   et `store.config.ts` ne disent pas la même chose ;
 - `test/integration/invoices.mjs`, contre un vrai D1 et le Worker construit :
@@ -312,7 +334,12 @@ Ce que la décision prévoit et que la PR #288 ne construit pas :
   éteint, des numéros continus sous règlements concurrents, les déclencheurs
   qui refusent modification et effacement, le spécimen hors production, la
   copie dans R2 écrite une fois, l'avoir d'un remboursement et son unicité, la
-  facture qui annule un avoir, la pièce jointe, le plancher d'une série ;
+  facture qui annule un avoir, la pièce jointe, le plancher d'une série, la
+  relecture de l'archive après une restauration (`floors.ts`) ;
+- `test/integration/checkout-billing.mjs`, contre le Worker construit :
+  l'adresse de facturation de `/checkout` jusqu'à la réservation, la commande
+  et sa facture, celle d'un panier sans livraison, et rien de demandé quand le
+  module n'est pas en service ;
 - `test/integration/history-reads.mjs` : les documents d'une commande, la
   recherche par numéro et une page d'Admin → Factures lisent par index, quel
   que soit le nombre de commandes.
