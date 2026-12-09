@@ -4542,3 +4542,39 @@ l'unité.
   la tient sur le Worker construit, vente et panier réels ;
 - l'outil `update_product` du serveur MCP écrit encore le stock qu'on lui donne
   (ADR 0007, hors du ticket).
+
+### 13.40 Le lieu où une photo a été prise (ticket #291)
+
+Relevé le 2026-12-09, pendant le cadrage de #290 : une photo de téléphone porte
+souvent sa position GPS, et `/images/*` sert le fichier rangé à qui le demande.
+Préalable à #290, où les photos de téléphone deviennent la règle.
+
+- **à l'import** (lot 1) : `stripImageMetadata()` (`features/media/metadata.ts`),
+  appelée par `uploadMedia()` et donc par les quatre routes qui reçoivent une
+  photo, et par « Optimiser » sur ce qu'il range. JPEG : Exif remplacé par un
+  Exif qui ne porte que l'orientation, XMP, IPTC, commentaires et ce qui suit
+  la fin de l'image retirés, profil ICC gardé ; PNG et WebP : blocs Exif, XMP
+  et texte retirés ; GIF tel quel. Un fichier qu'elle ne lit pas jusqu'au bout
+  est refusé, avec le message de `validateUpload()` ;
+- `shopctl catalog` en porte la seconde copie (invariant 14), tenue par le même
+  corpus dans `test/scripts/catalog.test.mjs` ; sa clé reste l'empreinte du
+  fichier reçu, si bien qu'une relance n'envoie rien ;
+- **les photos déjà rangées** (lot 2) : Médias, sous « Lieu de prise de vue »,
+  les lit d'abord et les compte (« Vérifier les photos », sans rien changer),
+  puis les range à nouveau sans leurs informations (« Retirer ces
+  informations »), par le chemin d'« Optimiser » : nouvelle clé, références
+  déplacées dans un lot gardé sur la ligne, ancien objet effacé en dernier,
+  première clé dans `source_key` (`features/media/metadataPass.ts`, migration
+  0069 : `media.metadata`). Une photo illisible est marquée « Illisible » et
+  laissée telle quelle ;
+- tranché dans la PR, à confirmer par Damien : le lot 2 passe par Médias
+  plutôt que par `shopctl`, comme « Optimiser » ; une clé hors de `media/`
+  (une photo d'avant la médiathèque, migration 0026) n'est ni comptée ni
+  nettoyée, pour la même raison qu'« Optimiser » ;
+- le cache de bordure : l'ancienne adresse est effacée du cache du centre de
+  données qui fait le passage, pas des autres, qu'un Worker n'atteint pas ;
+  elle peut y répondre jusqu'à éviction, servie `immutable`, mais plus aucune
+  page ne la nomme.
+
+Les notes de la prochaine version le mentionnent (« ## Guide administrateur » :
+le chapitre Médias).

@@ -17,6 +17,9 @@ import { uploadMedia } from '../../src/features/media/upload.ts';
 import { savePageBody, saveWarning } from '../../src/features/pages/save.ts';
 import { resolveHomePath, homeTargetIsValid } from '../../src/features/settings/home.ts';
 import { setCategoryImage } from '../../src/features/categories/db.ts';
+import { crc32 } from 'node:zlib';
+import { PNG_1X1 } from '../helpers/image-bytes.mjs';
+import { TELLTALES, brokenImages, containsText, jpegOrientation, phoneJpeg } from '../helpers/image-metadata.mjs';
 
 // Media lifecycle against a real D1. The properties under test are the ones a
 // mocked database cannot show: that the guarded DELETE and the guarded
@@ -67,18 +70,31 @@ function fakeStorage({ failPut = false, failDelete = false } = {}) {
   };
 }
 
-const png = (name = 'photo.png') =>
-  new File([new Uint8Array(8)], name, { type: 'image/png' });
+/** A real PNG: an upload reads a file through before it stores it (ticket #291). */
+const png = (name = 'photo.png') => new File([PNG_1X1], name, { type: 'image/png' });
 
-/** A real PNG header, so the dimension parser has something valid to read. */
+/** A PNG whose header states `w`×`h`: header, one data chunk, end. */
 const pngSized = (w, h, name = 'photo.png') => {
-  const b = new Uint8Array(24);
-  b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
-  b.set([0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52], 8);
-  const view = new DataView(b.buffer);
-  view.setUint32(16, w);
-  view.setUint32(20, h);
-  return new File([b], name, { type: 'image/png' });
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  const bytes = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', Buffer.alloc(0)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+  return new File([bytes], name, { type: 'image/png' });
 };
 
 try {
@@ -216,12 +232,39 @@ try {
   });
 
   // A header we cannot parse must cost the dimensions, never the upload — the
-  // renderer simply omits width/height, which is the pre-0029 behaviour.
+  // renderer simply omits width/height, which is the pre-0029 behaviour. A GIF
+  // is stored as it comes (ticket #291), so a short one still reaches here.
   await check('an unreadable header leaves dimensions NULL without failing', async () => {
-    const media = await uploadMedia(db, fakeStorage(), png('junk.png'), 'junk.png');
+    const gif = new File([new TextEncoder().encode('GIF89a')], 'junk.gif', { type: 'image/gif' });
+    const media = await uploadMedia(db, fakeStorage(), gif, 'junk.gif');
     assert.equal(media.width, null);
     assert.equal(media.height, null);
     assert.ok(media.id, 'row was still created');
+  });
+
+  // Ticket #291: what is stored is the photo without the place it was taken.
+  await check('a phone’s photo is stored without its metadata, upright, and measured as stored', async () => {
+    const storage = fakeStorage();
+    const phone = phoneJpeg({ orientation: 6 });
+    const media = await uploadMedia(db, storage, new File([phone], 'IMG_0001.jpg', { type: 'image/jpeg' }), 'IMG_0001.jpg');
+    const stored = new Uint8Array(storage.objects.get(media.image_key).data);
+    for (const word of TELLTALES) assert.ok(!containsText(stored, word), `${word} was stored`);
+    assert.equal(jpegOrientation(stored), 6);
+    assert.ok(containsText(stored, 'ICC_PROFILE'), 'the colour profile was dropped');
+    assert.equal(media.size_bytes, stored.byteLength);
+    assert.ok(media.size_bytes < phone.length);
+    assert.deepEqual([media.width, media.height], [16, 8]);
+  });
+
+  await check('a file that cannot be read through is refused, nothing stored', async () => {
+    const storage = fakeStorage();
+    const before = await countMedia(db);
+    for (const [what, bytes] of Object.entries(brokenImages())) {
+      const type = what.startsWith('JPEG') ? 'image/jpeg' : what.startsWith('PNG') ? 'image/png' : 'image/webp';
+      await assert.rejects(() => uploadMedia(db, storage, new File([bytes], 'x', { type }), 'x'), /JPEG, PNG, WebP ou GIF/, what);
+    }
+    assert.equal(storage.objects.size, 0, 'an object was stored');
+    assert.equal(await countMedia(db), before, 'a row was created');
   });
 
   await check('successful upload writes the object and creates the row', async () => {

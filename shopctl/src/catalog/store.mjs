@@ -194,9 +194,23 @@ export function applyStatements(statements, { cwd, remote = false }) {
  * Nothing asks the bucket first. The plan already skips an image whose media ROW
  * exists, and the row is only ever written after the object, so the objects left
  * to send are the ones an interrupted run may have already sent — and re-sending
- * one is a no-op, since the key is the hash of the bytes going into it. A HEAD
- * per image would buy nothing and cost a wrangler process per image.
+ * one is a no-op, since the key is the hash of the file and what is sent is
+ * that file cleaned, the same way every time. A HEAD per image would buy
+ * nothing and cost a wrangler process per image.
+ *
+ * What is sent is the photo without its metadata (ticket #291), never the file
+ * as it sits in the catalogue: wrangler takes a file, so the cleaned bytes go
+ * through one of our own, in a directory only this process knows, removed at
+ * once.
  */
-export function putObject({ key, path, mime_type: mimeType }, { cwd, bucket, remote = false, jurisdiction = [] }) {
-  wrangler(['r2', 'object', 'put', `${bucket}/${key}`, '--file', path, '--content-type', mimeType, targetFlag(remote), ...jurisdiction], { cwd });
+export function putObject({ key, bytes, mime_type: mimeType }, { cwd, bucket, remote = false, jurisdiction = [] }) {
+  if (!(bytes instanceof Uint8Array)) throw new Error(`putObject: ${key} has no cleaned bytes to send.`);
+  const directory = mkdtempSync(join(tmpdir(), 'shopctl-photo-'));
+  const file = join(directory, 'photo');
+  try {
+    writeFileSync(file, bytes, { mode: 0o600 });
+    wrangler(['r2', 'object', 'put', `${bucket}/${key}`, '--file', file, '--content-type', mimeType, targetFlag(remote), ...jurisdiction], { cwd });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 }

@@ -14,6 +14,12 @@ import {
   readTally,
   tallyParams,
 } from '../../../features/media/optimize';
+import {
+  metadataSummary,
+  metadataTallyParams,
+  readMetadataTally,
+  readPass,
+} from '../../../features/media/metadataPass';
 import { loadMediaPage } from '../../api/admin/media';
 import { paginate, queryHref } from '../../../pagination';
 import { t, tn, formatNumber } from '../../../features/i18n';
@@ -35,6 +41,27 @@ const reported = readTally((name) => params.get(name));
 const passCursor = readCursor(params.get('after'));
 const passRemaining = readCursor(params.get('remaining'));
 const nothingDone = reported.optimized + reported.kept + reported.failed === 0;
+
+// The photos stored before ticket #291 kept what a phone writes into them, the
+// place included: first a pass that reads and counts (`pass=check`), then one
+// that stores each again without it (`pass=clean`). Same report, same cursor.
+const library = await metadataSummary(env.DB);
+const found = library.location + library.other;
+const metadataReport =
+  params.get('metadata') === 'running' ? 'running' : params.get('metadata') === 'done' ? 'done' : null;
+const metadataPass = readPass(params.get('pass')) ?? 'check';
+const metadataTally = readMetadataTally((name) => params.get(name));
+const metadataNothingDone =
+  metadataTally.checked + metadataTally.cleaned + metadataTally.unreadable + metadataTally.missed === 0;
+const checkFoundNothing =
+  metadataPass === 'check' &&
+  metadataReport === 'done' &&
+  metadataTally.checked > 0 &&
+  metadataTally.located + metadataTally.other === 0;
+// The photos left unreadable, unless the report above has just named them.
+const showUnreadable = library.unreadable > 0 && metadataTally.unreadable === 0;
+const showMetadata =
+  report !== 'running' && metadataReport !== 'running' && (library.unchecked + found > 0 || showUnreadable);
 
 // Count first so paginate() clamps an out-of-range ?page= to the last real page
 // instead of querying past the end and rendering an empty grid.
@@ -124,7 +151,121 @@ function formatSize(bytes: number | null): string | null {
   }
 
   {
-    canOptimize && heavy.count > 0 && report !== 'running' && (
+    metadataReport && (
+      <div
+        class="mb-6 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700"
+        role="status"
+      >
+        {metadataReport === 'running' && (
+          <p class="font-medium">
+            {t(metadataPass === 'check' ? 'admin.media.metadata.running.check' : 'admin.media.metadata.running.clean')}
+          </p>
+        )}
+        {metadataTally.checked > 0 && (
+          <p>{tn('admin.media.metadata.result.checked.one', 'admin.media.metadata.result.checked.other', metadataTally.checked)}</p>
+        )}
+        {metadataTally.located > 0 && (
+          <p>{tn('admin.media.metadata.found.location.one', 'admin.media.metadata.found.location.other', metadataTally.located)}</p>
+        )}
+        {metadataTally.other > 0 && (
+          <p>{tn('admin.media.metadata.found.other.one', 'admin.media.metadata.found.other.other', metadataTally.other)}</p>
+        )}
+        {checkFoundNothing && <p>{t('admin.media.metadata.result.nothingFound')}</p>}
+        {metadataTally.cleaned > 0 && (
+          <p>{tn('admin.media.metadata.result.cleaned.one', 'admin.media.metadata.result.cleaned.other', metadataTally.cleaned)}</p>
+        )}
+        {metadataTally.unreadable > 0 && (
+          <p>{tn('admin.media.metadata.unreadable.one', 'admin.media.metadata.unreadable.other', metadataTally.unreadable)}</p>
+        )}
+        {metadataTally.missed > 0 && (
+          <p>{tn('admin.media.metadata.result.missed.one', 'admin.media.metadata.result.missed.other', metadataTally.missed)}</p>
+        )}
+        {metadataReport === 'done' && metadataNothingDone && (
+          <p>
+            {t(metadataPass === 'check' ? 'admin.media.metadata.result.none.check' : 'admin.media.metadata.result.none.clean')}
+          </p>
+        )}
+        {metadataReport === 'running' && (
+          <form method="post" action="/api/admin/media/metadata" data-auto-continue class="mt-3 flex items-center gap-3">
+            <input type="hidden" name="pass" value={metadataPass} />
+            <input type="hidden" name="after" value={passCursor} />
+            {Object.entries(metadataTallyParams(metadataTally)).map(([name, value]) => (
+              <input type="hidden" name={name} value={value} />
+            ))}
+            <button
+              type="submit"
+              class="rounded-md bg-brand px-4 py-2 text-xs font-medium uppercase tracking-wider text-white hover:bg-brand-hover"
+            >
+              {t('admin.media.optimize.continue')}
+            </button>
+            <span>
+              {tn('admin.media.optimize.result.remaining.one', 'admin.media.optimize.result.remaining.other', passRemaining)}
+            </span>
+          </form>
+        )}
+      </div>
+    )
+  }
+
+  {
+    showMetadata && (
+      <section class="mb-8 rounded-md border border-line p-4" aria-labelledby="photo-metadata">
+        <h2 id="photo-metadata" class="text-sm font-medium">
+          {t('admin.media.metadata.heading')}
+        </h2>
+        {library.unchecked > 0 ? (
+          <Fragment>
+            <p class="mt-1 text-sm text-gray-600">
+              {tn('admin.media.metadata.unchecked.one', 'admin.media.metadata.unchecked.other', library.unchecked)}
+            </p>
+            <p class="mt-1 text-xs text-gray-500">{t('admin.media.metadata.uncheckedExplain')}</p>
+            <form method="post" action="/api/admin/media/metadata" class="mt-3">
+              <input type="hidden" name="pass" value="check" />
+              <button
+                type="submit"
+                class="rounded-md bg-brand px-4 py-2 text-xs font-medium uppercase tracking-wider text-white hover:bg-brand-hover"
+              >
+                {t('admin.media.metadata.check')}
+              </button>
+            </form>
+          </Fragment>
+        ) : (
+          found > 0 && (
+            <Fragment>
+              {library.location > 0 && (
+                <p class="mt-1 text-sm text-gray-600">
+                  {tn('admin.media.metadata.found.location.one', 'admin.media.metadata.found.location.other', library.location)}
+                </p>
+              )}
+              {library.other > 0 && (
+                <p class="mt-1 text-sm text-gray-600">
+                  {tn('admin.media.metadata.found.other.one', 'admin.media.metadata.found.other.other', library.other)}
+                </p>
+              )}
+              <p class="mt-1 text-xs text-gray-500">{t('admin.media.metadata.cleanExplain')}</p>
+              <form method="post" action="/api/admin/media/metadata" class="mt-3">
+                <input type="hidden" name="pass" value="clean" />
+                <button
+                  type="submit"
+                  class="rounded-md bg-brand px-4 py-2 text-xs font-medium uppercase tracking-wider text-white hover:bg-brand-hover"
+                >
+                  {t('admin.media.metadata.clean')}
+                </button>
+              </form>
+            </Fragment>
+          )
+        )}
+        {showUnreadable && (
+          <p class="mt-3 text-xs text-gray-500">
+            {tn('admin.media.metadata.unreadable.one', 'admin.media.metadata.unreadable.other', library.unreadable)}
+          </p>
+        )}
+      </section>
+    )
+  }
+
+  {
+    canOptimize && heavy.count > 0 && report !== 'running' && metadataReport !== 'running' && (
       <section class="mb-8 rounded-md border border-line p-4" aria-labelledby="heavy-photos">
         <h2 id="heavy-photos" class="text-sm font-medium">
           {t('admin.media.optimize.heading')}
@@ -208,6 +349,8 @@ function formatSize(bytes: number | null): string | null {
                 {dimensions ? ` · ${dimensions}` : ''}
                 {size ? ` · ${size}` : ''}
                 {!m.mime_type && !size ? ` · ${t('admin.media.legacy')}` : ''}
+                {m.metadata === 'location' ? ` · ${t('admin.media.metadata.badge.location')}` : ''}
+                {m.metadata === 'unreadable' ? ` · ${t('admin.media.metadata.badge.unreadable')}` : ''}
               </p>
               <p class="text-xs text-gray-600">
                 {unused ? (
@@ -276,7 +419,8 @@ function formatSize(bytes: number | null): string | null {
 </AdminLayout>
 
 <script>
-  // A pass over the heavy photos is a series of form posts, one batch each.
+  // A pass — over the heavy photos, or over what older photos carry — is a
+  // series of form posts, one batch each.
   // With scripting on it moves to the next batch by itself, after a beat that
   // lets the count show; with it off, « Continuer » does the same.
   const next = document.querySelector<HTMLFormElement>('form[data-auto-continue]');

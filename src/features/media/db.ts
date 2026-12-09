@@ -21,6 +21,10 @@ export interface Media {
   source_key: string | null;
   /** When « Optimiser » processed the row, kept or not; NULL = never. */
   optimized_at: string | null;
+  /** What the stored file says besides its pixels (migration 0069, ticket
+   *  #291): NULL = never read, a photo stored before its metadata was taken out
+   *  at upload. See `MediaMetadataState`. */
+  metadata: string | null;
 }
 
 /** Grid/picker page size. Bounds both the admin page and the JSON API. */
@@ -94,8 +98,10 @@ export async function createMediaRecord(
   return withPublicId('media', async (publicId) => {
     const row = await db
       .prepare(
-        `INSERT INTO media (image_key, original_name, mime_type, size_bytes, width, height, public_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        // 'clean': `uploadMedia()` took its metadata out before storing it
+        // (ticket #291), so the pass over older photos never reads it again.
+        `INSERT INTO media (image_key, original_name, mime_type, size_bytes, width, height, public_id, metadata)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'clean')
          RETURNING *`,
       )
       .bind(

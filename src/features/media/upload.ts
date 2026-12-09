@@ -4,6 +4,7 @@ import type { StorageProvider } from '../storage';
 // stripping, which does not resolve extensionless relative imports.
 import { createMediaRecord, type Media } from './db.ts';
 import { readImageDimensions } from './dimensions.ts';
+import { stripImageMetadata } from './metadata.ts';
 import { sniffImageMime, SNIFF_BYTES } from './sniff.ts';
 import { t } from '../i18n/index.ts';
 
@@ -38,7 +39,8 @@ export function validateUploadMetadata(file: File): string | null {
 
 /**
  * The rule for a file about to be stored: the right declared type, the right
- * size, and bytes that agree with the declaration.
+ * size, bytes that agree with the declaration, and a file read through to its
+ * end, which is what its metadata is taken out by (ticket #291).
  *
  * The bytes are the part that was missing. `file.type` is client-supplied, so
  * the previous check asked the uploader whether the uploader was telling the
@@ -53,7 +55,12 @@ export async function validateUpload(file: File): Promise<string | null> {
   const declared = validateUploadMetadata(file);
   if (declared) return declared;
   const header = new Uint8Array(await file.slice(0, SNIFF_BYTES).arrayBuffer());
-  return sniffImageMime(header) === file.type ? null : t('admin.media.error.type');
+  if (sniffImageMime(header) !== file.type) return t('admin.media.error.type');
+  // Every route validates a whole batch before storing any of it, so a file
+  // `uploadMedia()` could not clean is refused here, with nothing stored. A
+  // truncated or malformed photo is not stored with its position in it: it is
+  // refused, by the same sentence as a wrong type.
+  return stripImageMetadata(new Uint8Array(await file.arrayBuffer())) ? null : t('admin.media.error.type');
 }
 
 /**
@@ -99,18 +106,25 @@ export async function uploadMedia(
   originalName: string,
 ): Promise<Media> {
   const key = mediaKeyFor(file);
-  // One read of the bytes, used for both the upload and the header parse. `file`
-  // is already the OPTIMIZED file — every caller passes optimizeUpload(file) —
-  // so these dimensions describe the object actually stored, not the original.
-  const buffer = await file.arrayBuffer();
-  await storage.put(key, buffer, file.type);
-  const dimensions = readImageDimensions(new Uint8Array(buffer));
+  // One read of the bytes, used for the cleaning, the upload and the header
+  // parse. `file` is already the OPTIMIZED file — every caller passes
+  // optimizeUpload(file) — so what is stored and measured is what is served.
+  //
+  // Its metadata goes first (ticket #291): a phone's photo carries the place it
+  // was taken, and `/images/*` serves the stored object to anyone. The routes
+  // validated the file, which reads it through, so null here is a caller that
+  // skipped `validateUpload()`: refused rather than stored as it came.
+  const stripped = stripImageMetadata(new Uint8Array(await file.arrayBuffer()));
+  if (!stripped) throw new Error(t('admin.media.error.type'));
+  const bytes = stripped.bytes;
+  await storage.put(key, exactBuffer(bytes), file.type);
+  const dimensions = readImageDimensions(bytes);
   try {
     return await createMediaRecord(db, {
       image_key: key,
       original_name: originalName,
       mime_type: file.type,
-      size_bytes: file.size,
+      size_bytes: bytes.byteLength,
       width: dimensions?.width ?? null,
       height: dimensions?.height ?? null,
     });
@@ -130,4 +144,11 @@ export async function uploadMedia(
     }
     throw err;
   }
+}
+
+/** The bytes as an ArrayBuffer of exactly their length, for `StorageProvider.put()`. */
+export function exactBuffer(bytes: Uint8Array): ArrayBuffer {
+  return bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+    ? (bytes.buffer as ArrayBuffer)
+    : (bytes.slice().buffer as ArrayBuffer);
 }

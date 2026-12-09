@@ -189,6 +189,7 @@ try {
     assert.equal(moved.height, 667);
     assert.equal(moved.source_key, oldKey, 'the key the catalogue derives from the original');
     assert.ok(moved.optimized_at);
+    assert.equal(moved.metadata, 'clean', 'the new file is stored without metadata (ticket #291)');
     assert.equal(isOptimizable(moved, MAX_WIDTH), false);
 
     // The bucket holds the new file, a real WebP of that size, and not the old.
