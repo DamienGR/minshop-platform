@@ -4,6 +4,7 @@ import { toMinorUnits } from '../../money';
 import { toGrams, type WeightUnit } from '../shipping/weight';
 import { withPublicId } from '../ids/publicId.ts';
 import { t } from '../i18n/index.ts';
+import { countStock, readShownStock } from './stockCount.ts';
 
 /** A purchasable variant (the SKU/inventory unit). A product has 0 or N. */
 export interface ProductVariant {
@@ -223,13 +224,14 @@ export async function createVariant(
   await touchProduct(db, productId);
 }
 
+/** `stock: null` leaves the stock as it is, as `updateProduct()` does (ticket #292). */
 export async function updateVariant(
   db: D1Database,
   id: number,
   v: {
     label: string;
     price_cents: number;
-    stock: number;
+    stock: number | null;
     sku: string | null;
     image_id?: number | null;
     weight_grams?: number | null;
@@ -237,7 +239,7 @@ export async function updateVariant(
 ): Promise<void> {
   await db
     .prepare(
-      `UPDATE product_variants SET label = ?, price_cents = ?, stock = ?, sku = ?, image_id = ?, weight_grams = ? WHERE id = ?`,
+      `UPDATE product_variants SET label = ?, price_cents = ?, stock = COALESCE(?, stock), sku = ?, image_id = ?, weight_grams = ? WHERE id = ?`,
     )
     .bind(v.label, v.price_cents, v.stock, v.sku, v.image_id ?? null, v.weight_grams ?? null, id)
     .run();
@@ -310,7 +312,7 @@ export async function deleteExtra(db: D1Database, id: number): Promise<void> {
  *
  *   variant_group_label                          → the group display name ("Size")
  *   v_id[], v_label[], v_price[], v_stock[],
- *   v_sku[], v_image[], v_weight[]               → one entry per variant row
+ *   v_stock_seen[], v_sku[], v_image[], v_weight[] → one entry per variant row
  *   v_remove[]                                   → variant ids to delete
  *   e_id[], e_label[], e_price[]                 → one entry per extra row
  *   e_remove[]                                   → extra ids to delete
@@ -348,13 +350,19 @@ export function validateVariantWeights(
   return null;
 }
 
+/** A variant whose stock moved while the form was open: not written (ticket #292). */
+export interface VariantStockConflict {
+  label: string;
+  current: number;
+}
+
 export async function applyVariantForm(
   db: D1Database,
   productId: number,
   form: FormData,
   currency: string,
   weightUnit: WeightUnit = 'g',
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; stockConflicts?: VariantStockConflict[] }> {
   const str = (name: string) => form.getAll(name).map((v) => String(v));
   const ids = (name: string) =>
     new Set(form.getAll(name).map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0));
@@ -398,6 +406,9 @@ export async function applyVariantForm(
   const vLabels = str('v_label');
   const vPrices = str('v_price');
   const vStocks = str('v_stock');
+  // The stock each existing row showed when the form opened (ticket #292).
+  const vStocksSeen = str('v_stock_seen');
+  const stockConflicts: VariantStockConflict[] = [];
   const vSkus = str('v_sku');
   const vImages = str('v_image');
   const vWeights = str('v_weight');
@@ -417,8 +428,17 @@ export async function applyVariantForm(
     if (Number.isInteger(id) && id > 0) {
       if (!label) continue; // a cleared label on an existing row → ignore (use Remove to delete)
       const v = await getVariant(db, id);
-      if (v && v.product_id === productId) await updateVariant(db, id, fields);
+      if (!v || v.product_id !== productId) continue;
+      // Counted, never written back (ticket #292). A row without the value it
+      // showed comes from a page opened before the rule: written as it was.
+      const shown = readShownStock(vStocksSeen[i]);
+      await updateVariant(db, id, { ...fields, stock: shown === null ? fields.stock : null });
+      if (shown !== null) {
+        const counted = await countStock(db, { kind: 'variant', id }, shown, fields.stock);
+        if (counted.status === 'conflict') stockConflicts.push({ label, current: counted.current });
+      }
     } else if (label) {
+      // A new variant had no stock to show: created with the one typed.
       await createVariant(db, productId, fields);
     }
   }
@@ -445,7 +465,7 @@ export async function applyVariantForm(
       await createExtra(db, productId, fields);
     }
   }
-  return {};
+  return stockConflicts.length > 0 ? { stockConflicts } : {};
 }
 
 /** Decrement a variant's stock (clamped at 0) — the variant is the inventory unit. */

@@ -51,6 +51,8 @@ Pour supprimer une option dont dépend un champ, remettez d’abord ce champ sur
 ### Stock et livraison
 
 - Le stock baisse à chaque commande. À 0, le produit ne peut plus être commandé.
+- Le stock baisse dès qu’un client passe au paiement, et remonte si le panier est abandonné. Enregistrer la fiche ne touche au stock que si vous l’avez changé : corriger la description, le prix ou une photo laisse le stock tel que les ventes l’ont fait.
+- Si vous changez un stock et qu’une vente ou un panier l’a fait bouger pendant que la fiche était ouverte, ce stock n’est pas enregistré, le reste de la fiche l’est. La fiche revient avec un message qui donne le stock actuel, par exemple « il est maintenant de 4 ». Vérifiez-le, saisissez de nouveau le bon nombre, puis enregistrez. Il en va de même pour le stock de chaque variante.
 - Le **Poids** est celui de l’article emballé. Il est obligatoire quand toutes vos zones de livraison facturent au poids.
 - Pour un produit qui ne s’envoie pas, comme une carte cadeau, décochez **Nécessite une livraison**.
 

@@ -4523,3 +4523,22 @@ compte. Reste, avant l'été 2027 : les acheteurs professionnels (facture
 électronique obligatoire au 1er septembre 2027) et l'export des agrégats de
 l'e-reporting ; la mention de franchise du Code des impositions sur les biens
 et services (1er janvier 2027), en ticket à part.
+
+### 13.39 Le stock qu'une vente a pris (ticket #292)
+
+Relevé le 2026-12-09, pendant le cadrage de l'administration au téléphone
+(#290, ADR 0037) : une fiche produit enregistrée pendant qu'une vente ou un
+panier prenait une unité réécrivait le stock qu'elle avait affiché, et rendait
+l'unité.
+
+- la fiche envoie le stock qu'elle a affiché (`stock_seen`, `v_stock_seen[]`
+  pour chaque variante) ; un stock inchangé n'est pas écrit ; un stock changé
+  l'est par `UPDATE … SET stock = ? WHERE id = ? AND stock = ?` ;
+- en conflit, le reste de la fiche est enregistré, pas le stock : la fiche
+  revient avec un message qui donne le stock du moment, pour le produit et
+  pour chaque variante ; une variante nouvelle est créée avec son stock ;
+- une seule fonction, `countStock()` (`features/products/stockCount.ts`), que
+  le geste « compter » de #290 reprendra ; `test/integration/stock-count.mjs`
+  la tient sur le Worker construit, vente et panier réels ;
+- l'outil `update_product` du serveur MCP écrit encore le stock qu'on lui donne
+  (ADR 0007, hors du ticket).

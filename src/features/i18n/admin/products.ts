@@ -84,6 +84,9 @@ export const products = {
   'admin.products.error.weightPrecision': 'Le poids comporte trop de décimales pour l’unité {unite}.',
   'admin.products.error.weightOverLimit': 'Le poids dépasse la limite d’un envoi en colis.',
   'admin.products.error.weightNotNumber': 'Le poids doit être un nombre.',
+  // Le stock a bougé pendant que la fiche était ouverte (ticket #292) : le reste est enregistré, pas ce stock.
+  'admin.products.error.stockChanged': 'Le stock a changé pendant votre modification (une vente ou un panier en cours) : il est maintenant de {stock}. Vérifiez-le et enregistrez à nouveau.',
+  'admin.products.error.variantStockChanged': 'Le stock de la variante « {variante} » a changé pendant votre modification (une vente ou un panier en cours) : il est maintenant de {stock}. Vérifiez-le et enregistrez à nouveau.',
   'admin.products.error.variantRow': 'Variante {numero} : {erreur}',
   'admin.products.error.fileEmpty': 'Le fichier à livrer est vide.',
   'admin.products.error.fileTooLarge': 'Le fichier à livrer ne doit pas dépasser 25 Mo.',

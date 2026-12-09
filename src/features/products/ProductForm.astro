@@ -126,6 +126,8 @@ const seoFallbackDescription =
     <div>
       <label class="block text-sm font-medium" for="stock">{t('admin.products.form.stock')}</label>
       <input id="stock" name="stock" type="number" step="1" min="0" value={product?.stock ?? 0} class={inputClass} />
+      {/* The stock as shown: a save writes the typed one only if it still holds (ticket #292). */}
+      {product && <input type="hidden" name="stock_seen" value={product.stock} />}
     </div>
   </div>
 
