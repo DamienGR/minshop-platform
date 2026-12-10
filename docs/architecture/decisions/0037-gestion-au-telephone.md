@@ -1,8 +1,8 @@
 # ADR 0037 — La gestion au téléphone, une section de l'administration installable
 
-- **Statut** : Proposé
+- **Statut** : Accepté (fusion de la PR #295 par Damien, le 2026-12-10)
 - **Date** : 2026-12-09
-- **Jalon** : après le pilote ; aucun des jalons 0 à 10
+- **Jalon** : après le pilote (plan §13.41) ; aucun des jalons 0 à 10
 
 ## Contexte
 
