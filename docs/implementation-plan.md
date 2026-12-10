@@ -4638,3 +4638,28 @@ Reste la recette sur appareil, que la porte des navigateurs (Chromium) ne
 remplace pas : un iPhone (Safari et page installée) et un Android (Chrome et
 page installée), avec la liste de l'ADR. Les notes de la prochaine version le
 mentionnent (« ## Guide administrateur » : le nouveau chapitre Mobile).
+
+### 13.42 Le poids lu dans l'unité de la boutique (ticket #297)
+
+Relevé le 2026-12-10, pendant #290 : les deux routes de la fiche produit du
+bureau (`/api/admin/products`, `/api/admin/products/:id`) lisaient les réglages
+dans `locals.settings`, que le middleware ne charge que pour les documents,
+jamais sous `/api/`. Elles lisaient donc le poids en grammes et ne voyaient que
+les zones du build. Dans une boutique réglée en kg, une fiche de 1 200 g,
+affichée « 1.2 », était refusée à l'enregistrement ; « 1 » était enregistré
+comme 1 g. Une boutique en grammes, le cas par défaut, ne voyait rien.
+
+- les deux routes lisent les réglages elles-mêmes quand le middleware ne les a
+  pas chargés (`locals.settings ?? getStoreSettings()`), comme la route des
+  virements et celle de la mise en vente au téléphone : une lecture D1 par
+  enregistrement de fiche, aucune pour la vitrine ;
+- le poids du produit et celui de chaque variante sont lus dans l'unité des
+  Réglages, et « poids obligatoire » suit les zones d'Admin → Livraison ;
+- `test/integration/product-weight.mjs` le tient sur le Worker construit : une
+  boutique en kg, une fiche enregistrée telle qu'ouverte, une saisie « 1 », une
+  variante, une création, une zone au poids qui n'existe que dans les réglages.
+  Sans le correctif, sept de ses neuf contrôles échouent.
+
+Aucune migration, aucun écran changé. Une fiche enregistrée avant le correctif
+dans une boutique hors grammes a pu garder un poids faux (« 1 » kg devenu 1 g) :
+à revoir dans Produits, où le poids s'affiche dans l'unité de la boutique.
