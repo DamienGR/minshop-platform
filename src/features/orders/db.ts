@@ -469,21 +469,32 @@ export async function listOrderItems(db: D1Database, orderId: number): Promise<O
 }
 
 export interface OrderItemWithImage extends OrderItem {
+  /** The line's photo: its variant's when the variant has one, else the product's. */
   image_key: string | null;
   /** The product's prefixed public ID; null when the product row is gone. */
   product_public_id: string | null;
 }
 
-/** Line items joined to the product's current image_key + public ID (emails, admin). */
+/**
+ * Line items joined to their current photo + the product's public ID (emails,
+ * admin). A line that sold a variant with its own photo shows that photo, the
+ * one the storefront showed when the buyer chose it (ticket #299); any other
+ * line, or a variant or photo since removed, falls back to the product's
+ * primary. The variant and its photo must still belong to the line's product,
+ * as the storefront's card reads them (`cardVariants.ts`). Both joins are on a
+ * primary key: one row each per line, whatever the catalogue holds.
+ */
 export async function listOrderItemsWithImages(
   db: D1Database,
   orderId: number,
 ): Promise<OrderItemWithImage[]> {
   const { results } = await db
     .prepare(
-      `SELECT oi.*, p.image_key, p.public_id AS product_public_id
+      `SELECT oi.*, COALESCE(vi.image_key, p.image_key) AS image_key, p.public_id AS product_public_id
          FROM order_items oi
          LEFT JOIN products p ON p.id = oi.product_id
+         LEFT JOIN product_variants v ON v.id = oi.variant_id AND v.product_id = oi.product_id
+         LEFT JOIN product_images vi ON vi.id = v.image_id AND vi.product_id = v.product_id
         WHERE oi.order_id = ? ORDER BY oi.id`,
     )
     .bind(orderId)
