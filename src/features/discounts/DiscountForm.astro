@@ -3,6 +3,7 @@ import { currencyDecimals, currencySymbol, toMajorUnits } from '../../money';
 import { formatNumber } from '../i18n/format';
 import { t } from '../i18n';
 import { DISCOUNT_CODE_MAX_LENGTH, type DiscountCode } from './code';
+import { DISCOUNT_NOTE_MAX_LENGTH } from './form';
 
 /**
  * The promo form of Admin → Codes promo (ADR 0033), for a new code and an
@@ -73,6 +74,18 @@ const symbol = currencySymbol(currency);
       class={`${inputClass} font-mono uppercase`}
     />
     <p class="mt-1 text-xs text-faint">{t('admin.discounts.field.codeHint')}</p>
+  </div>
+
+  <div>
+    <label class="block text-sm font-medium" for="note">{t('admin.discounts.field.note')}</label>
+    <textarea
+      id="note"
+      name="note"
+      rows="3"
+      maxlength={DISCOUNT_NOTE_MAX_LENGTH}
+      aria-describedby="note-hint"
+      class={inputClass}>{code?.note ?? ''}</textarea>
+    <p id="note-hint" class="mt-1 text-xs text-faint">{t('admin.discounts.field.noteHint')}</p>
   </div>
 
   <div>

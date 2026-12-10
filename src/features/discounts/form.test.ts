@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseDiscountForm } from './form';
+import { DISCOUNT_NOTE_MAX_LENGTH, normalizeDiscountNote, parseDiscountForm } from './form';
 
 function form(fields: Record<string, string>): FormData {
   const data = new FormData();
@@ -22,8 +22,30 @@ describe('parseDiscountForm', () => {
         ends_on: null,
         max_uses: null,
         active: 1,
+        note: null,
       },
     });
+  });
+
+  it('reads the internal note, line breaks kept (ticket #301)', () => {
+    const parsed = parse({ ...base, note: '  Influenceuse Studio Lin\r\n\r\n\r\nNewsletter de décembre   \r\n' });
+    expect('data' in parsed && parsed.data.note).toBe('Influenceuse Studio Lin\n\nNewsletter de décembre');
+  });
+
+  it('reads an empty note as none, so emptying the field removes it', () => {
+    for (const note of ['', '   ', '\r\n\n']) {
+      const parsed = parse({ ...base, note });
+      expect('data' in parsed && parsed.data.note).toBeNull();
+    }
+  });
+
+  it('counts the note in characters, and refuses it past the limit rather than cut it', () => {
+    const full = 'é'.repeat(DISCOUNT_NOTE_MAX_LENGTH);
+    expect('data' in parse({ ...base, note: full })).toBe(true);
+    // An emoji is two UTF-16 units: still one character for the merchant.
+    expect('data' in parse({ ...base, note: '🎄'.repeat(DISCOUNT_NOTE_MAX_LENGTH) })).toBe(true);
+    const over = parse({ ...base, note: `${full}!` });
+    expect('error' in over && over.error).toBe(`La note interne ne doit pas dépasser ${DISCOUNT_NOTE_MAX_LENGTH} caractères.`);
   });
 
   it('draws a code when the field is left empty', () => {
@@ -79,5 +101,16 @@ describe('parseDiscountForm', () => {
   ])('refuses %j', (fields, message) => {
     const parsed = parse({ ...base, ...fields });
     expect('error' in parsed && parsed.error).toContain(message);
+  });
+});
+
+describe('normalizeDiscountNote', () => {
+  it('composes accents, so a note counts as the merchant typed it', () => {
+    expect(normalizeDiscountNote('Noe\u0308l')).toBe('Noël');
+  });
+
+  it('reads anything but text as no note', () => {
+    expect(normalizeDiscountNote(null)).toBeNull();
+    expect(normalizeDiscountNote(undefined)).toBeNull();
   });
 });

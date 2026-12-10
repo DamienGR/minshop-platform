@@ -4443,7 +4443,8 @@ Reste #277 et #283, qui attendent des décisions.
 
 Suite de l'audit du 2026-11-28 : Damien a demandé le 2026-11-30 de traiter
 les tickets #277 à #282. Aucun des jalons 0 à 10 n'avance. Deux migrations,
-0066 et 0067. La seconde moitié de #281 est au §13.36 (v0.15.0).
+0066 et 0067, livrées dans le socle v0.15.0 avec la seconde moitié de #281
+(§13.36).
 
 - #280 : llms.txt et `/api/products` disent le prix de la fiche, le plus bas
   des variantes, avec « from » (llms.txt) ou `price_varies` (JSON) quand il
@@ -4530,8 +4531,9 @@ Le lot suivant, le 2026-12-09 (sans migration) :
   reviennent sans date d'archivage, et le cron les réécrit dans le bucket de
   la boutique restaurée, ce qui emporte l'archive vers un autre compte.
 
-Avant d'allumer le module dans une production : un spécimen (préproduction)
-relu par son expert-comptable. Reste, avant l'été 2027 : les acheteurs
+Les deux lots sont livrés dans le socle v0.15.0, éteints par défaut. Avant
+d'allumer le module dans une production : un spécimen (préproduction) relu
+par son expert-comptable. Reste, avant l'été 2027 : les acheteurs
 professionnels (facture électronique obligatoire au 1er septembre 2027) et
 l'export des agrégats de l'e-reporting ; la mention de franchise du Code des
 impositions sur les biens et services (1er janvier 2027), en ticket à part ;
@@ -4555,6 +4557,8 @@ l'unité.
   la tient sur le Worker construit, vente et panier réels ;
 - l'outil `update_product` du serveur MCP écrit encore le stock qu'on lui donne
   (ADR 0007, hors du ticket).
+
+Livré dans le socle v0.15.0.
 
 ### 13.40 Le lieu où une photo a été prise (ticket #291)
 
@@ -4589,8 +4593,8 @@ Préalable à #290, où les photos de téléphone deviennent la règle.
   elle peut y répondre jusqu'à éviction, servie `immutable`, mais plus aucune
   page ne la nomme.
 
-Les notes de la prochaine version le mentionnent (« ## Guide administrateur » :
-le chapitre Médias).
+Livré dans le socle v0.15.0, dont les notes le mentionnent (« ## Guide
+administrateur » : le chapitre Médias).
 
 ### 13.41 La gestion au téléphone (ticket #290)
 
@@ -4637,8 +4641,9 @@ accepte l'ADR. Aucun des jalons 0 à 10 n'avance, et aucune migration.
 
 Reste la recette sur appareil, que la porte des navigateurs (Chromium) ne
 remplace pas : un iPhone (Safari et page installée) et un Android (Chrome et
-page installée), avec la liste de l'ADR. Les notes de la prochaine version le
-mentionnent (« ## Guide administrateur » : le nouveau chapitre Mobile).
+page installée), avec la liste de l'ADR. Livré dans le socle v0.15.0, dont les
+notes le mentionnent (« ## Guide administrateur » : le nouveau chapitre
+Mobile) et demandent de ne pas l'annoncer à un commerçant avant cette recette.
 
 ### 13.42 Le poids lu dans l'unité de la boutique (ticket #297)
 
@@ -4664,6 +4669,7 @@ comme 1 g. Une boutique en grammes, le cas par défaut, ne voyait rien.
 Aucune migration, aucun écran changé. Une fiche enregistrée avant le correctif
 dans une boutique hors grammes a pu garder un poids faux (« 1 » kg devenu 1 g) :
 à revoir dans Produits, où le poids s'affiche dans l'unité de la boutique.
+Livré dans le socle v0.15.0.
 
 ### 13.43 La photo de la variante commandée (ticket #299)
 
@@ -4694,7 +4700,8 @@ commerçant, montraient pourtant la photo principale du produit, et la section
 
 Aucune migration. C'est la photo actuelle de la variante, pas celle du jour de
 la vente, comme pour la photo du produit jusqu'ici : changer la photo d'une
-variante change celle des commandes passées dans l'admin.
+variante change celle des commandes passées dans l'admin. Livré dans le socle
+v0.15.0.
 
 ### 13.44 L'adresse de chaque variante (ticket #278)
 
@@ -4729,4 +4736,41 @@ Tenu par `test/storefront/productDetailLoader.test.ts` (variante nommée,
 `test/storefront/productDetail.test.ts` (la marque de la case) et
 `test/browser/product-gallery.spec.mjs` (la fiche ouverte sur Medium, sa photo,
 son prix, sa canonique). Aucune migration. Les thèmes n'ont rien à changer : le
-formulaire d'achat est celui du socle.
+formulaire d'achat est celui du socle. Livré dans le socle v0.15.0.
+
+### 13.45 La note interne d'un code promo (ticket #301)
+
+Demandé le 2026-12-10 par Damien : pouvoir écrire une note interne en créant
+un code promo, affichée sur l'écran de modification du code et, dans la liste
+d'Admin → Codes promo, dans une infobulle au survol d'une icône « i ». Un code
+dit ce qu'il retire, pas pourquoi il existe : le partenaire à qui il a été
+remis, l'opération qui l'annonce. Aucun des jalons 0 à 10 n'avance.
+
+- migration 0070 : `discount_codes.note`, du texte, NULL pour aucune note ;
+  les codes existants n'en ont pas ;
+- le formulaire du code (création, carte cadeau, modification) a un champ
+  « Note interne », juste sous le code : la note s'y lit et s'y change, et un
+  champ vidé l'efface. Elle est gardée comme tapée, retours à la ligne
+  compris (NFC, espaces de fin de ligne et lignes vides en série retirés) ;
+  au-delà de 500 caractères, elle est refusée, jamais coupée ;
+- dans la liste, un code qui a une note porte un bouton « i » à côté de son
+  nom (`aria-label` « Note interne », `aria-describedby` vers la note) : la
+  note s'ouvre au survol ou au focus, en CSS ; un clic donne le focus, ce que
+  Safari ne fait pas pour un bouton, de sorte qu'une touche l'ouvre au
+  téléphone, et Échap la referme. La bulle est positionnée hors de la boîte
+  qui fait défiler le tableau (`sm:overflow-x-auto`), qui la couperait sur
+  la dernière ligne ; un petit script la place sous son « i », même quand le
+  tableau a défilé de côté ;
+- la note ne quitte pas l'administration : aucune page de la boutique, aucune
+  étape de la commande, aucun e-mail ne l'écrit. Le guide (Codes promo) dit
+  où l'écrire et où la lire.
+
+Tenu par `src/features/discounts/form.test.ts` (normalisation, note vide,
+limite comptée en caractères) et `test/integration/discount-codes.mjs` : la
+note enregistrée, échappée dans le formulaire et dans la bulle de la liste,
+reliée à son « i », absente des codes sans note, une note trop longue
+refusée sans toucher la précédente, et rien dans le panier ni sur la page de
+la commande payée avec le code ; `test/browser/admin-discount-note.spec.mjs` :
+la bulle sous son « i », au survol, au focus et au toucher, dans la page sur
+un téléphone, sous son « i » quand le tableau a défilé de côté, et Échap.
+Livré dans le socle v0.15.0.

@@ -57,6 +57,9 @@ export const discounts = {
   'admin.discounts.field.maxUses': 'Nombre d’utilisations',
   'admin.discounts.field.maxUsesHint': 'Le nombre de commandes qui peuvent l’utiliser, toutes personnes confondues. 1 pour une carte cadeau. Vide : sans limite.',
   'admin.discounts.field.active': 'Actif',
+  'admin.discounts.field.note': 'Note interne',
+  'admin.discounts.field.noteHint':
+    'Pour l’équipe de la boutique : pourquoi ce code existe, à quel partenaire il a été remis, pour quelle opération. Les clients ne la voient jamais. Dans la liste, elle s’affiche au survol de l’icône « i » à côté du code.',
 
   // ─── Erreurs ───────────────────────────────────────────────────────────────────
   'admin.discounts.error.code': 'Le code ne doit contenir que des lettres, des chiffres et des tirets, de 3 à 32 caractères.',
@@ -68,4 +71,5 @@ export const discounts = {
   'admin.discounts.error.date': 'Une date n’est pas valide.',
   'admin.discounts.error.dates': 'La date de fin précède la date de début.',
   'admin.discounts.error.maxUses': 'Le nombre d’utilisations est un nombre entier, au moins 1.',
+  'admin.discounts.error.note': 'La note interne ne doit pas dépasser {max} caractères.',
 } satisfies Catalog;

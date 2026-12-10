@@ -17,6 +17,12 @@ import type { DiscountCodeFields } from './db.ts';
  */
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
+/**
+ * The internal note (ticket #301), in characters: a few lines on why the code
+ * exists. It shows in a tooltip of the list, where a letter has no place.
+ */
+export const DISCOUNT_NOTE_MAX_LENGTH = 500;
+
 function str(form: FormData, name: string): string {
   return String(form.get(name) ?? '').trim();
 }
@@ -26,6 +32,24 @@ function amount(raw: string, currency: string): number | null {
   if (raw === '') return null;
   const major = Number(raw.replace(/\s/g, '').replace(',', '.'));
   return Number.isFinite(major) && major >= 0 ? toMinorUnits(major, currency) : Number.NaN;
+}
+
+/**
+ * The note as it is kept: NFC, line endings as `\n`, trailing spaces and runs
+ * of blank lines gone, trimmed. Null when nothing is left. Too long is refused
+ * by the caller, never cut: the end of a note is often the date it was given.
+ */
+export function normalizeDiscountNote(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const text = raw
+    .normalize('NFC')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return text === '' ? null : text;
 }
 
 function day(raw: string): string | null | undefined {
@@ -73,6 +97,11 @@ export function parseDiscountForm(
     if (!Number.isInteger(maxUses) || maxUses < 1) return { error: t('admin.discounts.error.maxUses') };
   }
 
+  const note = normalizeDiscountNote(form.get('note'));
+  if (note != null && [...note].length > DISCOUNT_NOTE_MAX_LENGTH) {
+    return { error: t('admin.discounts.error.note', { max: DISCOUNT_NOTE_MAX_LENGTH }) };
+  }
+
   return {
     data: {
       code,
@@ -84,6 +113,7 @@ export function parseDiscountForm(
       max_uses: maxUses,
       // Unchecked checkboxes submit nothing: absence means switched off.
       active: form.get('active') != null ? 1 : 0,
+      note,
     },
   };
 }

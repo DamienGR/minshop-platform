@@ -9,7 +9,9 @@
  * Stripe coupon with Stripe's own field shut — and that the order carries it.
  * That a gift card's single use holds against a second checkout and against
  * two at once, that a basket the code pays in full is refused where nothing
- * can be paid, and that the JSON checkout reads and echoes it.
+ * can be paid, and that the JSON checkout reads and echoes it. That a code's
+ * internal note (ticket #301) shows in the admin, escaped, and nowhere a buyer
+ * looks.
  *
  * Run: node --experimental-strip-types test/integration/discount-codes.mjs
  * (after a build — `npm run verify` builds first.)
@@ -210,6 +212,35 @@ try {
     assert.equal((await codeRow('NOEL10'))?.value, 10);
   });
 
+  // The merchant's text, with what a template must escape, and the spacing the
+  // form normalizes (ticket #301).
+  const NOTE_TYPED = '  Remis à <b>Studio Lin</b> & co\r\n\r\n\r\nNewsletter de décembre  ';
+  const NOTE = 'Remis à <b>Studio Lin</b> & co\n\nNewsletter de décembre';
+  const NOTE_HTML = 'Remis à &lt;b&gt;Studio Lin&lt;/b&gt; &amp; co\n\nNewsletter de décembre';
+
+  await check('an internal note is saved, shown in the form, and behind the « i » of the list', async () => {
+    const row = await codeRow('NOEL10');
+    const fields = { code: 'NOEL10', kind: 'percent', value: '10', active: 'on' };
+    const saved = await adminPost(`/api/admin/discounts/${row.public_id}`, { ...fields, note: NOTE_TYPED });
+    assert.equal(saved.status, 303);
+    assert.equal((await codeRow('NOEL10')).note, NOTE);
+
+    const form = await (await adminGet(`/admin/discounts/${row.public_id}/edit`)).text();
+    assert.ok(form.includes(`>${NOTE_HTML}</textarea>`), 'the edit form does not show the note, escaped');
+
+    const list = await (await adminGet('/admin/discounts')).text();
+    const tooltip = new RegExp(`aria-describedby="note-${row.public_id}"[\\s\\S]*?id="note-${row.public_id}" role="tooltip"`);
+    assert.match(list, tooltip, 'the « i » does not point at the note');
+    assert.ok(list.includes(`>${NOTE_HTML}</span>`), 'the list does not carry the note, escaped');
+    assert.ok(!list.includes('<b>Studio'), 'the note was written out as markup');
+    assert.equal((list.match(/<span[^>]*\brole="tooltip"/g) ?? []).length, 1, 'a code without a note has an « i »');
+
+    const tooLong = await adminPost(`/api/admin/discounts/${row.public_id}`, { ...fields, note: 'x'.repeat(501) });
+    const error = new URL(tooLong.headers.get('location'), ORIGIN).searchParams.get('error');
+    assert.equal(error, t('admin.discounts.error.note', { max: 500 }));
+    assert.equal((await codeRow('NOEL10')).note, NOTE, 'a refused note replaced the saved one');
+  });
+
   console.log('Le panier');
 
   await check('an unknown code is refused, and the URL never repeats it', async () => {
@@ -230,6 +261,7 @@ try {
     assert.ok(html.includes('Remise (NOEL10)'), 'the cart shows no discount line');
     assert.ok(html.includes('4,50'), 'the cart does not show 10 % of 45,00 €');
     assert.match(html, /name="discount_code"[^>]*value="NOEL10"|value="NOEL10"[^>]*name="discount_code"/);
+    assert.ok(!html.includes('Studio Lin'), 'the cart shows the merchant’s internal note');
   });
 
   await check('a code under its minimum says the minimum, and the cart says it under the field', async () => {
@@ -269,7 +301,9 @@ try {
     const order = await lastOrder();
     assert.deepEqual([order.discount_cents, order.discount_code], [450, 'NOEL10']);
     assert.equal(order.discount_code_id, (await codeRow('NOEL10')).id);
-    assert.ok((await (await get(orderPage)).text()).includes('Remise (NOEL10)'), 'the order page does not name the code');
+    const confirmation = await (await get(orderPage)).text();
+    assert.ok(confirmation.includes('Remise (NOEL10)'), 'the order page does not name the code');
+    assert.ok(!confirmation.includes('Studio Lin'), 'the order page shows the merchant’s internal note');
     const admin = await (await adminGet(`/admin/orders/${order.public_id}`)).text();
     assert.ok(admin.includes('NOEL10'), 'the admin order page does not name the code');
     const list = await (await adminGet('/admin/discounts')).text();
