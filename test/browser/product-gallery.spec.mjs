@@ -76,6 +76,19 @@ test('la fiche s’ouvre sur la première photo, même quand la variante cochée
   await expect(price(page)).toHaveText(/24,00/);
 });
 
+// Ticket #278: the address each variant's offer gives search engines opens the
+// page on that variant, its photo and its price. serve.mjs gives Medium
+// (`var_m3d0000000`) the third photo.
+test('l’adresse d’une variante ouvre la fiche sur elle, sa photo et son prix', async ({ page }) => {
+  await page.goto(`/products/${FIXTURE.gallery.slug}?variant=var_m3d0000000`);
+  await settle(page);
+  await expect(page.getByRole('radio', { name: /Medium/ })).toBeChecked();
+  expect(await resting(page)).toBe(2);
+  await expect(price(page)).toHaveText(/26,00/);
+  // The page stays one page: its canonical address has no variant.
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new RegExp(`/products/${FIXTURE.gallery.slug}$`));
+});
+
 test('la galerie suit la variante choisie, pas une option cochée', async ({ page }) => {
   await page.goto(`/products/${FIXTURE.gallery.slug}`);
   await settle(page);

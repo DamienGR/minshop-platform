@@ -260,8 +260,14 @@ export interface StorefrontVariant {
   formattedPrice: string;
   priceCents: number;
   soldOut: boolean;
-  /** The first in-stock variant, pre-selected so the form is submittable. */
+  /** Pre-selected so the form is submittable: the one the page's address
+   *  names when it can be bought (`?variant=`, ticket #278), else the first
+   *  in stock. */
   defaultSelected: boolean;
+  /** Checked because the address named it: a choice, made by the link, so the
+   *  gallery opens on its photo, where it stays on the merchant's first one
+   *  for the first in stock. */
+  fromAddress: boolean;
   /** Gallery anchor to scroll to when this variant is chosen; '' when none. */
   imageAnchor: string;
 }

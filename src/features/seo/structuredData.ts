@@ -180,6 +180,9 @@ export interface ProductVariantInput {
   sku: string;
   /** Absolute URL of the variant's own photo, or null to show the product's. */
   image: string | null;
+  /** The address that opens the page on this variant (`?variant=var_…`):
+   *  Google asks each variant of a one-page group for its own (ticket #278). */
+  url: string;
   offer: OfferInput;
 }
 
@@ -289,7 +292,12 @@ function returnPolicyFor(input: ProductStructuredInput, defined: Set<string>): J
   return node ? once(defined, node) : null;
 }
 
-function offerNode(input: ProductStructuredInput, offer: OfferInput, defined: Set<string>): JsonLd {
+function offerNode(
+  input: ProductStructuredInput,
+  offer: OfferInput,
+  defined: Set<string>,
+  url = input.url,
+): JsonLd {
   const shipping = shippingDetails(input, offer, defined);
   const returns = returnPolicyFor(input, defined);
   return {
@@ -301,7 +309,7 @@ function offerNode(input: ProductStructuredInput, offer: OfferInput, defined: Se
     price: toMajorUnits(offer.priceCents, input.currency).toFixed(currencyDecimals(input.currency)),
     priceCurrency: input.currency.toUpperCase(),
     availability: offer.available ? `${SCHEMA}/InStock` : `${SCHEMA}/OutOfStock`,
-    url: input.url,
+    url,
     itemCondition: `${SCHEMA}/NewCondition`,
     seller: { '@id': organizationId(input.origin) },
     ...(shipping.length > 0 ? { shippingDetails: oneOrMany(shipping) } : {}),
@@ -315,6 +323,11 @@ function offerNode(input: ProductStructuredInput, offer: OfferInput, defined: Se
  * its price, its availability (« Papillons — épuisé » is said), its photo.
  * Google's merchant listings take this shape, and refuse an AggregateOffer
  * (ticket #278, Damien's choice).
+ *
+ * All the variants live on one page, so the group keeps the page's address
+ * and each offer names the address that opens the page on its variant: Google
+ * requires a one-page group to let each variant be preselected by its own URL,
+ * and reads that offer's price and photo there.
  */
 export function productStructuredData(input: ProductStructuredInput): JsonLd {
   const defined = new Set<string>();
@@ -347,7 +360,7 @@ export function productStructuredData(input: ProductStructuredInput): JsonLd {
         name: variant.name,
         sku: variant.sku,
         ...(image ? { image } : {}),
-        offers: offerNode(input, variant.offer, defined),
+        offers: offerNode(input, variant.offer, defined, variant.url),
       };
     }),
   };

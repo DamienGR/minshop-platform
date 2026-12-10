@@ -4463,7 +4463,8 @@ les tickets #277 à #282. Aucun des jalons 0 à 10 n'avance. Deux migrations,
 - #278 : `ProductGroup` et une `Offer` par variante, son prix, son stock, sa
   photo, au lieu de l'`AggregateOffer` du ticket (choix de Damien : les
   fiches de marchand de Google la refusent) ; toutes les photos de la
-  galerie ; pas de photo plutôt que l'image d'attente ;
+  galerie ; pas de photo plutôt que l'image d'attente ; l'adresse de chaque
+  variante est au §13.44 ;
 - #279 : le graphe `OnlineStore` + `WebSite` sur chaque page, `BreadcrumbList`
   sur les catégories et les fiches, `brand`, `sku`, `itemCondition` et
   `seller` sur chaque offre. Réglages → Référencement → Votre boutique dans
@@ -4694,3 +4695,38 @@ commerçant, montraient pourtant la photo principale du produit, et la section
 Aucune migration. C'est la photo actuelle de la variante, pas celle du jour de
 la vente, comme pour la photo du produit jusqu'ici : changer la photo d'une
 variante change celle des commandes passées dans l'admin.
+
+### 13.44 L'adresse de chaque variante (ticket #278)
+
+Relevé le 2026-12-10, en vérifiant les tickets #277 à #280 contre `main`
+(demande de Damien) : le `ProductGroup` du §13.37 donnait à l'offre de chaque
+variante l'adresse de la fiche, et la fiche cochait toujours la première
+variante en stock. Or Google exige d'un groupe dont les variantes partagent une
+page que chacune puisse y être présélectionnée par une adresse à elle, avec ses
+paramètres, et qu'elle y montre sa photo, son prix et sa disponibilité. Sans
+cela, l'offre « Papillons à 35 € » renvoie à une page qui affiche « Fleurs à
+30 € ».
+
+- `/products/<slug>?variant=var_…` coche la variante nommée quand elle se
+  vend ; une variante épuisée n'est jamais cochée (le formulaire enverrait ce
+  que personne ne peut acheter), ni celle d'un autre produit : la fiche est
+  alors celle de son adresse nue ;
+- la case cochée par l'adresse porte `data-from-address` : le script de la
+  fiche ouvre la galerie sur sa photo, quand celle de la première variante en
+  stock reste sur la première photo du commerçant (ticket #185) ; le prix
+  affiché suit la case cochée, comme avant ;
+- l'offre de chaque variante donne cette adresse (`variantHref()`), le groupe
+  garde celle de la fiche, et l'adresse canonique de la page reste sans
+  paramètre : une seule page pour le groupe, comme Google le demande ;
+- test des résultats enrichis de Google, le 2026-12-10 : un groupe à deux
+  variantes avec tous les réglages de Référencement donne cinq éléments
+  valides, et deux avertissements facultatifs, `transitTime` (§13.37) et la
+  `description` de chaque variante, laissée de côté pour ne pas répéter la
+  description du produit sur chaque variante.
+
+Tenu par `test/storefront/productDetailLoader.test.ts` (variante nommée,
+épuisée, inconnue, d'un autre produit ; l'adresse de chaque offre),
+`test/storefront/productDetail.test.ts` (la marque de la case) et
+`test/browser/product-gallery.spec.mjs` (la fiche ouverte sur Medium, sa photo,
+son prix, sa canonique). Aucune migration. Les thèmes n'ont rien à changer : le
+formulaire d'achat est celui du socle.

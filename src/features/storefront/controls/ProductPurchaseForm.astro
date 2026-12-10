@@ -27,6 +27,10 @@ import CustomFieldInput from './CustomFieldInput.astro';
  * would put the buyer's text in the URL, and URLs are what request logs keep;
  * the cost is a resubmit prompt if Back returns to /express.
  *
+ * The variant checked on load is the one the page's address names
+ * (`?variant=`, ticket #278), marked `data-from-address` so the page's script
+ * opens the gallery on its photo, or else the first in stock.
+ *
  * A personalisation field that goes with an extra (migration 0064) is drawn
  * under that extra's box, in a `[data-extra-choice]` group: base.css shows it
  * only while the box is ticked, with or without a script, and the product
@@ -71,6 +75,7 @@ const askedWith = (extra: StorefrontExtra) => model.customFields.filter((field) 
                       required
                       disabled={variant.soldOut}
                       checked={variant.defaultSelected}
+                      data-from-address={variant.fromAddress ? '' : undefined}
                       data-price={variant.priceCents}
                       data-image-id={variant.imageAnchor}
                       class="accent-brand"

@@ -11,7 +11,8 @@ import { displayPrice } from '../products/displayPrice';
 import { catalogPath } from '../settings/home';
 import { formatMoney } from '../../money';
 import { requirePublicId } from '../catalog/serialize';
-import { buildProductCard, productHref } from './productCard';
+import { parsePublicId } from '../ids/publicId';
+import { buildProductCard, productHref, VARIANT_PARAM, variantHref } from './productCard';
 import { customFieldName } from '../products/customization';
 import { readTags } from '../products/tags';
 import { resolveUnitWeight } from '../shipping/weight';
@@ -155,6 +156,14 @@ export async function loadProductDetail(
     return image ? requirePublicId(image.public_id, image.id, 'product image') : '';
   };
   const firstInStockIndex = variants.findIndex((v) => v.stock > 0);
+  // The variant the page's address names (`?variant=var_…`, ticket #278): the
+  // address each variant's offer gives search engines, which Google requires
+  // of a group whose variants share one page. Checked when it can be bought,
+  // so its price and photo are the page's; a sold-out one never is (the form
+  // would send an option nobody can buy), nor one of another product.
+  const named = parsePublicId(options.searchParams.get(VARIANT_PARAM), 'variant');
+  const namedIndex = named ? variants.findIndex((v) => v.public_id === named && v.stock > 0) : -1;
+  const selectedIndex = namedIndex >= 0 ? namedIndex : firstInStockIndex;
 
   const images: StorefrontGalleryImage[] = gallery.map((image, index) => {
     const hero = productImageSources(image.image_key, {
@@ -212,6 +221,10 @@ export async function loadProductDetail(
       name: `${product.name} — ${variant.label}`,
       sku: variant.sku || requirePublicId(variant.public_id, variant.id, 'variant'),
       image: variantPhoto(variant.image_id),
+      url: new URL(
+        variantHref(product.slug, requirePublicId(variant.public_id, variant.id, 'variant')),
+        options.origin,
+      ).href,
       offer: {
         priceCents: variant.price_cents,
         available: variant.stock > 0,
@@ -301,7 +314,8 @@ export async function loadProductDetail(
         formattedPrice: formatMoney(variant.price_cents, options.currency),
         priceCents: variant.price_cents,
         soldOut: variant.stock <= 0,
-        defaultSelected: index === firstInStockIndex,
+        defaultSelected: index === selectedIndex,
+        fromAddress: index === namedIndex,
         imageAnchor: galleryAnchor(variant.image_id),
       })),
       extras: extras.map((extra) => ({
