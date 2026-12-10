@@ -73,6 +73,15 @@ export function productHref(slug: string): string {
   return `/products/${slug}`;
 }
 
+/** The query parameter that opens a product page on one of its variants
+ *  (ticket #278): its `var_` public ID. */
+export const VARIANT_PARAM = 'variant';
+
+/** The page of a product, opened on one of its variants. */
+export function variantHref(slug: string, variantId: string): string {
+  return `${productHref(slug)}?${VARIANT_PARAM}=${encodeURIComponent(variantId)}`;
+}
+
 /**
  * A product row as a card. Throws on a row without a public ID, matching the
  * catalog serializers: that is a deploy-order bug, and failing loudly beats

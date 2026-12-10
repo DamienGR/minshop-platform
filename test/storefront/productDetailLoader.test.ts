@@ -316,6 +316,46 @@ describe('the product page’s own address', () => {
   });
 });
 
+// Ticket #278. Each variant's offer names the address that opens the page on
+// it: the page must then check that variant, or Google reads another price
+// and another photo there than the offer says.
+describe('the variant the page’s address names', () => {
+  const opened = async (query: string) => {
+    rows.variants = [
+      variant({ label: 'Small' }),
+      variant({ id: 8, public_id: 'var_bbbbbbbbbb', label: 'Medium', price_cents: 2600 }),
+      variant({ id: 9, public_id: 'var_cccccccccc', label: 'Large', price_cents: 2900, stock: 0 }),
+    ];
+    const loaded = await load({ searchParams: new URLSearchParams(query) });
+    if (loaded.status !== 'ok') throw new Error('not found');
+    return loaded.purchase.variants.map((v) => [v.label, v.defaultSelected, v.fromAddress]);
+  };
+
+  it('is the one checked, and the gallery is told it was chosen', async () => {
+    expect(await opened('variant=var_bbbbbbbbbb')).toEqual([
+      ['Small', false, false],
+      ['Medium', true, true],
+      ['Large', false, false],
+    ]);
+    // Read as the cart reads a public ID: case and spaces do not matter.
+    expect(await opened('variant=%20VAR_BBBBBBBBBB')).toEqual(await opened('variant=var_bbbbbbbbbb'));
+  });
+
+  it('leaves the first in stock checked when it names none, a sold-out one or another product’s', async () => {
+    const byDefault = [
+      ['Small', true, false],
+      ['Medium', false, false],
+      ['Large', false, false],
+    ];
+    expect(await opened('')).toEqual(byDefault);
+    // A sold-out option is never checked: the form would send what nobody can buy.
+    expect(await opened('variant=var_cccccccccc')).toEqual(byDefault);
+    expect(await opened('variant=var_zzzzzzzzzz')).toEqual(byDefault);
+    expect(await opened('variant=prod_k7m2qx8vn6')).toEqual(byDefault);
+    expect(await opened('variant=Medium')).toEqual(byDefault);
+  });
+});
+
 // Ticket #225. The page receives the theme's texts the shell received, read
 // once by middleware: the loader hands them on and reads none of its own.
 describe('the theme’s texts on the product page', () => {
@@ -422,6 +462,20 @@ describe('the product page’s structured data', () => {
       ['Sample Tee — Fleurs', 'TEE-F', 'https://shop.example.com/images/media/tee-back.jpg', '33.00', 'https://schema.org/InStock'],
       ['Sample Tee — Étoiles', 'var_cccccccccc', 'https://shop.example.com/images/media/tee.jpg', '35.00', 'https://schema.org/InStock'],
     ]);
+    // One page for the group, and an address of its own for each variant's
+    // offer, the one that opens the page on it: Google requires both of a
+    // group whose variants share a page.
+    expect(data.url).toBe('https://shop.example.com/products/sample-tee');
+    expect(data.hasVariant.map((v: Record<string, any>) => v.offers.url)).toEqual([
+      'https://shop.example.com/products/sample-tee?variant=var_aaaaaaaaaa',
+      'https://shop.example.com/products/sample-tee?variant=var_bbbbbbbbbb',
+      'https://shop.example.com/products/sample-tee?variant=var_cccccccccc',
+    ]);
+  });
+
+  it('keeps the page’s own address on the offer of a product without variants', async () => {
+    const data = await jsonLd();
+    expect(data.offers.url).toBe('https://shop.example.com/products/sample-tee');
   });
 
   it('says what one parcel costs, zone by zone, as the checkout would quote it (ticket #279)', async () => {

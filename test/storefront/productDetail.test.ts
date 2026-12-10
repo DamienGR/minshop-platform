@@ -57,6 +57,7 @@ const withOptions = (overrides: Partial<ProductPurchaseModel> = {}) =>
         priceCents: 2400,
         soldOut: false,
         defaultSelected: true,
+        fromAddress: false,
         imageAnchor: 'pimg_front0001',
       },
       {
@@ -66,6 +67,7 @@ const withOptions = (overrides: Partial<ProductPurchaseModel> = {}) =>
         priceCents: 2900,
         soldOut: true,
         defaultSelected: false,
+        fromAddress: false,
         imageAnchor: '',
       },
     ],
@@ -235,6 +237,18 @@ describe('the purchase form', () => {
     // unpurchasable option by default.
     expect(soldOut).not.toContain('checked');
     expect(soldOut).toContain('disabled');
+  });
+
+  it('marks the variant the page’s address named, and only that one (ticket #278)', async () => {
+    const model = withOptions();
+    const plain = await render(ProductPurchaseForm, { model });
+    expect(plain).not.toContain('data-from-address');
+
+    model.variants[0] = { ...model.variants[0], fromAddress: true };
+    const named = await render(ProductPurchaseForm, { model });
+    const radios = named.match(/<input[^>]*name="variant_id"[^>]*>/g) ?? [];
+    expect(radios.find((tag) => tag.includes('var_aaaaaaaaaa'))).toContain('data-from-address');
+    expect(radios.find((tag) => tag.includes('var_bbbbbbbbbb'))).not.toContain('data-from-address');
   });
 
   it('renders no purchase controls at all when sold out', async () => {
