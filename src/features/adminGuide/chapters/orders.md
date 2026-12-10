@@ -4,7 +4,7 @@ Les commandes de votre boutique. Une commande n’arrive ici qu’une fois payé
 
 ### Expédier une commande
 
-1. Ouvrez la commande : articles, adresse de livraison, et commentaire de l’acheteur s’il y en a un.
+1. Ouvrez la commande : articles avec leur photo (celle de la variante commandée, si elle en a une), adresse de livraison, et commentaire de l’acheteur s’il y en a un.
 2. Préparez et envoyez le colis.
 3. Dans **Expédition**, choisissez le **Transporteur** et saisissez le **N° de suivi**.
 4. Cliquez sur **Marquer comme expédiée**. Le client est prévenu par e-mail.

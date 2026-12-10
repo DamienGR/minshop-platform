@@ -4663,3 +4663,34 @@ comme 1 g. Une boutique en grammes, le cas par défaut, ne voyait rien.
 Aucune migration, aucun écran changé. Une fiche enregistrée avant le correctif
 dans une boutique hors grammes a pu garder un poids faux (« 1 » kg devenu 1 g) :
 à revoir dans Produits, où le poids s'affiche dans l'unité de la boutique.
+
+### 13.43 La photo de la variante commandée (ticket #299)
+
+Demandé le 2026-12-10 par Damien. Une variante peut nommer une des photos de
+son produit (migration 0018), que la fiche montre quand l'acheteur la choisit.
+Les deux e-mails de la commande, le récapitulatif de l'acheteur et l'alerte du
+commerçant, montraient pourtant la photo principale du produit, et la section
+« Articles » de la commande, dans l'admin, n'en montrait aucune.
+
+- `listOrderItemsWithImages()` donne à chaque ligne la photo de sa variante
+  quand elle en a une, sinon celle du produit. La variante et sa photo doivent
+  appartenir au produit de la ligne, comme la carte de la vitrine les lit
+  (`cardVariants.ts`) ; une variante ou une photo retirée depuis revient à la
+  photo principale. Deux jointures sur clé primaire : une ligne lue de plus par
+  table et par article, aucune sur l'historique ;
+- les deux e-mails n'ont pas changé : ils dessinaient déjà la photo que la
+  requête leur donne ;
+- « Articles » montre la vignette de chaque ligne (`ProductImage`, 40 px), comme
+  les listes de produits ; une ligne dont le produit a été supprimé montre
+  l'image par défaut, comme dans les e-mails ;
+- `test/integration/order-line-image.mjs` le tient sur le Worker construit :
+  sept lignes (variante avec et sans photo, sans variante, photo ou variante
+  d'un autre produit, variante supprimée, produit supprimé), les deux e-mails
+  passés par la file d'envoi, la page de la commande. Sans le correctif, quatre
+  de ses cinq contrôles échouent ;
+- le guide (Produits, Commandes) dit où se choisit la photo d'une variante et où
+  elle reparaît.
+
+Aucune migration. C'est la photo actuelle de la variante, pas celle du jour de
+la vente, comme pour la photo du produit jusqu'ici : changer la photo d'une
+variante change celle des commandes passées dans l'admin.

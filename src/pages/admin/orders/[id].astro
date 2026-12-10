@@ -25,6 +25,7 @@ import {
 } from '../../../features/shipping/boxtal/orderLabel.ts';
 import { shouldSendCustomerOrderEmail } from '../../../features/email/orderPolicy';
 import RefundPanel from '../../../features/refunds/RefundPanel.astro';
+import ProductImage from '../../../features/products/ProductImage.astro';
 import { formatWeight } from '../../../features/shipping/weight';
 import { parseOrderOrLegacyPublicId } from '../../../features/ids/publicId';
 import { t, type MessageKey } from '../../../features/i18n';
@@ -867,17 +868,29 @@ const willEmailCustomer =
         items.map((it) => (
           <tr class="border-b border-line">
             <td class="py-3 pr-4">
-              {it.product_public_id ? (
-                <a href={`/admin/products/${it.product_public_id}/edit`} class="text-accent hover:underline">
-                  {it.name}
-                </a>
-              ) : (
-                it.name
-              )}
-              {/* What the buyer typed — the text to embroider, engrave, print. */}
-              {parseCustomization(it.customization).map((entry) => (
-                <span class="mt-1 block break-words text-xs text-gray-600">{customizationText(entry)}</span>
-              ))}
+              {/* The photo of what was sold: the variant's, when it has one
+                  (ticket #299), as in the order's e-mails. */}
+              <div class="flex items-start gap-3">
+                <ProductImage
+                  imageKey={it.image_key}
+                  alt=""
+                  usage="thumbnail"
+                  class="h-10 w-10 shrink-0 rounded object-cover"
+                />
+                <div class="min-w-0">
+                  {it.product_public_id ? (
+                    <a href={`/admin/products/${it.product_public_id}/edit`} class="text-accent hover:underline">
+                      {it.name}
+                    </a>
+                  ) : (
+                    it.name
+                  )}
+                  {/* What the buyer typed — the text to embroider, engrave, print. */}
+                  {parseCustomization(it.customization).map((entry) => (
+                    <span class="mt-1 block break-words text-xs text-gray-600">{customizationText(entry)}</span>
+                  ))}
+                </div>
+              </div>
             </td>
             <td data-label={t('admin.orders.detail.items.unitPrice')} class="py-3 pr-4 tabular-nums">{formatPrice(it.price_cents, order.currency)}</td>
             <td data-label={t('admin.orders.detail.items.quantity')} class="py-3 pr-4 tabular-nums">{it.quantity}</td>

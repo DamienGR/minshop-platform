@@ -30,6 +30,7 @@ Les photos s’enregistrent toutes seules.
 
 - Une variante est un choix qui a son propre prix et son propre stock, comme une taille ou une couleur. Nommez le groupe (« Taille »), puis cliquez sur **Ajouter une variante** pour chaque choix.
 - Une option est une case à cocher qui ajoute un supplément au prix, comme un emballage cadeau. Cliquez sur **Ajouter une option**.
+- Une variante peut avoir sa photo : cliquez sur la vignette à gauche de la variante, puis choisissez une des photos du produit. La fiche du produit la montre quand l’acheteur choisit cette variante, et la commande aussi, dans ses e-mails et dans sa section **Articles**.
 
 Puis cliquez sur **Enregistrer les modifications**.
 

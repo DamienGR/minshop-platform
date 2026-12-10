@@ -23,9 +23,10 @@ import {
   type TotalRow,
 } from './layout';
 
-/** A 48px product thumbnail cell (absolute URL so email clients can fetch it).
- *  `new URL` resolves both an absolute image base (R2 domain) and the relative
- *  /images route against the site origin. */
+/** A 48px thumbnail cell of the line's photo, its variant's when it has one
+ *  (ticket #299, `listOrderItemsWithImages`), as an absolute URL so email
+ *  clients can fetch it. `new URL` resolves both an absolute image base (R2
+ *  domain) and the relative /images route against the site origin. */
 const thumbCell = (
   imageKey: string | null,
   baseUrl: string,
