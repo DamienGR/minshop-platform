@@ -4,7 +4,7 @@ import { sweepStaleNotifications } from './features/email/outbox';
 import { releaseExpiredReservations } from './features/orders/reservations';
 import { getSetting } from './features/settings/db';
 import { archivePendingInvoices } from './features/invoices/files.ts';
-import { issuePendingRefundDocuments } from './features/invoices/context';
+import { floorsReady, issuePendingRefundDocuments } from './features/invoices/context';
 import { getFileStorage } from './features/storage';
 import { logSafe } from './features/observability/logSafe.ts';
 
@@ -53,8 +53,11 @@ async function runScheduledSweeps(): Promise<void> {
     console.error('Scheduled notification sweep failed:', logSafe(err));
   }
 
-  // A refund whose credit note was not issued on the spot — the request that
-  // recorded it died first — gets it here (ADR 0036). It catches its errors.
+  // After a restore, the series pick up after the archive before anything is
+  // numbered (features/invoices/floors.ts); then a refund whose credit note was
+  // not issued on the spot — the request that recorded it died first — gets it
+  // here (ADR 0036). Both catch their errors.
+  await floorsReady();
   await issuePendingRefundDocuments();
 
   // Invoices and credit notes to copy into the private bucket (ADR 0036). Not

@@ -72,6 +72,14 @@ import { DISCOUNT_CODE_FIELD, discountLabel, settlesNothingDue } from '../featur
 import { checkDiscountCode, discountStillHolds } from '../features/discounts/db';
 import { discountFieldShown, discountsOn } from '../features/discounts/enabled';
 import DiscountCodeField from '../features/discounts/DiscountCodeField.astro';
+import { invoicingState } from '../features/invoices/context';
+import {
+  BILL_FIELDS,
+  BILL_OTHER_FIELD,
+  billingAddressOf,
+  carriedBillingFields,
+  readBillingDraft,
+} from '../features/invoices/billing';
 
 const cfg = getConfig();
 const isPost = Astro.request.method === 'POST';
@@ -111,6 +119,8 @@ const rail: InAppRail = (IN_APP_RAILS as readonly string[]).includes(requestedRa
   : 'lightning';
 if (!Astro.locals.settings || !isMethodEnabled(rail, Astro.locals.settings))
   return Astro.redirect('/cart', 303);
+// Read inside placeOrder(), where the check above no longer narrows it.
+const storeSettings = Astro.locals.settings;
 
 // Order lines: buy-now (product_id [+ variant/extras]) or the whole cart. All
 // selectors arrive as prefixed public IDs (prod_/var_/xtra_ — api/checkout.ts
@@ -215,9 +225,24 @@ const destinationChoices = shipsAnywhere
 // Weight (and whether shipping applies at all) always comes from the current D1
 // rows resolved above — never from the posted form.
 const shipment = shipmentWeightFor(lines);
+// The billing address (ADR 0036), asked while the shop issues invoices on the
+// rails whose provider asks none: Stripe's page asks its own, and the demo is
+// never invoiced. A delivered basket is billed to its delivery address unless
+// the buyer ticks « Adresse de facturation différente »; a basket that ships
+// nothing comes here for the billing address alone (api/checkout.ts), and its
+// address step places the order, with no rate after it.
+const billingOn =
+  invoicingState(Astro.locals.settings) === 'in_service' && rail !== 'stripe' && rail !== 'demo';
+const billingOnly = billingOn && !(effectiveShipping.enabled && shipment.shippingRequired);
+const bill = readBillingDraft(fld);
+const billOther = billingOn && !billingOnly && bill.other;
+const carriedBill = billOther ? carriedBillingFields(bill) : [];
+const billedTo = billOther ? billingAddressOf(bill) : null;
 // Asked with the address once the shop buys its labels from Boxtal, which
-// refuses one without it (features/shipping/recipient.ts).
-const askPhone = asksRecipientPhone(Astro.locals.settings.configuredSecrets, vaultReady());
+// refuses one without it (features/shipping/recipient.ts). Not for a bill.
+const askPhone = !billingOnly && asksRecipientPhone(Astro.locals.settings.configuredSecrets, vaultReady());
+// Where a billing address may be: anywhere, whatever the shop ships to.
+const addressChoices = billingOnly ? countryOptions() : destinationChoices;
 // Relay rates are quoted only here, the one surface that can let the shopper
 // pick a point, and only while Boxtal can both search the points and buy the
 // label (ADR 0020).
@@ -275,7 +300,7 @@ const editAddressHref = (() => {
 // With personalisation the way back is a post of this step's own form: the
 // buyer's text rides in its hidden fields, and the address typed comes back
 // filled in. A comment and a discount code go back the same way.
-const editAddressByPost = carryCustom.length > 0 || commentValue !== null || discount !== null;
+const editAddressByPost = carryCustom.length > 0 || commentValue !== null || discount !== null || billOther;
 const editAddressAction = `/checkout?${new URLSearchParams({ hop: 'start' })}`;
 
 /**
@@ -328,6 +353,159 @@ let relayOption: ShippingOption | null = null;
 // Back from the point step to the rates: the rate is chosen again.
 const changingRate = isSubmit && fld('change_rate') !== '';
 
+/**
+ * Place the order: claim its identity, hold the stock, hand it to the rail.
+ * The URL to send the buyer to, or null with the reason in `errors`. `chosen`
+ * is the rate (and `relayPoint` its point, `weightGrams` what it was priced
+ * at); null for a basket billed here that ships nothing.
+ */
+async function placeOrder(
+  chosen: ShippingOption | null,
+  relayPoint: RelayPoint | null,
+  weightGrams: number | null,
+): Promise<string | null> {
+  // Finalize: mint the invoice for subtotal + the chosen shipping (none for a
+  // basket billed here that ships nothing). Claim the order's public identity + guest credential BEFORE the
+  // provider handoff: the ord_ id ties reservation → pending payment →
+  // settled order, and the access token is the only thing guest URLs
+  // carry. Reservations keep using the ord_ public id.
+  const { publicId, accessToken } = await claimOrderIdentity(env.DB);
+  const reservedItems = reservationItems(lines);
+  const typedAddress = {
+    name: addr.name,
+    line1: addr.line1,
+    line2: addr.line2 || null,
+    city: addr.city,
+    state: addr.state || null,
+    postal: addr.postal,
+    country: addr.country,
+    ...(askPhone && { phone: addr.phone }),
+  };
+  // Without a delivery, the address typed is the billing one alone.
+  const shippingAddress = chosen ? typedAddress : null;
+  const billAddress = chosen ? (billOther ? billingAddressOf(bill) : null) : billingAddressOf(addr);
+  const reservationTtl =
+    rail === 'demo'
+      ? DEMO_CHECKOUT_TTL_SECONDS
+      : rail === 'stripe'
+        ? STRIPE_CHECKOUT_TTL_SECONDS + RESERVATION_EXPIRY_GRACE_SECONDS
+        : rail === 'bank_transfer'
+          ? holdSeconds(storeSettings.bankTransferDays)
+          : cfg.payments.lightning.invoiceExpiryMinutes * 60 + 5 * 60;
+  const reserved = await reserveInventory(
+    env.DB,
+    publicId,
+    reservedItems,
+    reservationTtl,
+    rail,
+    purgeStockProductCache,
+    undefined,
+    consentFor(terms, termsAccepted),
+    vatTerms(cfg.legal),
+    relayPoint,
+    // Stripe's webhook returns no address once its page asked none:
+    // the reservation carries this one to the order, and lets it go.
+    rail === 'stripe' ? shippingAddress : null,
+    commentValue,
+    discount,
+    billAddress,
+  );
+  if (!reserved) {
+    await deleteGuestAccessIfUnsettled(env.DB, publicId);
+    const codeGone = discount != null && !(await discountStillHolds(env.DB, discount.id));
+    errors.push(t(codeGone ? 'discount.error.gone' : 'checkout.error.stockGone'));
+  } else {
+    const itemsJson = JSON.stringify(
+      lines.map((l) => ({ id: l.product.id, v: l.variantId, q: l.qty, n: l.name, p: l.unitPriceCents })),
+    );
+    try {
+      // OpenNode, Demo, Stripe and the bank transfer reach their adapters with the rate ALREADY
+      // chosen, so they charge and snapshot the merchant's real configuration
+      // instead of ignoring shipping or guessing at the first option. A basket
+      // that ships nothing reaches every adapter, Lightning's included, with
+      // no rate and the e-mail typed here.
+      if (rail !== 'lightning' || !chosen) {
+        const provider = await getPaymentProvider(rail);
+        const result = await provider.createCheckout({
+          lineItems: lines.map((l) => ({
+            name: l.name,
+            amountCents: l.unitPriceCents,
+            currency,
+            quantity: l.qty,
+            // Shown by Stripe's page; the bitcoin rails ignore it.
+            imageUrl: new URL(productImageUrl(l.product.image_key, cfg.images.baseUrl), Astro.url.origin).href,
+            description: customizationSummary(l.customization),
+          })),
+          ...(discount && { discount: { code: discount.code, amountCents: discount.amountCents } }),
+          // Stripe-only, as api/checkout.ts sets it.
+          automaticTax: storeSettings.taxEnabled ?? cfg.tax.enabled,
+          successUrl: `${Astro.url.origin}/order/${accessToken}`,
+          cancelUrl: `${Astro.url.origin}/cart`,
+          orderItemsJson: itemsJson,
+          // Provider metadata NEVER carries the access token.
+          metadata: { public_id: publicId, reservation_id: publicId },
+          accessToken,
+          ...(chosen && shippingAddress
+            ? {
+                selectedShipping: {
+                  label: chosen.label,
+                  amountCents: chosen.amountCents,
+                  weightGrams,
+                  deliveryMethod: deliveryMethodOf(chosen),
+                  address: shippingAddress,
+                  email: addr.email,
+                  instructions: chosen.instructions ?? null,
+                },
+              }
+            : { customerEmail: addr.email }),
+        });
+        return result.url;
+      }
+      const minted = await mintLightningOrder(env.DB, await getLightningBackend(), {
+        origin: Astro.url.origin,
+        publicId,
+        accessToken,
+        currency,
+        subtotalCents,
+        discountCents,
+        shippingCents: chosen.amountCents,
+        shippingLabel: chosen.label,
+        shippingInstructions: chosen.instructions ?? null,
+        shippingWeightGrams: weightGrams,
+        deliveryMethod: deliveryMethodOf(chosen),
+        itemsJson,
+        email: addr.email,
+        shippingAddress: typedAddress,
+        reservationId: publicId,
+      });
+      if (!minted.payUrl) throw new Error('Lightning backend did not return a payment URL.');
+      return minted.payUrl;
+    } catch (error) {
+      // The Lightning node (e.g. LNbits) can be briefly unreachable. Free
+      // the whole claim — held stock AND the guest credential — and show
+      // a retryable message instead of a 500, so the shopper can try
+      // again or pick another method.
+      await releaseInventoryReservation(env.DB, publicId, purgeStockProductCache);
+      await deleteGuestAccessIfUnsettled(env.DB, publicId);
+      console.error(
+        JSON.stringify({
+          event: rail === 'lightning' ? 'lightning_invoice_failed' : 'checkout_create_failed',
+          rail,
+          // Stripe now receives the shopper's e-mail from here, and its
+          // refusals can quote it back (invariant 12).
+          message: logSafe(error),
+        }),
+      );
+      errors.push(
+        rail === 'lightning'
+          ? t('checkout.error.lightningUnavailable')
+          : t('checkout.error.railUnavailable'),
+      );
+    }
+  }
+  return null;
+}
+
 // Demo submits itself: the sample address on the first GET, no typing.
 const submitted = isSubmit || rail === 'demo';
 if (submitted) {
@@ -343,8 +521,20 @@ if (submitted) {
   // order on the address step, where its field is, rather than charging the
   // full price behind the buyer's back.
   if (codeError) errors.push(codeError);
+  if (billingOnly && !isCountryCode(addr.country)) errors.push(t('checkout.error.country'));
+  if (billOther && !billedTo) errors.push(t('checkout.error.billing'));
 
-  if (errors.length === 0) {
+  if (errors.length === 0 && billingOnly) {
+    // Nothing to deliver: the address step is the last, and places the order.
+    if (terms.required && !termsAccepted) {
+      errors.push(t('checkout.error.terms'));
+    } else if (discount && !settlesNothingDue(rail) && subtotalCents - discountCents <= 0) {
+      errors.push(t('discount.error.nothingToPay'));
+    } else {
+      const url = await placeOrder(null, null, null);
+      if (url) return Astro.redirect(url, 303);
+    }
+  } else if (errors.length === 0) {
     const relay = relayOn ? await getRelayPointSearch(env.DB) : null;
     const quote = quoteShipping(effectiveShipping, {
       subtotalCents,
@@ -457,135 +647,8 @@ if (submitted) {
         } else if (stage === 'relay') {
           // The point step renders below; nothing is reserved yet.
         } else {
-          // Finalize: mint the invoice for subtotal + the chosen shipping.
-          // Claim the order's public identity + guest credential BEFORE the
-          // provider handoff: the ord_ id ties reservation → pending payment →
-          // settled order, and the access token is the only thing guest URLs
-          // carry. Reservations keep using the ord_ public id.
-          const { publicId, accessToken } = await claimOrderIdentity(env.DB);
-          const reservedItems = reservationItems(lines);
-          const shippingAddress = {
-            name: addr.name,
-            line1: addr.line1,
-            line2: addr.line2 || null,
-            city: addr.city,
-            state: addr.state || null,
-            postal: addr.postal,
-            country: addr.country,
-            ...(askPhone && { phone: addr.phone }),
-          };
-          const reservationTtl =
-            rail === 'demo'
-              ? DEMO_CHECKOUT_TTL_SECONDS
-              : rail === 'stripe'
-                ? STRIPE_CHECKOUT_TTL_SECONDS + RESERVATION_EXPIRY_GRACE_SECONDS
-                : rail === 'bank_transfer'
-                  ? holdSeconds(Astro.locals.settings.bankTransferDays)
-                  : cfg.payments.lightning.invoiceExpiryMinutes * 60 + 5 * 60;
-          const reserved = await reserveInventory(
-            env.DB,
-            publicId,
-            reservedItems,
-            reservationTtl,
-            rail,
-            purgeStockProductCache,
-            undefined,
-            consentFor(terms, termsAccepted),
-            vatTerms(cfg.legal),
-            relayPoint,
-            // Stripe's webhook returns no address once its page asked none:
-            // the reservation carries this one to the order, and lets it go.
-            rail === 'stripe' ? shippingAddress : null,
-            commentValue,
-            discount,
-          );
-          if (!reserved) {
-            await deleteGuestAccessIfUnsettled(env.DB, publicId);
-            const codeGone = discount != null && !(await discountStillHolds(env.DB, discount.id));
-            errors.push(t(codeGone ? 'discount.error.gone' : 'checkout.error.stockGone'));
-          } else {
-            const itemsJson = JSON.stringify(
-              lines.map((l) => ({ id: l.product.id, v: l.variantId, q: l.qty, n: l.name, p: l.unitPriceCents })),
-            );
-            try {
-              // OpenNode, Demo, Stripe and the bank transfer reach their adapters with the rate ALREADY
-              // chosen, so they charge and snapshot the merchant's real configuration
-              // instead of ignoring shipping or guessing at the first option.
-              if (rail !== 'lightning') {
-                const provider = await getPaymentProvider(rail);
-                const result = await provider.createCheckout({
-                  lineItems: lines.map((l) => ({
-                    name: l.name,
-                    amountCents: l.unitPriceCents,
-                    currency,
-                    quantity: l.qty,
-                    // Shown by Stripe's page; the bitcoin rails ignore it.
-                    imageUrl: new URL(productImageUrl(l.product.image_key, cfg.images.baseUrl), Astro.url.origin).href,
-                    description: customizationSummary(l.customization),
-                  })),
-                  ...(discount && { discount: { code: discount.code, amountCents: discount.amountCents } }),
-                  // Stripe-only, as api/checkout.ts sets it.
-                  automaticTax: Astro.locals.settings.taxEnabled ?? cfg.tax.enabled,
-                  successUrl: `${Astro.url.origin}/order/${accessToken}`,
-                  cancelUrl: `${Astro.url.origin}/cart`,
-                  orderItemsJson: itemsJson,
-                  // Provider metadata NEVER carries the access token.
-                  metadata: { public_id: publicId, reservation_id: publicId },
-                  accessToken,
-                  selectedShipping: {
-                    label: chosen.label,
-                    amountCents: chosen.amountCents,
-                    weightGrams: quote.shipmentWeightGrams,
-                    deliveryMethod: deliveryMethodOf(chosen),
-                    address: shippingAddress,
-                    email: addr.email,
-                    instructions: chosen.instructions ?? null,
-                  },
-                });
-                return Astro.redirect(result.url, 303);
-              }
-              const minted = await mintLightningOrder(env.DB, await getLightningBackend(), {
-                origin: Astro.url.origin,
-                publicId,
-                accessToken,
-                currency,
-                subtotalCents,
-                discountCents,
-                shippingCents: chosen.amountCents,
-                shippingLabel: chosen.label,
-                shippingInstructions: chosen.instructions ?? null,
-                shippingWeightGrams: quote.shipmentWeightGrams,
-                deliveryMethod: deliveryMethodOf(chosen),
-                itemsJson,
-                email: addr.email,
-                shippingAddress,
-                reservationId: publicId,
-              });
-              if (!minted.payUrl) throw new Error('Lightning backend did not return a payment URL.');
-              return Astro.redirect(minted.payUrl, 303);
-            } catch (error) {
-              // The Lightning node (e.g. LNbits) can be briefly unreachable. Free
-              // the whole claim — held stock AND the guest credential — and show
-              // a retryable message instead of a 500, so the shopper can try
-              // again or pick another method.
-              await releaseInventoryReservation(env.DB, publicId, purgeStockProductCache);
-              await deleteGuestAccessIfUnsettled(env.DB, publicId);
-              console.error(
-                JSON.stringify({
-                  event: rail === 'lightning' ? 'lightning_invoice_failed' : 'checkout_create_failed',
-                  rail,
-                  // Stripe now receives the shopper's e-mail from here, and its
-                  // refusals can quote it back (invariant 12).
-                  message: logSafe(error),
-                }),
-              );
-              errors.push(
-                rail === 'lightning'
-                  ? t('checkout.error.lightningUnavailable')
-                  : t('checkout.error.railUnavailable'),
-              );
-            }
-          }
+          const url = await placeOrder(chosen, relayPoint, quote.shipmentWeightGrams ?? null);
+          if (url) return Astro.redirect(url, 303);
         }
       }
     }
@@ -688,6 +751,9 @@ const distanceLabel = (meters: number | null): string | null =>
           {askPhone && <input type="hidden" name="phone" value={addr.phone} />}
           {commentValue && <input type="hidden" name={ORDER_COMMENT_FIELD} value={commentValue} />}
           {discount && <input type="hidden" name={DISCOUNT_CODE_FIELD} value={discount.code} />}
+          {carriedBill.map((f) => (
+            <input type="hidden" name={f.name} value={f.value} />
+          ))}
           <input type="hidden" name="shipping_label" value={relayOption.label} />
 
           <div class="rounded-lg border border-line bg-surface p-4 text-sm">
@@ -696,6 +762,15 @@ const distanceLabel = (meters: number | null): string | null =>
               {addr.name}, {addr.line1}
               {addr.line2 ? `, ${addr.line2}` : ''}, {addr.city} {addr.state} {addr.postal}, {addr.country}
               {askPhone && <div>{t('checkout.phoneOnFile', { numero: addr.phone })}</div>}
+              {billedTo && (
+                <div data-billed-to>
+                  {t('checkout.billing.billedTo', {
+                    adresse: [billedTo.name, billedTo.line1, billedTo.line2, `${billedTo.postal} ${billedTo.city}`, billedTo.country]
+                      .filter(Boolean)
+                      .join(', '),
+                  })}
+                </div>
+              )}
               <div>
                 {t('checkout.relay.rateChosen', {
                   tarif: relayOption.label,
@@ -826,6 +901,9 @@ const distanceLabel = (meters: number | null): string | null =>
           {askPhone && <input type="hidden" name="phone" value={addr.phone} />}
           {commentValue && <input type="hidden" name={ORDER_COMMENT_FIELD} value={commentValue} />}
           {discount && <input type="hidden" name={DISCOUNT_CODE_FIELD} value={discount.code} />}
+          {carriedBill.map((f) => (
+            <input type="hidden" name={f.name} value={f.value} />
+          ))}
 
           <div class="rounded-lg border border-line bg-surface p-4 text-sm">
             <div class="mb-1 font-medium">{t('checkout.shipTo')}</div>
@@ -833,6 +911,15 @@ const distanceLabel = (meters: number | null): string | null =>
               {addr.name}, {addr.line1}
               {addr.line2 ? `, ${addr.line2}` : ''}, {addr.city} {addr.state} {addr.postal}, {addr.country}
               {askPhone && <div>{t('checkout.phoneOnFile', { numero: addr.phone })}</div>}
+              {billedTo && (
+                <div data-billed-to>
+                  {t('checkout.billing.billedTo', {
+                    adresse: [billedTo.name, billedTo.line1, billedTo.line2, `${billedTo.postal} ${billedTo.city}`, billedTo.country]
+                      .filter(Boolean)
+                      .join(', '),
+                  })}
+                </div>
+              )}
             </div>
             {commentValue && (
               <div class="mt-2">
@@ -952,7 +1039,8 @@ const distanceLabel = (meters: number | null): string | null =>
             <input type="hidden" name={c.name} value={c.value} />
           ))}
           {/* The acceptance given on the cart, carried to the step that asks for it. */}
-          {terms.required && termsAccepted && <input type="hidden" name="accept_terms" value="on" />}
+          {!billingOnly && terms.required && termsAccepted && <input type="hidden" name="accept_terms" value="on" />}
+          {billingOnly && <p class="text-sm text-muted" data-checkout-billing-only>{t('checkout.billing.only')}</p>}
           <label class="block text-sm">
             <span class="mb-1 block font-medium">{t('checkout.field.email')}</span>
             <input
@@ -1000,7 +1088,7 @@ const distanceLabel = (meters: number | null): string | null =>
                 required
                 class="w-full rounded-md border border-line px-3 py-2 bg-surface"
               >
-                {destinationChoices.map((c) => (
+                {addressChoices.map((c) => (
                   <option value={c.code} selected={c.code === addr.country}>
                     {c.name}
                   </option>
@@ -1009,7 +1097,7 @@ const distanceLabel = (meters: number | null): string | null =>
             </label>
           </div>
           {
-            knownCountries.length > 0 && (
+            !billingOnly && knownCountries.length > 0 && (
               <p class="text-xs text-faint">{t('checkout.shipsTo', { pays: knownCountries.join(', ') })}</p>
             )
           }
@@ -1030,15 +1118,77 @@ const distanceLabel = (meters: number | null): string | null =>
               </label>
             )
           }
+          {/* The billing address apart from the delivery's (ADR 0036). Its fields
+              hide while the box is unticked (base.css, no script); a browser
+              that cannot hide them shows them, and they count only ticked. */}
+          {
+            billingOn && !billingOnly && (
+              <fieldset class="space-y-3" data-checkout-billing>
+                <label class="flex items-start gap-2 text-sm">
+                  <input type="checkbox" name={BILL_OTHER_FIELD} value="on" checked={bill.other} class="mt-1 accent-brand" />
+                  <span>{t('checkout.billing.other')}</span>
+                </label>
+                <div class="space-y-3" data-checkout-billing-fields>
+                  <label class="block text-sm">
+                    <span class="mb-1 block font-medium">{t('checkout.billing.name')}</span>
+                    <input type="text" name={BILL_FIELDS.name} value={bill.name} autocomplete="billing name" class="w-full rounded-md border border-line px-3 py-2" />
+                  </label>
+                  <label class="block text-sm">
+                    <span class="mb-1 block font-medium">{t('checkout.field.line1')}</span>
+                    <input type="text" name={BILL_FIELDS.line1} value={bill.line1} autocomplete="billing address-line1" class="w-full rounded-md border border-line px-3 py-2" />
+                  </label>
+                  <label class="block text-sm">
+                    <span class="mb-1 block font-medium">{t('checkout.field.line2')}</span>
+                    <input type="text" name={BILL_FIELDS.line2} value={bill.line2} autocomplete="billing address-line2" class="w-full rounded-md border border-line px-3 py-2" />
+                  </label>
+                  <div class="grid grid-cols-2 gap-3">
+                    <label class="block text-sm">
+                      <span class="mb-1 block font-medium">{t('checkout.field.postal')}</span>
+                      <input type="text" name={BILL_FIELDS.postal} value={bill.postal} autocomplete="billing postal-code" class="w-full rounded-md border border-line px-3 py-2" />
+                    </label>
+                    <label class="block text-sm">
+                      <span class="mb-1 block font-medium">{t('checkout.field.city')}</span>
+                      <input type="text" name={BILL_FIELDS.city} value={bill.city} autocomplete="billing address-level2" class="w-full rounded-md border border-line px-3 py-2" />
+                    </label>
+                  </div>
+                  <label class="block text-sm">
+                    <span class="mb-1 block font-medium">{t('checkout.field.country')}</span>
+                    <select name={BILL_FIELDS.country} autocomplete="billing country" class="w-full rounded-md border border-line px-3 py-2 bg-surface">
+                      {countryOptions().map((c) => (
+                        <option value={c.code} selected={c.code === (bill.country || addr.country)}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </fieldset>
+            )
+          }
           {/* Brought back as typed when it was refused, to correct or remove. */}
           {codeOn && <DiscountCodeField value={codePosted} error={codeError} />}
           {/* Brought back as typed when it was refused, so the buyer can shorten it. */}
           {commentOn && <OrderCommentField value={comment.ok ? commentValue : commentPosted} />}
+          {/* Nothing to deliver: this step places the order, and asks the terms. */}
+          {
+            billingOnly && terms.required && (
+              <label class="flex items-start gap-2 text-sm">
+                <input type="checkbox" name="accept_terms" value="on" required checked={termsAccepted} class="mt-1 accent-brand" />
+                <span>
+                  {t('terms.accept')}{' '}
+                  <a href={terms.href} class="underline hover:text-accent">
+                    {t('terms.linkLabel')}
+                  </a>{' '}
+                  ({t('terms.version', { version: terms.version })}).
+                </span>
+              </label>
+            )
+          }
           <button
             type="submit"
             class="w-full rounded-md bg-brand px-4 py-2.5 font-medium text-on-brand hover:bg-brand-hover"
           >
-            {t('checkout.continue')} →
+            {billingOnly ? paymentRailAction(rail) : t('checkout.continue')} →
           </button>
         </form>
       )

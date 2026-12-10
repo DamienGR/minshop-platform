@@ -4515,14 +4515,26 @@ fusionnée par Damien le 2026-12-08, qui accepte l'ADR) amende l'ADR 0010 : `com
   l'effacement RGPD ; une restauration qui refuse une base facturée et nomme
   les planchers à poser (`invoice_floors`).
 
+Le lot suivant, le 2026-12-09 (sans migration) :
+
+- l'adresse de facturation de `/checkout` pour le virement, Lightning et
+  OpenNode : la case « Adresse de facturation différente » sous l'adresse de
+  livraison, et l'étape de l'adresse d'un panier sans livraison, qui passe
+  alors par `/checkout` et y passe la commande ; l'adresse part avec la
+  réservation (`bill_address`) jusqu'à la commande et sa facture
+  (`features/invoices/billing.ts`, `test/integration/checkout-billing.mjs`) ;
+- après une restauration, la boutique relit `FILES/invoices/` avant de
+  numéroter et pose elle-même ses planchers (`features/invoices/floors.ts`,
+  demande `invoice_floors_pending` posée par `shopctl restore`) ; les factures
+  reviennent sans date d'archivage, et le cron les réécrit dans le bucket de
+  la boutique restaurée, ce qui emporte l'archive vers un autre compte.
+
 Avant d'allumer le module dans une production : un spécimen (préproduction)
-relu par son expert-comptable, et le lot suivant de l'ADR 0036 — l'adresse de
-facturation de `/checkout` pour le virement et Lightning, une restauration qui
-relit l'archive R2 elle-même, une sauvegarde qui l'emporte vers un autre
-compte. Reste, avant l'été 2027 : les acheteurs professionnels (facture
-électronique obligatoire au 1er septembre 2027) et l'export des agrégats de
-l'e-reporting ; la mention de franchise du Code des impositions sur les biens
-et services (1er janvier 2027), en ticket à part.
+relu par son expert-comptable. Reste, avant l'été 2027 : les acheteurs
+professionnels (facture électronique obligatoire au 1er septembre 2027) et
+l'export des agrégats de l'e-reporting ; la mention de franchise du Code des
+impositions sur les biens et services (1er janvier 2027), en ticket à part ;
+un `bill_to` pour l'API JSON de `/api/checkout`.
 
 ### 13.39 Le stock qu'une vente a pris (ticket #292)
 

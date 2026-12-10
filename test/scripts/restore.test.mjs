@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -10,7 +10,7 @@ import { generatedColumns } from '../../shopctl/src/backup/schema.mjs';
 import { digest, insertStatements, restoreScript } from '../../shopctl/src/backup/dump.mjs';
 import { authenticatedHeader, objectContext } from '../../shopctl/src/backup/archive.mjs';
 import { loadKey, open, seal } from '../../shopctl/src/backup/crypto.mjs';
-import { HOSTILE, IMAGE_BYTES, IMAGE_KEY, names, seededShop, takeBackup } from '../helpers/backup-shop.mjs';
+import { HOSTILE, IMAGE_BYTES, IMAGE_KEY, SEED, names, seededShop, takeBackup } from '../helpers/backup-shop.mjs';
 import { ACCOUNT } from '../helpers/provisioned-shop.mjs';
 
 /** Everything the shop wrote, as the target database holds it now. */
@@ -309,6 +309,36 @@ describe('shopctl restore', () => {
       expect(result.status).toBe(EXIT_CODES.precondition);
       expect(result.stderr).toMatch(/1 facture\(s\) ou avoir\(s\) émis/);
       expect(target.query('SELECT number FROM invoices')).toEqual([{ number: 'F-2027-000001' }]);
+    });
+
+    // The way out of a database that lost its last documents, or of the
+    // shared account: into a database that never held an invoice.
+    it('gives the invoices back undated, and asks the shop to read its archive before it numbers', () => {
+      const source = seededShop({
+        seed: [
+          ...SEED,
+          `INSERT INTO invoices (kind, series, seq, number, order_id, issued_at, issue_date, currency, total_cents, net_cents, vat_cents, document, digest, archived_at)
+             VALUES ('invoice', 'F-2027', 7, 'F-2027-000007', 1, '2027-01-02T10:00:00.000Z', '2027-01-02', 'eur', 4900, 4083, 817, '{}', 'x', '2027-01-02 10:05:00');`,
+        ],
+      });
+      const id = takeBackup(source);
+      const target = seededShop({ seed: [], object: false });
+      copyFileSync(join(source.root, '.shopctl', 'backup.key'), join(target.root, '.shopctl', 'backup.key'));
+
+      const { report, status, stderr } = target.json(['restore', '--env', 'staging', '--from', id, '--out', join(source.root, 'backups')]);
+      expect(status, stderr).toBe(EXIT_CODES.ok);
+      expect(report.differences).toEqual([]);
+      expect(target.query('SELECT number, archived_at FROM invoices')).toEqual([{ number: 'F-2027-000007', archived_at: null }]);
+      expect(target.query("SELECT value FROM settings WHERE key = 'invoice_floors_pending'")).toEqual([{ value: '1' }]);
+      expect(target.query("SELECT value FROM settings WHERE key = 'store_name'")).toEqual([{ value: 'Atelier témoin' }]);
+    });
+
+    it('asks nothing of a shop that issues no invoice', () => {
+      const target = seededShop();
+      const id = takeBackup(target);
+      emptyTheShop(target);
+      expect(target.json(['restore', '--env', 'staging', '--from', id]).status).toBe(EXIT_CODES.ok);
+      expect(target.query("SELECT COUNT(*) AS n FROM settings WHERE key = 'invoice_floors_pending'")[0].n).toBe(0);
     });
 
     it('proceeds when the operator says so', () => {

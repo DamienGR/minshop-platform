@@ -29,5 +29,10 @@ export function createR2Storage(bucket: R2Bucket): StorageProvider {
     async delete(key: string): Promise<void> {
       await bucket.delete(key);
     },
+
+    async list(prefix: string, cursor?: string | null) {
+      const page = await bucket.list({ prefix, ...(cursor ? { cursor } : {}) });
+      return { keys: page.objects.map((object) => object.key), cursor: page.truncated ? page.cursor : null };
+    },
   };
 }

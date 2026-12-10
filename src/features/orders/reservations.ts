@@ -359,6 +359,13 @@ export async function reserveInventory(
    * the caller which.
    */
   discount: AppliedDiscount | null = null,
+  /**
+   * The billing address /checkout took (ADR 0036): the one the buyer gave
+   * apart from the delivery's, or the only one a basket that ships nothing
+   * asks for, while the shop issues invoices. Copied onto the order at
+   * settlement, which the invoice reads; let go with the delivery's.
+   */
+  billAddress: ShippingAddress | null = null,
 ): Promise<boolean> {
   if (items.length === 0 || !Number.isInteger(ttlSeconds) || ttlSeconds < 60) return false;
   await releaseExpiredReservations(db, 50, purger);
@@ -406,8 +413,8 @@ export async function reserveInventory(
       : [];
     const insert = db
       .prepare(
-        `INSERT INTO checkout_reservations (public_id, items, payment_method, expires_at, terms_version, terms_accepted_at, vat_rate_bps, vat_exemption, relay_point, ship_address, customization, buyer_comment, discount_code_id, discount_code)
-         SELECT ?, ?, ?, datetime('now', ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        `INSERT INTO checkout_reservations (public_id, items, payment_method, expires_at, terms_version, terms_accepted_at, vat_rate_bps, vat_exemption, relay_point, ship_address, customization, buyer_comment, discount_code_id, discount_code, bill_address)
+         SELECT ?, ?, ?, datetime('now', ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
           WHERE ${[...checks, ...discountGuard].join(' AND ')}
          ON CONFLICT(public_id) DO NOTHING
          RETURNING public_id`,
@@ -427,6 +434,7 @@ export async function reserveInventory(
         buyerComment,
         discount?.id ?? null,
         discount?.code ?? null,
+        billAddress ? JSON.stringify(billAddress) : null,
         ...checkValues,
         ...(discount ? [discount.id, discount.id, discount.id] : []),
       );

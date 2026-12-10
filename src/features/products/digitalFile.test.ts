@@ -11,7 +11,7 @@ describe('digital deliverables', () => {
 
   it('uploads under an immutable unique key with private metadata', async () => {
     const put = vi.fn<StorageProvider['put']>();
-    const storage: StorageProvider = { put, get: vi.fn(), delete: vi.fn() };
+    const storage: StorageProvider = { put, get: vi.fn(), delete: vi.fn(), list: vi.fn() };
     const file = new File(['hello'], 'My guide.pdf', { type: 'application/pdf' });
     const saved = await uploadDigitalFile(storage, file);
 

@@ -6,6 +6,7 @@ import Rich from '../../../features/i18n/Rich.astro';
 import { t } from '../../../features/i18n';
 import { calendarDate } from '../../../features/i18n/format';
 import { listDocumentsPage } from '../../../features/invoices/db';
+import { floorsPending } from '../../../features/invoices/floors';
 import { parseDocument } from '../../../features/invoices/document';
 import { invoicingState, issuesSpecimens } from '../../../features/invoices/context';
 import { issueYear, seriesFor } from '../../../features/invoices/number';
@@ -18,6 +19,8 @@ import { publicIdToken } from '../../../features/ids/publicId';
 const PAGE = 50;
 const config = getConfig();
 const state = invoicingState(Astro.locals.settings);
+// After a restore, until the archive has been read (features/invoices/floors.ts).
+const awaitingArchive = state !== 'off' && (await floorsPending(env.DB));
 const timeZone = Astro.locals.settings?.timeZone ?? config.timeZone;
 const specimenSeries = issuesSpecimens()
   ? seriesFor(Astro.locals.settings?.invoicePrefix ?? 'F', issueYear(calendarDate(new Date(), timeZone)), true)
@@ -52,6 +55,13 @@ const journalYears = [thisYear, thisYear - 1];
     state === 'incomplete' && (
       <p data-invoicing-incomplete class="mb-6 max-w-prose rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
         <Rich message="admin.invoices.incomplete" href="/admin/settings#invoicing" linkClass="font-medium underline" />
+      </p>
+    )
+  }
+  {
+    awaitingArchive && (
+      <p data-invoicing-floors class="mb-6 max-w-prose rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        {t('admin.invoices.floorsPending')}
       </p>
     )
   }

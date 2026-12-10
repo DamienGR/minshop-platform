@@ -104,21 +104,37 @@ derniers n'existaient pas encore.
   ou non : il ne restaure une boutique qui facture que dans une base vierge
   (supprimée puis recréée par `provision`, ou un environnement neuf). Time
   Travel n'a pas ce garde-fou ;
-- après l'un ou l'autre, **avant de rouvrir l'encaissement**, relever dans le
-  tableau de bord Cloudflare (R2 → bucket `-files` de la production → dossier
-  `invoices/`) le dernier numéro de chaque série (`F-AAAA`, `AV-AAAA`), le
-  comparer au dernier que la base restaurée connaît (`restore` les nomme ;
-  sinon Admin → Factures), et poser chaque écart :
+- après `restore`, la boutique relit elle-même son archive : `restore` lui
+  demande (réglage `invoice_floors_pending`) de lister `invoices/` dans son
+  bucket `-files` avant de numéroter, et d'y prendre le dernier numéro de
+  chaque série (`F-AAAA`, `AV-AAAA`) comme plancher ; la série reprend au
+  numéro suivant. Admin → Factures le dit tant que la lecture n'est pas
+  faite : un message qui reste plus de cinq minutes veut dire qu'elle échoue
+  (journal `Invoice floors not read from the archive`), et qu'une commande
+  payée d'ici là n'a pas de facture. Les factures reviennent sans date
+  d'archivage et le cron les réécrit dans le bucket : restaurée dans un autre
+  compte, la boutique y emporte ainsi son archive ;
+- après un retour par **Time Travel**, qui ne passe pas par `restore`, poser
+  la demande à la main, **avant de rouvrir l'encaissement** :
+
+  ```sh
+  npx wrangler d1 execute minshop-<slug>-production-db --remote --command \
+    "INSERT INTO settings (key, value) VALUES ('invoice_floors_pending', '1') ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+  ```
+
+- ce que l'archive ne tient pas se pose à la main. L'archive suit la base de
+  cinq minutes (le cron) : un document émis juste avant l'incident peut n'y
+  être pas, et l'e-mail de confirmation l'a porté ; le relever dans les envois
+  du fournisseur d'e-mails. Restaurée dans un autre compte, la boutique ne
+  voit pas les documents émis par l'ancienne après la sauvegarde : `restore`
+  le rappelle ; les relever dans l'ancien bucket (R2 → bucket `-files` →
+  dossier `invoices/`). Puis poser chaque écart :
 
   ```sh
   npx wrangler d1 execute minshop-<slug>-production-db --remote --command \
     "INSERT INTO invoice_floors (series, seq) VALUES ('F-2027', 123) ON CONFLICT(series) DO UPDATE SET seq = MAX(seq, excluded.seq)"
   ```
 
-  La série reprend au numéro suivant. L'archive suit la base de cinq minutes
-  (le cron) : un document émis juste avant l'incident peut n'y être pas, et
-  l'e-mail de confirmation l'a porté ; le relever dans les envois du
-  fournisseur d'e-mails ;
 - une commande que la réconciliation réenregistre reçoit une nouvelle facture.
   Si l'acheteur en tenait déjà une, l'expert-comptable dit laquelle garder ;
   l'autre s'annule par un remboursement saisi puis annulé, jamais en base.

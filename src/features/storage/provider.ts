@@ -18,4 +18,11 @@ export interface StorageProvider {
   ): Promise<void>;
   get(key: string): Promise<StoredObject | null>;
   delete(key: string): Promise<void>;
+  /**
+   * One page of the keys under a prefix, in key order, and the cursor of the
+   * next page (null on the last). Only the invoices' archive lists a bucket
+   * (features/invoices/floors.ts): every other reader goes by a key a row
+   * holds (invariant 10).
+   */
+  list(prefix: string, cursor?: string | null): Promise<{ keys: string[]; cursor: string | null }>;
 }
