@@ -23,6 +23,7 @@ function code(overrides: Partial<DiscountCode> = {}): DiscountCode {
     ends_on: null,
     max_uses: null,
     active: 1,
+    note: null,
     created_at: '2026-11-19 10:00:00',
     ...overrides,
   };

@@ -41,6 +41,12 @@ export interface DiscountCode {
   /** Orders that may use it, null for no limit. A gift card says 1. */
   max_uses: number | null;
   active: number;
+  /**
+   * The merchant's internal note (migration 0070, ticket #301): why the code
+   * exists, for the admin only. No page of the shop, no checkout step and no
+   * e-mail prints it.
+   */
+  note: string | null;
   created_at: string;
 }
 

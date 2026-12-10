@@ -120,6 +120,8 @@ export interface DiscountCodeFields {
   ends_on: string | null;
   max_uses: number | null;
   active: number;
+  /** The merchant's internal note (ticket #301), null for none. */
+  note: string | null;
 }
 
 /** True when the insert or update failed because the CODE is taken (not the public id). */
@@ -131,10 +133,10 @@ export async function createDiscountCode(db: D1Database, f: DiscountCodeFields):
   return withPublicId('discountCode', async (publicId) => {
     await db
       .prepare(
-        `INSERT INTO discount_codes (public_id, code, kind, value, min_subtotal_cents, starts_on, ends_on, max_uses, active)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO discount_codes (public_id, code, kind, value, min_subtotal_cents, starts_on, ends_on, max_uses, active, note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(publicId, f.code, f.kind, f.value, f.min_subtotal_cents, f.starts_on, f.ends_on, f.max_uses, f.active)
+      .bind(publicId, f.code, f.kind, f.value, f.min_subtotal_cents, f.starts_on, f.ends_on, f.max_uses, f.active, f.note)
       .run();
     return publicId;
   });
@@ -144,10 +146,11 @@ export async function updateDiscountCode(db: D1Database, id: number, f: Discount
   await db
     .prepare(
       `UPDATE discount_codes
-          SET code = ?, kind = ?, value = ?, min_subtotal_cents = ?, starts_on = ?, ends_on = ?, max_uses = ?, active = ?
+          SET code = ?, kind = ?, value = ?, min_subtotal_cents = ?, starts_on = ?, ends_on = ?, max_uses = ?, active = ?,
+              note = ?
         WHERE id = ?`,
     )
-    .bind(f.code, f.kind, f.value, f.min_subtotal_cents, f.starts_on, f.ends_on, f.max_uses, f.active, id)
+    .bind(f.code, f.kind, f.value, f.min_subtotal_cents, f.starts_on, f.ends_on, f.max_uses, f.active, f.note, id)
     .run();
 }
 

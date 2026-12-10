@@ -1,0 +1,11 @@
+-- Migration 0070: an internal note on a discount code (ticket #301).
+--
+-- A code says what it takes off, not why it exists: the partner it was given
+-- to, the newsletter that announced it, the fair it was printed for. The
+-- merchant writes that here, in Admin → Codes promo: the form shows it, the
+-- list puts it behind an « i » beside the code.
+--
+-- The merchant's own text, for the admin only: no page of the shop, no
+-- checkout step and no e-mail prints it, and the buyer who types the code
+-- never sees it. NULL, as every existing row gets, is no note.
+ALTER TABLE discount_codes ADD COLUMN note TEXT;

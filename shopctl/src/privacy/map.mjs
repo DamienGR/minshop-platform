@@ -176,6 +176,9 @@ export const NOT_PERSONAL = {
     "effacée quinze minutes après, elle ne se rattache à aucun acheteur.",
   'categories.name': 'Catalogue.',
   'categories.page_text': 'Contenu éditorial du marchand : le texte long de la page de catégorie.',
+  'discount_codes.note':
+    "La note interne du marchand sur un code promo (ticket #301) : pourquoi le code existe, lue par " +
+    "l'administration seule. Le code n'est rattaché à aucun acheteur ; une commande garde sa propre copie du code, jamais la note.",
   'media.original_name': "Le nom du fichier que le marchand a téléversé, pas celui d'un client.",
   'menu_items.label': 'Navigation de la boutique.',
   'order_items.name': "Le libellé du produit, figé à la commande. Il décrit un article, pas un acheteur.",

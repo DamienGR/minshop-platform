@@ -4730,3 +4730,39 @@ Tenu par `test/storefront/productDetailLoader.test.ts` (variante nommée,
 `test/browser/product-gallery.spec.mjs` (la fiche ouverte sur Medium, sa photo,
 son prix, sa canonique). Aucune migration. Les thèmes n'ont rien à changer : le
 formulaire d'achat est celui du socle.
+
+### 13.45 La note interne d'un code promo (ticket #301)
+
+Demandé le 2026-12-10 par Damien : pouvoir écrire une note interne en créant
+un code promo, affichée sur l'écran de modification du code et, dans la liste
+d'Admin → Codes promo, dans une infobulle au survol d'une icône « i ». Un code
+dit ce qu'il retire, pas pourquoi il existe : le partenaire à qui il a été
+remis, l'opération qui l'annonce. Aucun des jalons 0 à 10 n'avance.
+
+- migration 0070 : `discount_codes.note`, du texte, NULL pour aucune note ;
+  les codes existants n'en ont pas ;
+- le formulaire du code (création, carte cadeau, modification) a un champ
+  « Note interne », juste sous le code : la note s'y lit et s'y change, et un
+  champ vidé l'efface. Elle est gardée comme tapée, retours à la ligne
+  compris (NFC, espaces de fin de ligne et lignes vides en série retirés) ;
+  au-delà de 500 caractères, elle est refusée, jamais coupée ;
+- dans la liste, un code qui a une note porte un bouton « i » à côté de son
+  nom (`aria-label` « Note interne », `aria-describedby` vers la note) : la
+  note s'ouvre au survol ou au focus, en CSS ; un clic donne le focus, ce que
+  Safari ne fait pas pour un bouton, de sorte qu'une touche l'ouvre au
+  téléphone, et Échap la referme. La bulle est positionnée hors de la boîte
+  qui fait défiler le tableau (`sm:overflow-x-auto`), qui la couperait sur
+  la dernière ligne ; un petit script la place sous son « i », même quand le
+  tableau a défilé de côté ;
+- la note ne quitte pas l'administration : aucune page de la boutique, aucune
+  étape de la commande, aucun e-mail ne l'écrit. Le guide (Codes promo) dit
+  où l'écrire et où la lire.
+
+Tenu par `src/features/discounts/form.test.ts` (normalisation, note vide,
+limite comptée en caractères) et `test/integration/discount-codes.mjs` : la
+note enregistrée, échappée dans le formulaire et dans la bulle de la liste,
+reliée à son « i », absente des codes sans note, une note trop longue
+refusée sans toucher la précédente, et rien dans le panier ni sur la page de
+la commande payée avec le code ; `test/browser/admin-discount-note.spec.mjs` :
+la bulle sous son « i », au survol, au focus et au toucher, dans la page sur
+un téléphone, sous son « i » quand le tableau a défilé de côté, et Échap.

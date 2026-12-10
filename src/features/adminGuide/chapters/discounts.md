@@ -10,7 +10,8 @@ Le champ « Code promo ou carte cadeau » s’affiche dans le panier, dans l
 2. Tapez le **Code** que vos clients saisiront, par exemple NOEL10. Majuscules et minuscules sont confondues. Laissé vide, un code est tiré au hasard.
 3. Indiquez la **Remise** et choisissez son unité, à côté : un pourcentage des articles, ou un montant fixe.
 4. Si vous le souhaitez, fixez un **Minimum d’achat**, des dates (**Valable à partir du**, **Valable jusqu’au**) et un **Nombre d’utilisations**, toutes commandes confondues.
-5. Cliquez sur **Créer le code**.
+5. Si vous le souhaitez, écrivez une **Note interne** : pourquoi ce code existe, à quel partenaire vous l’avez remis, quelle opération l’annonce. Vos clients ne la voient jamais.
+6. Cliquez sur **Créer le code**.
 
 La remise porte sur les articles, jamais sur la livraison, et ne dépasse jamais leur montant. Un client utilise un seul code par commande.
 
@@ -32,6 +33,8 @@ Quand le code couvre tous les articles et que la livraison est gratuite, il ne r
 ### Suivre les utilisations
 
 La liste dit, pour chaque code, sa remise, ses conditions, ses **Utilisations** et son état : « Actif », « À venir », « Expiré », « Épuisé » ou « Désactivé ».
+
+Un code qui a une note interne porte une petite icône « i » à côté de son nom : survolez-la, ou touchez-la sur un téléphone, pour lire la note sans ouvrir le code. Pour la changer ou l’effacer, cliquez sur **Modifier**.
 
 Une utilisation, c’est une commande payée avec le code, ou un paiement en cours qui le tient : un virement attendu, une page de paiement ouverte. Un code à une seule utilisation ne peut donc pas servir à deux commandes en même temps. Si le paiement n’aboutit pas, le code se libère quand la réservation des articles expire.
 
