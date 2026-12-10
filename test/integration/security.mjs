@@ -289,6 +289,33 @@ try {
     ok('an anonymous admin API call is refused without describing the store');
   }
 
+  {
+    // The two anonymous doors beside the admin's (ADR 0037): the manifest that
+    // installs « Mobile » on a phone, and its icons. A browser asks for both
+    // without a cookie, so they answer anyone — and say nothing but the
+    // shop's name: no setting, no address, no session, no admin route beyond
+    // the section it opens.
+    const response = await fetch('/admin.webmanifest');
+    assert.equal(response.status, 200, 'the manifest is closed to the browser that installs the page');
+    assert.equal(response.headers.get('set-cookie'), null, 'the manifest opened a session');
+    const manifest = await response.json();
+    const known = ['id', 'name', 'short_name', 'lang', 'dir', 'start_url', 'scope', 'display', 'orientation', 'background_color', 'theme_color', 'icons'];
+    assert.deepEqual(Object.keys(manifest).filter((key) => !known.includes(key)), [], 'the manifest says more than it should');
+    const strings = JSON.stringify(manifest);
+    assert.ok(!/@|ord_|prod_|med_|secret|token|password/i.test(strings), `the manifest leaked: ${strings}`);
+    assert.deepEqual(
+      [...new Set([manifest.start_url, manifest.id, manifest.scope])].sort(),
+      ['/admin/', '/admin/mobile'],
+    );
+    for (const icon of manifest.icons) {
+      assert.match(icon.src, /^\/_astro\/icon-\d+\.[\w-]+\.png$/, 'an icon is served from somewhere other than the build');
+      const image = await fetch(icon.src);
+      assert.equal(image.status, 200, `${icon.src} is closed to an anonymous caller`);
+      assert.equal(image.headers.get('content-type'), 'image/png');
+    }
+    ok('the phone section’s manifest and icons answer anonymously, with the shop’s name alone');
+  }
+
   /* ======================================================== 2. CSRF */
 
   section('Origine des formulaires (CSRF)');

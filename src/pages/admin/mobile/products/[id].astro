@@ -1,0 +1,232 @@
+---
+import { env } from 'cloudflare:workers';
+import AdminLayout from '../../../../layouts/AdminLayout.astro';
+import CaptureTray from '../../../../features/mobile/CaptureTray.astro';
+import { getConfig } from '../../../../config';
+import { getProductByPublicId, listProductImages } from '../../../../features/products/db';
+import { listVariants } from '../../../../features/products/variants';
+import { parsePublicId } from '../../../../features/ids/publicId';
+import { mediaUrl } from '../../../../features/media/url';
+import { t } from '../../../../features/i18n';
+
+// A product from the phone (ADR 0037, ticket #290): its photos, the photos
+// just taken to add, its stock — its own, or each variant's — and whether it
+// is on sale. Everything else is on the computer, behind « Fiche complète ».
+const publicId = parsePublicId(Astro.params.id, 'product');
+const product = publicId ? await getProductByPublicId(env.DB, publicId) : null;
+if (!publicId || !product) return Astro.redirect('/admin/mobile/products', 303);
+
+const [gallery, variants] = await Promise.all([
+  listProductImages(env.DB, product.id),
+  listVariants(env.DB, product.id, true),
+]);
+const baseUrl = getConfig().images.baseUrl;
+const variantsByImage = new Map<number, string[]>();
+for (const variant of variants) {
+  if (variant.image_id === null) continue;
+  variantsByImage.set(variant.image_id, [...(variantsByImage.get(variant.image_id) ?? []), variant.label]);
+}
+
+const ok = Astro.url.searchParams.get('ok');
+const error = Astro.url.searchParams.get('error');
+const created = Astro.url.searchParams.has('created');
+const action = `/api/admin/mobile/products/${publicId}`;
+const stockAction = `${action}/stock`;
+// One card per stock the shop sells: the product's own, or each variant's.
+const stocks =
+  variants.length > 0
+    ? variants.map((variant) => ({
+        key: variant.public_id ?? '',
+        title: variant.label,
+        stock: variant.stock,
+        hidden: variant.active !== 1,
+      }))
+    : [{ key: '', title: product.name, stock: product.stock, hidden: false }];
+const input = 'min-h-12 w-full rounded-md border border-line px-3 py-2 focus:border-brand focus:outline-none';
+const small = 'min-h-12 rounded-md border border-line bg-surface px-4 text-sm font-medium hover:border-brand';
+const primary = 'min-h-12 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover disabled:opacity-60';
+---
+
+<AdminLayout title={product.name} active="mobile">
+  <div class="mx-auto max-w-xl space-y-8" data-gallery-keys={JSON.stringify(gallery.map((image) => image.image_key))}>
+    <div class="space-y-2">
+      <a href="/admin/mobile" class="text-sm text-gray-500 hover:text-brand">&larr; {t('admin.mobile.back')}</a>
+      <h1 class="text-2xl font-bold">{product.name}</h1>
+      <p class="flex flex-wrap items-center gap-3 text-sm">
+        <span class={product.active ? 'text-green-800' : 'text-muted'}>
+          {product.active ? t('admin.mobile.product.active') : t('admin.mobile.product.inactive')}
+        </span>
+        <a href={`/admin/products/${publicId}/edit`} class="underline underline-offset-2 hover:text-brand">
+          {t('admin.mobile.product.full')}
+        </a>
+      </p>
+    </div>
+
+    {created && <p role="status" class="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{t('admin.mobile.product.created')}</p>}
+    {ok && <p role="status" class="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{ok}</p>}
+    {error && <p role="alert" class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+
+    <section id="photos" aria-labelledby="photos-heading" class="space-y-4">
+      <h2 id="photos-heading" class="text-lg font-semibold">{t('admin.mobile.product.photos')}</h2>
+      {
+        gallery.length > 0 ? (
+          <ul class="grid grid-cols-3 gap-2">
+            {gallery.map((image, index) => (
+              <li class="flex flex-col gap-1">
+                <img
+                  src={mediaUrl(image.image_key, baseUrl)}
+                  alt={image.alt ?? ''}
+                  loading="lazy"
+                  class="aspect-square w-full rounded-md border border-line object-cover"
+                />
+                {(variantsByImage.get(image.id) ?? []).map((label) => (
+                  <span class="text-xs text-muted">{t('admin.mobile.product.photoOf', { variante: label })}</span>
+                ))}
+                {index === 0 ? (
+                  <span class="text-xs font-semibold">{t('admin.mobile.product.primary')}</span>
+                ) : (
+                  <form method="post" action={action}>
+                    <input type="hidden" name="_action" value="primary" />
+                    <input type="hidden" name="image_id" value={image.public_id} />
+                    <button type="submit" class="w-full rounded border border-line bg-surface px-2 py-1 text-xs">
+                      {t('admin.mobile.product.makePrimary')}
+                    </button>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p class="text-sm text-muted">{t('admin.mobile.product.noPhotos')}</p>
+        )
+      }
+
+      <CaptureTray form="phone-attach" />
+      <form id="phone-attach" method="post" action={action} class="space-y-3" data-phone-attach>
+        <input type="hidden" name="_action" value="attach" />
+        {
+          variants.length > 0 && (
+            <label class="block text-sm font-medium">
+              {t('admin.mobile.product.forVariant')}
+              <select name="variant" class={`mt-1 ${input}`}>
+                <option value="">{t('admin.mobile.product.forNone')}</option>
+                {variants.map((variant) => (
+                  <option value={variant.public_id}>{variant.label}</option>
+                ))}
+              </select>
+            </label>
+          )
+        }
+        <p class="text-sm text-muted" data-attach-hint>{t('admin.mobile.product.addPhotosHint')}</p>
+        <button type="submit" class={`w-full ${primary}`} data-attach-submit data-msg-busy={t('admin.mobile.capture.busy')}>
+          {t('admin.mobile.product.addPhotos')}
+        </button>
+      </form>
+    </section>
+
+    <section id="stock" aria-labelledby="stock-heading" class="space-y-4">
+      <h2 id="stock-heading" class="text-lg font-semibold">{t('admin.mobile.stock.heading')}</h2>
+      {
+        stocks.map((card) => (
+          <div class="space-y-3 rounded-md border border-line bg-surface p-3" data-stock-card>
+            <p class="flex flex-wrap items-baseline justify-between gap-2">
+              <span class="font-medium">{card.title}</span>
+              <span class="text-lg font-semibold" data-stock-value>
+                {t('admin.mobile.stock.current', { stock: card.stock })}
+              </span>
+            </p>
+            {card.hidden && <p class="text-xs text-muted">{t('admin.mobile.stock.inactiveVariant')}</p>}
+            <form method="post" action={stockAction} class="space-y-2">
+              <input type="hidden" name="mode" value="adjust" />
+              <input type="hidden" name="variant" value={card.key} />
+              <p class="text-sm font-medium">{t('admin.mobile.stock.adjust')}</p>
+              <div class="flex gap-2">
+                <button type="submit" name="delta" value="-1" class={small}>
+                  {t('admin.mobile.stock.minusOne')}
+                </button>
+                <button type="submit" name="delta" value="+1" class={small}>
+                  {t('admin.mobile.stock.plusOne')}
+                </button>
+              </div>
+            </form>
+            <form method="post" action={stockAction} class="flex items-end gap-2">
+              <input type="hidden" name="mode" value="adjust" />
+              <input type="hidden" name="variant" value={card.key} />
+              <label class="block flex-1 text-sm">
+                {t('admin.mobile.stock.adjustLabel')}
+                <input
+                  name="delta"
+                  required
+                  inputmode="text"
+                  placeholder={t('admin.mobile.stock.adjustPlaceholder')}
+                  autocomplete="off"
+                  class={`mt-1 ${input}`}
+                />
+              </label>
+              <button type="submit" class={primary}>{t('admin.mobile.stock.adjust')}</button>
+            </form>
+            <form method="post" action={stockAction} class="flex items-end gap-2">
+              <input type="hidden" name="mode" value="count" />
+              <input type="hidden" name="variant" value={card.key} />
+              <input type="hidden" name="shown" value={card.stock} />
+              <label class="block flex-1 text-sm">
+                {t('admin.mobile.stock.countLabel')}
+                <input
+                  name="counted"
+                  required
+                  inputmode="numeric"
+                  pattern="[0-9]*"
+                  autocomplete="off"
+                  class={`mt-1 ${input}`}
+                />
+              </label>
+              <button type="submit" class={primary}>{t('admin.mobile.stock.countSubmit')}</button>
+            </form>
+          </div>
+        ))
+      }
+    </section>
+
+    <section id="status" aria-labelledby="status-heading" class="space-y-3">
+      <h2 id="status-heading" class="text-lg font-semibold">{t('admin.mobile.status.heading')}</h2>
+      <p class="text-sm text-muted">
+        {product.active ? t('admin.mobile.status.activeHint') : t('admin.mobile.status.inactiveHint')}
+      </p>
+      <form method="post" action={action}>
+        <input type="hidden" name="_action" value="active" />
+        <input type="hidden" name="active" value={product.active ? '0' : '1'} />
+        <button type="submit" class={`w-full ${product.active ? small : primary}`}>
+          {product.active ? t('admin.mobile.status.deactivate') : t('admin.mobile.status.activate')}
+        </button>
+      </form>
+    </section>
+  </div>
+</AdminLayout>
+
+<script>
+  // « Ajouter les photos » waits for a photo to be ticked, and for the ones
+  // still on their way.
+  interface TrayEventDetail {
+    photos: { id: string; number: number }[];
+    busy: number;
+  }
+
+  const form = document.querySelector<HTMLFormElement>('[data-phone-attach]');
+  const submit = form?.querySelector<HTMLButtonElement>('[data-attach-submit]');
+  const hint = form?.querySelector<HTMLElement>('[data-attach-hint]');
+  if (form && submit && hint) {
+    const label = submit.textContent ?? '';
+    document.addEventListener('minshop:tray', (event) => {
+      const { photos, busy } = (event as CustomEvent<TrayEventDetail>).detail;
+      submit.disabled = photos.length === 0 || busy > 0;
+      submit.textContent = busy > 0 ? (submit.dataset.msgBusy ?? label) : label;
+      hint.hidden = photos.length > 0;
+    });
+    document.dispatchEvent(new CustomEvent('minshop:tray-request'));
+    form.addEventListener('submit', () => {
+      queueMicrotask(() => {
+        submit.disabled = true;
+      });
+    });
+  }
+</script>

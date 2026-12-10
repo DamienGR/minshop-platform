@@ -1,0 +1,49 @@
+---
+import { env } from 'cloudflare:workers';
+import AdminLayout from '../../../../layouts/AdminLayout.astro';
+import ProductLine from '../../../../features/mobile/ProductLine.astro';
+import { listPhoneProducts } from '../../../../features/mobile/products';
+import { t } from '../../../../features/i18n';
+
+// « Produit existant »: find it by its name (features/products/filter.ts), the
+// most recent first; without a name, the most recent products.
+const q = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 100);
+const products = await listPhoneProducts(env.DB, { q }, 30);
+---
+
+<AdminLayout title={t('admin.mobile.home.existing')} active="mobile">
+  <div class="mx-auto max-w-xl space-y-6">
+    <a href="/admin/mobile" class="text-sm text-gray-500 hover:text-brand">&larr; {t('admin.mobile.back')}</a>
+    <h1 class="text-2xl font-bold">{t('admin.mobile.home.existing')}</h1>
+
+    <form method="get" role="search" class="flex gap-2">
+      <label for="mobile-search" class="sr-only">{t('admin.mobile.search.label')}</label>
+      <input
+        id="mobile-search"
+        name="q"
+        type="search"
+        value={q}
+        placeholder={t('admin.mobile.search.label')}
+        autocomplete="off"
+        enterkeyhint="search"
+        class="min-h-12 w-full rounded-md border border-line px-3 py-2 focus:border-brand focus:outline-none"
+      />
+      <button type="submit" class="min-h-12 rounded-md bg-brand px-4 font-medium text-on-brand hover:bg-brand-hover">
+        {t('admin.mobile.search.submit')}
+      </button>
+    </form>
+
+    <p class="text-sm text-muted">
+      {q ? t('admin.mobile.search.results', { recherche: q }) : t('admin.mobile.search.recent')}
+    </p>
+    {
+      products.length > 0 ? (
+        <ul class="space-y-2">
+          {products.map((product) => <ProductLine product={product} />)}
+        </ul>
+      ) : (
+        <p class="text-sm text-muted">{t('admin.mobile.search.empty')}</p>
+      )
+    }
+  </div>
+</AdminLayout>

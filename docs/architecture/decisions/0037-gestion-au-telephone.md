@@ -88,39 +88,44 @@ Elle arrive dans chaque boutique avec la version du socle qui la porte.
 **Installable sur l'écran d'accueil.** Un manifeste (`display: standalone`,
 `start_url: /admin/mobile`, `scope: /admin/`, le nom de la boutique) est lié
 depuis les pages de l'administration, jamais depuis la vitrine. Le manifeste
-et ses icônes sont servis par des routes du socle, hors de `public/`, qui
-appartient à la boutique, et hors de la porte : ils ne disent que le nom de
-la boutique, et un navigateur les demande sans cookie. L'icône est une icône
-PNG générique du socle, car iOS ne prend pas de SVG pour l'écran d'accueil ;
-une icône propre à chaque boutique viendra plus tard. Pas de service worker
-dans cette version : rien à mettre en cache, rien de périmé à afficher.
+est une route du socle, `/admin.webmanifest`, hors de la porte : il ne dit que
+le nom de la boutique, et un navigateur le demande sans cookie. Ses icônes
+sont des fichiers du socle (`src/features/mobile/icons/`) que la construction
+publie sous `/_astro/`, comme les autres ressources, et non sous `public/`,
+qui appartient à la boutique. L'icône est une icône PNG générique du socle,
+car iOS ne prend pas de SVG pour l'écran d'accueil ; une icône propre à
+chaque boutique viendra plus tard. Pas de service worker dans cette version :
+rien à mettre en cache, rien de périmé à afficher.
 
 **Trois tâches courtes.**
 
 1. **Photographier, puis choisir le produit.** Le commerçant prend une ou
    plusieurs photos, puis choisit « Nouveau produit » ou « Produit existant ».
-2. **Nouveau produit.** Nom, prix et stock. Pour un produit à déclinaisons :
-   le nom du choix (« Couleur »), puis chaque déclinaison avec son libellé,
-   son stock, son prix (celui du produit par défaut) et sa photo. Le produit
+2. **Nouveau produit.** Nom, prix et stock. Pour un produit à déclinaisons
+   (« variantes » dans l'administration) : le nom du groupe de variantes
+   (« Couleur »), puis chaque variante avec son libellé, son stock, son prix
+   (celui du produit par défaut) et sa photo. Le produit
    est créé **inactif**, comme un brouillon, puis complété sur l'ordinateur
    (description, catégories, poids, référencement). La section liste les
    produits inactifs les plus récents, à compléter. Aucune migration : un
    brouillon est un produit inactif.
 3. **Produit existant.** Recherche par nom (`filter.ts`), puis les photos
-   rejoignent la galerie. Pour un produit à déclinaisons, la section demande
-   « Pour quelle déclinaison ? » et la photo devient celle de la
-   déclinaison. Le commerçant choisit la photo principale et peut rendre le
+   rejoignent la galerie. Pour un produit à variantes, la section demande
+   « Pour quelle variante ? » et la photo devient celle de la variante. Le
+   commerçant choisit la photo principale et peut rendre le
    produit actif ou inactif.
 
 **Le stock, en deux gestes qui ne réécrivent pas une vente.** Pour le produit
 ou pour chacune de ses déclinaisons :
 
-- **ajuster** (« +5 reçus », « −1 cassé ») : `stock = MAX(0, stock + ?)` en
-  une seule requête, jamais une lecture suivie d'une écriture ;
+- **ajuster** (« +5 reçus », « −1 cassé », et deux boutons −1 et +1) :
+  `stock = MAX(0, stock + ?)` en une seule écriture, jamais une lecture suivie
+  d'une écriture ; la lecture qui l'accompagne, dans le même lot D1, ne sert
+  qu'à dire l'ancien niveau (`features/products/stockAdjust.ts`) ;
 - **compter** (« j'en ai 7 ») : la valeur n'est écrite que si le stock est
-  encore celui affiché (`… SET stock = ? WHERE id = ? AND stock = ?`). Si une
-  vente est passée entre-temps, aucune ligne ne change : l'écran montre la
-  nouvelle valeur et redemande.
+  encore celui affiché (`… SET stock = ? WHERE id = ? AND stock = ?`), par le
+  `countStock()` du ticket #292. Si une vente est passée entre-temps, aucune
+  ligne ne change : l'écran montre la nouvelle valeur et redemande.
 
 Le cache de la fiche est purgé quand le niveau visible change
 (`visibleStockChanged`), comme après une vente.
@@ -158,13 +163,17 @@ l'écran jusqu'à ce qu'elle soit renvoyée ou abandonnée.
 **La même porte.** Pas de jeton, pas d'appairage, pas de nouvelle page
 anonyme sous `/admin` : la session de 7 jours ne change pas, et dans
 l'application installée le commerçant se connecte une fois, mot de passe et
-Turnstile compris.
+Turnstile compris. La page de connexion reconnaît qu'elle est ouverte depuis
+l'écran d'accueil (`display-mode: standalone`) et mène alors à
+`/admin/mobile` plutôt qu'au tableau de bord : une destination fixe, jamais
+une adresse reçue en paramètre.
 
 **Un préalable côté serveur.** La section retire les métadonnées de ses
 propres photos, mais une photo envoyée depuis l'ordinateur les garde. Retirer
 la position de tout JPEG reçu, quel que soit l'écran, sans perdre son
 orientation, est un ticket à part, à livrer avant la section : avec elle,
-les photos de téléphone deviennent la règle.
+les photos de téléphone deviennent la règle. C'est le ticket #291, livré
+avant elle (PR #293).
 
 ## Conséquences
 
@@ -187,14 +196,15 @@ les photos de téléphone deviennent la règle.
   l'invariant 1 vise la vitrine, et l'administration en a déjà (glisser-
   déposer, sélecteur de médias) ;
 - le formulaire de bureau garde son écriture absolue du stock ; lui appliquer
-  le geste « compter » est un ticket à part ;
+  le geste « compter » est un ticket à part (#292, livré avant la section par
+  la PR #293) ;
 - une nouvelle section : ses textes dans `src/features/i18n/admin/mobile.ts`,
   une entrée de navigation dans `AdminLayout`, son chapitre
   `src/features/adminGuide/chapters/mobile.md` dans `CORE_CHAPTERS`, et les
   notes de la version qui la porte (« ## Guide administrateur ») ;
 - la porte de sécurité dérive les nouvelles routes de l'administration
-  d'elle-même ; le manifeste et les icônes sont deux routes publiques de
-  plus, qu'elle doit connaître comme anonymes.
+  d'elle-même ; le manifeste est une route publique de plus, qu'elle connaît
+  comme anonyme, et les icônes des fichiers de la construction.
 
 ## Alternatives écartées
 

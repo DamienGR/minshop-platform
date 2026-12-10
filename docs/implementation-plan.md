@@ -4590,3 +4590,50 @@ Préalable à #290, où les photos de téléphone deviennent la règle.
 
 Les notes de la prochaine version le mentionnent (« ## Guide administrateur » :
 le chapitre Médias).
+
+### 13.41 La gestion au téléphone (ticket #290)
+
+Demandée par Damien le 2026-12-09 : ajouter et modifier des produits depuis un
+téléphone, surtout leurs photos et leur stock. L'[ADR
+0037](architecture/decisions/0037-gestion-au-telephone.md) tranche pour une
+section de l'administration, installable sur l'écran d'accueil, plutôt qu'une
+application des stores ; ses deux préalables (#291 et #292) sont fusionnés
+(PR #293). Aucun des jalons 0 à 10 n'avance, et aucune migration.
+
+- **la section** : Admin → Mobile (`src/pages/admin/mobile/`, routes sous
+  `src/pages/api/admin/mobile/`, logique dans `src/features/mobile/`), derrière
+  la même porte et la même session ; une entrée du menu et un chapitre du
+  guide (`chapters/mobile.md`, dans `CORE_CHAPTERS`) ;
+- **les photos** : deux boutons (appareil photo, galerie), chaque photo
+  redessinée sur le téléphone en JPEG de 2048 px au plus (qualité 0,85),
+  orientation appliquée et métadonnées laissées derrière, puis envoyée seule
+  à `POST /api/admin/media` ; la liste des photos prises est gardée dans le
+  stockage local jusqu'à leur rattachement, une photo en échec reste à
+  l'écran avec « Réessayer », une photo illisible (HEIC sur Chrome Android)
+  est refusée avant l'envoi ;
+- **nouveau produit** : nom, prix, stock, ou un groupe de variantes avec,
+  pour chacune, libellé, stock, prix et photo ; créé hors vente, à compléter
+  sur l'ordinateur ; l'accueil de la section liste les produits hors vente
+  les plus récents ;
+- **produit existant** : recherche par nom, photos ajoutées à la galerie ou à
+  une variante, photo principale, mise en vente (refusée sans poids quand les
+  zones tarifent au poids) ;
+- **le stock** : ajuster (−1, +1, « Reçus ou retirés ») par
+  `UPDATE … SET stock = MAX(0, stock + ?)` (`features/products/stockAdjust.ts`),
+  compter (« J'en ai ») par le `countStock()` du ticket #292 ; cache de la
+  fiche purgé quand le niveau visible change ;
+- **l'écran d'accueil** : `/admin.webmanifest` (anonyme, le nom de la
+  boutique seul), icônes PNG du socle publiées sous `/_astro/` ; la connexion
+  depuis la page installée mène à `/admin/mobile` ;
+- **tests** : unitaires (`src/features/mobile/*.test.ts`,
+  `stockAdjust.test.ts`), `test/integration/mobile.mjs` (Worker construit,
+  réservation réelle pendant un ajustement), `security.mjs` (le manifeste et
+  ses icônes), `test/browser/admin-mobile.spec.mjs` (projet téléphone : une
+  photo de téléphone tournée avec position GPS en entrée, un JPEG droit sans
+  elle en sortie, un panorama ramené à 2048 px, un envoi coupé puis repris,
+  un HEIC refusé).
+
+Reste la recette sur appareil, que la porte des navigateurs (Chromium) ne
+remplace pas : un iPhone (Safari et page installée) et un Android (Chrome et
+page installée), avec la liste de l'ADR. Les notes de la prochaine version le
+mentionnent (« ## Guide administrateur » : le nouveau chapitre Mobile).

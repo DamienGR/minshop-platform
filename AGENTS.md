@@ -245,6 +245,8 @@ src/
     discounts/  code (the rule, pure) · db (rows, uses counted) · form · cookie · DiscountCodeField
     audience/  umami (Umami's two settings, the pages it may measure; pure) · beforeSend (its hook, client)
                UmamiTracker (the tracker tag; ADR 0034)
+    mobile/    photo (size, file name; pure) · tray (the photos kept on the phone; pure) · form · stock (the two gestures)
+               products (the section's queries) · respond · manifest · icons · CaptureTray (Admin → Mobile; ADR 0037)
     cache/ cart/ categories/ customers/ digitalDelivery/ ids/ media/ navigation/
     pages/ refunds/ seed/ storefront/
   pages/

@@ -1,0 +1,58 @@
+---
+import { env } from 'cloudflare:workers';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import CaptureTray from '../../../features/mobile/CaptureTray.astro';
+import ProductLine from '../../../features/mobile/ProductLine.astro';
+import { listPhoneProducts } from '../../../features/mobile/products';
+import { guideHref } from '../../../features/adminGuide/guide';
+import { t } from '../../../features/i18n';
+
+// The section's home on the phone (ADR 0037, ticket #290): take the photos,
+// then say which product they are for. The drafts the phone created wait
+// below, to be completed on the computer.
+const drafts = await listPhoneProducts(env.DB, { inactiveOnly: true }, 10);
+const action =
+  'flex min-h-16 flex-col justify-center rounded-md border border-line bg-surface px-4 py-3 transition hover:border-brand';
+---
+
+<AdminLayout title={t('admin.mobile.title')} active="mobile">
+  <div class="mx-auto max-w-xl space-y-8">
+    <header class="space-y-2">
+      <h1 class="text-2xl font-bold">{t('admin.mobile.title')}</h1>
+      <p class="text-sm text-muted">{t('admin.mobile.intro')}</p>
+    </header>
+
+    <CaptureTray />
+
+    <nav class="grid gap-3 sm:grid-cols-2">
+      <a href="/admin/mobile/new" class={action}>
+        <span class="font-semibold">{t('admin.mobile.home.new')}</span>
+        <span class="text-sm text-muted">{t('admin.mobile.home.newHint')}</span>
+      </a>
+      <a href="/admin/mobile/products" class={action}>
+        <span class="font-semibold">{t('admin.mobile.home.existing')}</span>
+        <span class="text-sm text-muted">{t('admin.mobile.home.existingHint')}</span>
+      </a>
+    </nav>
+
+    <section aria-labelledby="drafts-heading" class="space-y-3">
+      <h2 id="drafts-heading" class="text-lg font-semibold">{t('admin.mobile.drafts.heading')}</h2>
+      <p class="text-sm text-muted">{t('admin.mobile.drafts.intro')}</p>
+      {
+        drafts.length > 0 ? (
+          <ul class="space-y-2">
+            {drafts.map((product) => <ProductLine product={product} />)}
+          </ul>
+        ) : (
+          <p class="text-sm text-muted">{t('admin.mobile.drafts.empty')}</p>
+        )
+      }
+    </section>
+
+    <p class="text-sm">
+      <a href={guideHref('mobile')} data-guide-link class="underline underline-offset-2 hover:text-brand">
+        {t('admin.mobile.install')}
+      </a>
+    </p>
+  </div>
+</AdminLayout>
