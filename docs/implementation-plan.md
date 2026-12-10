@@ -4598,7 +4598,8 @@ téléphone, surtout leurs photos et leur stock. L'[ADR
 0037](architecture/decisions/0037-gestion-au-telephone.md) tranche pour une
 section de l'administration, installable sur l'écran d'accueil, plutôt qu'une
 application des stores ; ses deux préalables (#291 et #292) sont fusionnés
-(PR #293). Aucun des jalons 0 à 10 n'avance, et aucune migration.
+(PR #293). La PR #295, fusionnée par Damien le 2026-12-10, livre la section et
+accepte l'ADR. Aucun des jalons 0 à 10 n'avance, et aucune migration.
 
 - **la section** : Admin → Mobile (`src/pages/admin/mobile/`, routes sous
   `src/pages/api/admin/mobile/`, logique dans `src/features/mobile/`), derrière
