@@ -13,6 +13,7 @@ import { indexProduct } from '../../../features/search';
 import { parseProductForm } from '../../../features/products/form';
 import { zonesRequireWeight } from '../../../features/shipping/calculator';
 import { shippingFor } from '../../../features/shipping/effective';
+import { getStoreSettings } from '../../../features/settings/db';
 import { uniqueSlug } from '../../../features/products/slug';
 import { validateImage } from '../../../features/products/image';
 import { optimizeUpload } from '../../../features/products/imageOptimize';
@@ -32,12 +33,15 @@ const fail = (msg: string) => `/admin/products/new?error=${encodeURIComponent(ms
 export const POST: APIRoute = async ({ request, redirect, locals }) => {
   const form = await request.formData();
   // The store's display unit, plus whether a blank weight would make this product
-  // unsellable (every enabled zone prices by weight). Both come from settings the
-  // request already loaded.
-  const weightUnit = locals.settings?.weightUnit ?? 'g';
+  // unsellable (every enabled zone prices by weight). The middleware loads settings
+  // for documents only, never for /api/, so this route reads them itself (ticket
+  // #297): without them a weight typed in kg was read as grams, and the zones
+  // saved in Admin → Livraison were ignored. One D1 read per save.
+  const settings = locals.settings ?? (await getStoreSettings(env.DB));
+  const weightUnit = settings.weightUnit;
   const parsed = parseProductForm(form, {
     unit: weightUnit,
-    requireWeight: zonesRequireWeight(shippingFor(locals.settings).config),
+    requireWeight: zonesRequireWeight(shippingFor(settings).config),
   });
   if ('error' in parsed) return redirect(fail(parsed.error), 303);
 
