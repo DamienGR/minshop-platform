@@ -1,0 +1,383 @@
+---
+import { t } from '../i18n';
+import { TRAY_LIMIT } from './tray';
+
+/**
+ * The photos taken and waiting for a product (ADR 0037, ticket #290).
+ *
+ * Two buttons, because what a phone offers for one file input depends on its
+ * system: « Prendre une photo » opens the camera (`capture`), « Choisir dans
+ * la galerie » the photo library, several at a time. Each photo is redrawn on
+ * a canvas (features/mobile/photo.ts) and sent to the library as soon as it
+ * is taken, one at a time; what came back is kept on the phone
+ * (features/mobile/tray.ts) until a product takes it.
+ *
+ * `form` names the form whose submit carries the photos: each one sent shows
+ * a box, ticked, named `photo`. The component tells the page what it holds by
+ * a `minshop:tray` event on the document: the photos sent, numbered as shown,
+ * and how many are still on their way — the page's own script fills its
+ * variant menus and holds its submit button with it. A script that starts
+ * later sends `minshop:tray-request` and hears the state again.
+ *
+ * The script's strings ride on `data-msg-*` attributes: the catalog stays on
+ * the server.
+ */
+interface Props {
+  /** The id of the form the ticked photos are sent with. */
+  form?: string;
+}
+
+const { form } = Astro.props;
+const button =
+  'flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-md border border-brand bg-brand px-4 py-3 text-center text-sm font-medium text-on-brand focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand';
+---
+
+<section
+  data-capture
+  data-form={form}
+  data-limit={TRAY_LIMIT}
+  data-msg-number={t('admin.mobile.capture.number')}
+  data-msg-use={t('admin.mobile.capture.use')}
+  data-msg-preparing={t('admin.mobile.capture.preparing')}
+  data-msg-sending={t('admin.mobile.capture.sending')}
+  data-msg-sent={t('admin.mobile.capture.sent')}
+  data-msg-failed={t('admin.mobile.capture.failed')}
+  data-msg-retry={t('admin.mobile.capture.retry')}
+  data-msg-remove={t('admin.mobile.capture.remove')}
+  data-msg-unreadable={t('admin.mobile.capture.unreadable')}
+  data-msg-offline={t('admin.mobile.capture.offline')}
+  data-msg-error={t('admin.mobile.capture.error')}
+  data-msg-signed-out={t('admin.mobile.capture.signedOut')}
+  data-msg-full={t('admin.mobile.capture.full', { max: TRAY_LIMIT })}
+  aria-labelledby="capture-heading"
+  class="space-y-3"
+>
+  <h2 id="capture-heading" class="text-lg font-semibold">{t('admin.mobile.capture.heading')}</h2>
+  <div class="flex gap-3" data-capture-buttons hidden>
+    <label class={button}>
+      {t('admin.mobile.capture.camera')}
+      <input type="file" accept="image/*" capture="environment" class="sr-only" data-capture-input />
+    </label>
+    <label class={button}>
+      {t('admin.mobile.capture.library')}
+      <input type="file" accept="image/*" multiple class="sr-only" data-capture-input />
+    </label>
+  </div>
+  <noscript>
+    <p class="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+      {t('admin.mobile.capture.noScript')}
+    </p>
+  </noscript>
+  <p data-capture-alert role="alert" class="hidden rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+  <p data-capture-empty class="text-sm text-muted" hidden>{t('admin.mobile.capture.empty')}</p>
+  <ol data-capture-list class="grid grid-cols-3 gap-2" aria-live="polite"></ol>
+</section>
+
+<script>
+  import { fitWithin, jpegFileName, PHOTO_JPEG_QUALITY } from './photo';
+  import {
+    TRAY_STORAGE_KEY,
+    addToTray,
+    parseTray,
+    removeFromTray,
+    serializeTray,
+    withoutKeys,
+    type TrayPhoto,
+  } from './tray';
+
+  /** What the page's own script hears: the photos sent, numbered as shown. */
+  interface TrayEventDetail {
+    photos: { id: string; number: number }[];
+    busy: number;
+  }
+
+  /** A photo the browser could not decode: no retry can help. */
+  class Unreadable extends Error {}
+  /** A refusal with the words to show. */
+  class Refused extends Error {}
+
+  interface Pending {
+    file: File;
+    blob: Blob | null;
+    preview: string | null;
+    state: 'waiting' | 'preparing' | 'sending' | 'failed';
+    message: string;
+    retryable: boolean;
+  }
+
+  /** Redraw the photo: oriented, at most 2048 px, JPEG, nothing else (photo.ts). */
+  async function prepare(file: File): Promise<Blob> {
+    const source = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.src = source;
+      try {
+        await image.decode();
+      } catch {
+        throw new Unreadable();
+      }
+      const size = fitWithin(image.naturalWidth, image.naturalHeight);
+      if (!size) throw new Unreadable();
+      const canvas = document.createElement('canvas');
+      canvas.width = size.width;
+      canvas.height = size.height;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('canvas');
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(image, 0, 0, size.width, size.height);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', PHOTO_JPEG_QUALITY));
+      // iOS counts canvas memory per page: give it back at once.
+      canvas.width = 0;
+      canvas.height = 0;
+      if (!blob || blob.type !== 'image/jpeg') throw new Error('encode');
+      return blob;
+    } finally {
+      URL.revokeObjectURL(source);
+    }
+  }
+
+  function mount(root: HTMLElement) {
+    const msg = root.dataset;
+    const list = root.querySelector<HTMLOListElement>('[data-capture-list]')!;
+    const empty = root.querySelector<HTMLElement>('[data-capture-empty]')!;
+    const alertBox = root.querySelector<HTMLElement>('[data-capture-alert]')!;
+    const inputs = [...root.querySelectorAll<HTMLInputElement>('[data-capture-input]')];
+    const formId = msg.form || '';
+    const limit = Number(msg.limit) || 30;
+    root.querySelector<HTMLElement>('[data-capture-buttons]')!.hidden = false;
+
+    const load = (): TrayPhoto[] => {
+      try {
+        return parseTray(localStorage.getItem(TRAY_STORAGE_KEY));
+      } catch {
+        return [];
+      }
+    };
+    const save = (photos: TrayPhoto[]) => {
+      try {
+        localStorage.setItem(TRAY_STORAGE_KEY, serializeTray(photos));
+      } catch {
+        // Private browsing with no storage: the photos still work in this page.
+      }
+      tray = photos;
+    };
+
+    let tray = load();
+    // A product page says which photos its gallery holds: whatever took them
+    // there, they no longer wait.
+    const gallery = document.querySelector<HTMLElement>('[data-gallery-keys]')?.dataset.galleryKeys;
+    if (gallery) {
+      try {
+        save(withoutKeys(tray, JSON.parse(gallery) as string[]));
+      } catch {
+        // A malformed list leaves the tray as it was.
+      }
+    }
+
+    const pending: Pending[] = [];
+    /** Boxes the merchant unticked, kept across redraws. */
+    const unticked = new Set<string>();
+    let running = false;
+
+    const say = (text: string) => {
+      alertBox.textContent = text;
+      alertBox.classList.toggle('hidden', !text);
+    };
+    const label = (key: string | undefined, numero: number) => (key ?? '').replace('{numero}', String(numero));
+
+    const button = (text: string, onClick: () => void) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'w-full rounded border border-line bg-surface px-2 py-1 text-xs';
+      b.textContent = text;
+      b.addEventListener('click', onClick);
+      return b;
+    };
+
+    function item(src: string | null, numero: number, status: string, state: string) {
+      const li = document.createElement('li');
+      li.className = 'relative flex flex-col gap-1';
+      li.dataset.state = state;
+      const frame = document.createElement('div');
+      frame.className = 'relative aspect-square overflow-hidden rounded-md border border-line bg-surface';
+      if (src) {
+        const img = document.createElement('img');
+        img.src = src;
+        img.alt = label(msg.msgNumber, numero);
+        img.className = 'size-full object-cover';
+        frame.appendChild(img);
+      }
+      const badge = document.createElement('span');
+      badge.className = 'absolute left-1 top-1 rounded bg-brand px-1.5 text-xs font-semibold text-on-brand';
+      badge.textContent = String(numero);
+      badge.setAttribute('aria-hidden', 'true');
+      frame.appendChild(badge);
+      li.appendChild(frame);
+      const caption = document.createElement('span');
+      caption.className = state === 'failed' ? 'text-xs text-red-700' : 'text-xs text-muted';
+      caption.textContent = status;
+      li.appendChild(caption);
+      return li;
+    }
+
+    function render() {
+      const items: HTMLLIElement[] = [];
+      let numero = 0;
+      const sent: TrayEventDetail['photos'] = [];
+      for (const photo of tray) {
+        numero++;
+        const li = item(photo.url, numero, msg.msgSent ?? '', 'sent');
+        li.dataset.mediaId = photo.id;
+        if (formId) {
+          const box = document.createElement('label');
+          box.className = 'flex items-center gap-2 text-xs';
+          const input = document.createElement('input');
+          input.type = 'checkbox';
+          input.name = 'photo';
+          input.value = photo.id;
+          input.setAttribute('form', formId);
+          input.checked = !unticked.has(photo.id);
+          input.className = 'size-5';
+          input.addEventListener('change', () => {
+            if (input.checked) unticked.delete(photo.id);
+            else unticked.add(photo.id);
+          });
+          const text = document.createElement('span');
+          text.className = 'sr-only';
+          text.textContent = label(msg.msgUse, numero);
+          box.appendChild(input);
+          box.appendChild(text);
+          li.appendChild(box);
+        }
+        const id = photo.id;
+        li.appendChild(button(msg.msgRemove ?? '', () => {
+          save(removeFromTray(load(), id));
+          render();
+        }));
+        items.push(li);
+        sent.push({ id: photo.id, number: numero });
+      }
+      for (const entry of pending) {
+        numero++;
+        const status =
+          entry.state === 'failed'
+            ? entry.message
+            : entry.state === 'sending'
+              ? (msg.msgSending ?? '')
+              : (msg.msgPreparing ?? '');
+        const li = item(entry.preview, numero, status, entry.state);
+        if (entry.state === 'failed') {
+          if (entry.retryable) {
+            li.appendChild(button(msg.msgRetry ?? '', () => {
+              entry.state = 'waiting';
+              render();
+              void drain();
+            }));
+          }
+          li.appendChild(button(msg.msgRemove ?? '', () => {
+            if (entry.preview) URL.revokeObjectURL(entry.preview);
+            pending.splice(pending.indexOf(entry), 1);
+            render();
+          }));
+        }
+        items.push(li);
+      }
+      list.replaceChildren(...items);
+      empty.hidden = items.length > 0;
+      const busy = pending.filter((entry) => entry.state !== 'failed').length;
+      document.dispatchEvent(
+        new CustomEvent<TrayEventDetail>('minshop:tray', { detail: { photos: sent, busy } }),
+      );
+    }
+
+    async function send(entry: Pending) {
+      entry.state = 'preparing';
+      render();
+      if (!entry.blob) entry.blob = await prepare(entry.file);
+      if (!entry.preview) entry.preview = URL.createObjectURL(entry.blob);
+      entry.state = 'sending';
+      render();
+      const body = new FormData();
+      body.append('files', new File([entry.blob], jpegFileName(entry.file.name), { type: 'image/jpeg' }));
+      const response = await fetch('/api/admin/media', {
+        method: 'POST',
+        body,
+        headers: { accept: 'application/json' },
+        credentials: 'same-origin',
+      });
+      if (response.status === 401) throw new Refused(msg.msgSignedOut ?? '');
+      const payload = (await response.json().catch(() => null)) as {
+        error?: string;
+        media?: { id: string; imageKey: string; url: string; originalName: string }[];
+      } | null;
+      if (!response.ok) throw new Refused(payload?.error || msg.msgError || '');
+      const media = payload?.media?.[0];
+      if (!media?.id) throw new Refused(msg.msgError ?? '');
+      save(addToTray(load(), { id: media.id, key: media.imageKey, url: media.url, name: media.originalName }));
+    }
+
+    /** One photo at a time, in the order taken. */
+    async function drain() {
+      if (running) return;
+      running = true;
+      try {
+        let entry: Pending | undefined;
+        while ((entry = pending.find((p) => p.state === 'waiting'))) {
+          try {
+            await send(entry);
+            if (entry.preview) URL.revokeObjectURL(entry.preview);
+            pending.splice(pending.indexOf(entry), 1);
+          } catch (error) {
+            entry.state = 'failed';
+            if (error instanceof Unreadable) {
+              entry.message = msg.msgUnreadable ?? '';
+              entry.retryable = false;
+            } else if (error instanceof Refused) {
+              entry.message = error.message;
+              entry.retryable = true;
+            } else {
+              entry.message = navigator.onLine === false ? (msg.msgOffline ?? '') : (msg.msgError ?? '');
+              entry.retryable = true;
+            }
+          }
+          render();
+        }
+      } finally {
+        running = false;
+      }
+    }
+
+    for (const input of inputs) {
+      input.addEventListener('change', () => {
+        const files = [...(input.files ?? [])];
+        input.value = '';
+        say('');
+        for (const file of files) {
+          if (tray.length + pending.length >= limit) {
+            say(msg.msgFull ?? '');
+            break;
+          }
+          pending.push({ file, blob: null, preview: null, state: 'waiting', message: '', retryable: true });
+        }
+        render();
+        void drain();
+      });
+    }
+
+    // A page script that mounted after the first render asks for the state.
+    document.addEventListener('minshop:tray-request', () => render());
+
+    // Another tab may have sent or used photos meanwhile.
+    window.addEventListener('storage', (event) => {
+      if (event.key !== TRAY_STORAGE_KEY) return;
+      tray = load();
+      render();
+    });
+
+    render();
+  }
+
+  const root = document.querySelector<HTMLElement>('[data-capture]');
+  if (root) mount(root);
+</script>

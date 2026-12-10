@@ -12,6 +12,8 @@ import { adminGuideRevision } from '../features/adminGuide/content';
 import { guideHref } from '../features/adminGuide/guide';
 import { CORE_VERSION, supportHref } from '../features/adminShell/footer';
 import { invoicingState } from '../features/invoices/context';
+import { APPLE_TOUCH_ICON } from '../features/mobile/icons';
+import { MOBILE_THEME_COLOR } from '../features/mobile/manifest';
 // Admin's OWN stylesheet — never global.css, which carries the active
 // storefront set's tokens and base-layer rules. A dark set would otherwise
 // restyle every authenticated Admin page (see src/styles/admin.css).
@@ -20,6 +22,7 @@ import '../styles/admin.css';
 type Section =
   | 'dashboard'
   | 'products'
+  | 'mobile'
   | 'orders'
   | 'invoices'
   | 'customers'
@@ -76,6 +79,8 @@ const invoicingIncomplete =
 const nav: { key: Section; label: string; href: string }[] = [
   { key: 'dashboard', label: t('admin.shell.nav.dashboard'), href: '/admin' },
   { key: 'products', label: t('admin.shell.nav.products'), href: '/admin/products' },
+  // The phone's section (ADR 0037): photos, a new product, a stock.
+  { key: 'mobile', label: t('admin.shell.nav.mobile'), href: '/admin/mobile' },
   { key: 'orders', label: t('admin.shell.nav.orders'), href: '/admin/orders' },
   // Only for a shop the agency switched the numbered invoice on for (ADR 0036).
   ...(config.invoicing.enabled
@@ -121,6 +126,17 @@ const footerSupportHref = supportHref(
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    {/* The « Mobile » section installs on a phone's home screen (ADR 0037).
+        Linked from the admin only: the storefront is not an application.
+        iOS prefers its touch icon and its title to the manifest's, and an
+        iOS older than 16.4 opens the page as an application only on its own
+        `apple-mobile-web-app-capable`. */}
+    <link rel="manifest" href="/admin.webmanifest" />
+    <link rel="apple-touch-icon" href={APPLE_TOUCH_ICON} />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content={storeName} />
+    <meta name="theme-color" content={MOBILE_THEME_COLOR} />
     <title>{pageTitle}</title>
     {/* The guide's panel reopens before the first paint when it was open on
         the previous screen; done later, by GuidePanel's script, the page

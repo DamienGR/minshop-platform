@@ -1,0 +1,208 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import CaptureTray from '../../../features/mobile/CaptureTray.astro';
+import { getConfig } from '../../../config';
+import { t } from '../../../features/i18n';
+
+// « Nouveau produit » from the phone (ADR 0037, ticket #290): a name, a
+// price, a stock — or a choice and its variants, each with its stock, its
+// price and its photo. Created inactive; completed on the computer.
+const error = Astro.url.searchParams.get('error');
+const currency = getConfig().currency.toUpperCase();
+// Three rows without JavaScript; with it, « Ajouter une déclinaison » adds more.
+const rows = [1, 2, 3];
+const input = 'mt-1 min-h-12 w-full rounded-md border border-line px-3 py-2 focus:border-brand focus:outline-none';
+---
+
+<AdminLayout title={t('admin.mobile.home.new')} active="mobile">
+  <div class="mx-auto max-w-xl space-y-6">
+    <a href="/admin/mobile" class="text-sm text-gray-500 hover:text-brand">&larr; {t('admin.mobile.back')}</a>
+    <header class="space-y-2">
+      <h1 class="text-2xl font-bold">{t('admin.mobile.home.new')}</h1>
+      <p class="text-sm text-muted">{t('admin.mobile.new.intro')}</p>
+    </header>
+    {error && <p role="alert" class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+
+    <div class="space-y-2">
+      <CaptureTray form="phone-product" />
+      <p class="text-sm text-muted">{t('admin.mobile.new.photosHint')}</p>
+    </div>
+
+    <form id="phone-product" method="post" action="/api/admin/mobile/products" class="space-y-5" data-phone-product>
+      <div>
+        <label for="phone-name" class="block text-sm font-medium">{t('admin.mobile.new.name')}</label>
+        <input id="phone-name" name="name" required autocomplete="off" enterkeyhint="next" class={input} />
+      </div>
+      <div>
+        <label for="phone-price" class="block text-sm font-medium">{t('admin.mobile.new.price', { devise: currency })}</label>
+        <input
+          id="phone-price"
+          name="price"
+          required
+          inputmode="decimal"
+          pattern="[0-9]+([.,][0-9]+)?"
+          autocomplete="off"
+          enterkeyhint="next"
+          class={input}
+          data-product-price
+        />
+      </div>
+
+      <label class="flex items-start gap-3 text-sm">
+        <input type="checkbox" name="has_variants" class="mt-0.5 size-5" data-has-variants />
+        <span>{t('admin.mobile.new.hasVariants')}</span>
+      </label>
+
+      <div data-without-variants>
+        <label for="phone-stock" class="block text-sm font-medium">{t('admin.mobile.new.stock')}</label>
+        <input id="phone-stock" name="stock" inputmode="numeric" pattern="[0-9]*" value="1" autocomplete="off" class={input} />
+      </div>
+
+      <fieldset data-with-variants class="space-y-4">
+        <div>
+          <label for="phone-variant-label" class="block text-sm font-medium">{t('admin.mobile.new.variantLabel')}</label>
+          <input
+            id="phone-variant-label"
+            name="variant_label"
+            placeholder={t('admin.mobile.new.variantLabelPlaceholder')}
+            autocomplete="off"
+            class={input}
+          />
+        </div>
+        <ol class="space-y-3" data-variant-rows>
+          {
+            rows.map((numero) => (
+              <li class="space-y-2 rounded-md border border-line bg-surface p-3" data-variant-row>
+                <p class="text-sm font-semibold" data-variant-title>
+                  {t('admin.mobile.new.variant', { numero })}
+                </p>
+                <label class="block text-sm">
+                  {t('admin.mobile.new.variantName')}
+                  <input name="v_label" autocomplete="off" class={input} />
+                </label>
+                <div class="grid grid-cols-2 gap-2">
+                  <label class="block text-sm">
+                    {t('admin.mobile.new.variantStock')}
+                    <input name="v_stock" inputmode="numeric" pattern="[0-9]*" autocomplete="off" class={input} />
+                  </label>
+                  <label class="block text-sm">
+                    {t('admin.mobile.new.variantPrice', { devise: currency })}
+                    <input
+                      name="v_price"
+                      inputmode="decimal"
+                      pattern="[0-9]+([.,][0-9]+)?"
+                      placeholder={t('admin.mobile.new.variantPriceHint')}
+                      autocomplete="off"
+                      class={input}
+                    />
+                  </label>
+                </div>
+                <label class="block text-sm">
+                  {t('admin.mobile.new.variantPhoto')}
+                  <select name="v_photo" class={input} data-variant-photo>
+                    <option value="">{t('admin.mobile.new.variantNoPhoto')}</option>
+                  </select>
+                </label>
+              </li>
+            ))
+          }
+        </ol>
+        <button
+          type="button"
+          hidden
+          class="min-h-12 w-full rounded-md border border-line px-4 py-2 text-sm hover:bg-surface"
+          data-add-variant
+          data-msg-variant={t('admin.mobile.new.variant')}
+        >
+          {t('admin.mobile.new.addVariant')}
+        </button>
+      </fieldset>
+
+      <button
+        type="submit"
+        class="min-h-12 w-full rounded-md bg-brand px-5 py-3 font-medium text-on-brand hover:bg-brand-hover disabled:opacity-60"
+        data-submit
+        data-msg-busy={t('admin.mobile.capture.busy')}
+      >
+        {t('admin.mobile.new.submit')}
+      </button>
+    </form>
+  </div>
+</AdminLayout>
+
+<script>
+  // Progressive: without JavaScript both blocks show, three variant rows, and
+  // the server reads `has_variants`. With it, the box shows one block, rows
+  // can be added, and each row's photo menu lists the photos sent.
+  interface TrayEventDetail {
+    photos: { id: string; number: number }[];
+    busy: number;
+  }
+
+  const form = document.querySelector<HTMLFormElement>('[data-phone-product]');
+  if (form) {
+    const toggle = form.querySelector<HTMLInputElement>('[data-has-variants]')!;
+    const without = form.querySelector<HTMLElement>('[data-without-variants]')!;
+    const withVariants = form.querySelector<HTMLElement>('[data-with-variants]')!;
+    const rows = form.querySelector<HTMLOListElement>('[data-variant-rows]')!;
+    const add = form.querySelector<HTMLButtonElement>('[data-add-variant]')!;
+    const submit = form.querySelector<HTMLButtonElement>('[data-submit]')!;
+    const submitLabel = submit.textContent ?? '';
+    const photoLabel = (number: number) =>
+      document.querySelector<HTMLElement>('[data-capture]')?.dataset.msgNumber?.replace('{numero}', String(number)) ?? String(number);
+    let photos: TrayEventDetail['photos'] = [];
+
+    const sync = () => {
+      without.hidden = toggle.checked;
+      withVariants.hidden = !toggle.checked;
+      // A hidden block's fields still post: the server reads `has_variants`.
+    };
+    toggle.addEventListener('change', sync);
+    sync();
+
+    const fillMenus = () => {
+      for (const select of [...rows.querySelectorAll('[data-variant-photo]')] as unknown as HTMLSelectElement[]) {
+        const chosen = select.value;
+        const none = select.options[0]!;
+        const options = photos.map((photo) => {
+          const option = document.createElement('option');
+          option.value = photo.id;
+          option.textContent = photoLabel(photo.number);
+          return option;
+        });
+        select.replaceChildren(none, ...options);
+        select.value = photos.some((photo) => photo.id === chosen) ? chosen : '';
+      }
+    };
+
+    add.hidden = false;
+    add.addEventListener('click', () => {
+      const last = rows.lastElementChild as HTMLElement | null;
+      if (!last) return;
+      const row = last.cloneNode(true) as HTMLElement;
+      for (const field of [...row.querySelectorAll('input, select')] as HTMLInputElement[]) field.value = '';
+      const title = row.querySelector<HTMLElement>('[data-variant-title]');
+      if (title) title.textContent = (add.dataset.msgVariant ?? '').replace('{numero}', String(rows.children.length + 1));
+      rows.appendChild(row);
+      row.querySelector<HTMLInputElement>('input')?.focus();
+    });
+
+    document.addEventListener('minshop:tray', (event) => {
+      const detail = (event as CustomEvent<TrayEventDetail>).detail;
+      photos = detail.photos;
+      fillMenus();
+      // A photo still on its way would be left out of the product: wait for it.
+      submit.disabled = detail.busy > 0;
+      submit.textContent = detail.busy > 0 ? (submit.dataset.msgBusy ?? submitLabel) : submitLabel;
+    });
+    document.dispatchEvent(new CustomEvent('minshop:tray-request'));
+
+    // One tap, one product: a second tap while the first is on its way would
+    // create it twice.
+    form.addEventListener('submit', () => {
+      queueMicrotask(() => {
+        submit.disabled = true;
+      });
+    });
+  }
+</script>
