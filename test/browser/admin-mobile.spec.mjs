@@ -3,6 +3,7 @@ import { expect, test } from './fixtures.mjs';
 import { REMOTE } from './pages.mjs';
 import { signIn } from './admin.mjs';
 import { phoneJpeg, TELLTALES, containsText } from '../helpers/image-metadata.mjs';
+import { readImageDimensions, sniffType } from '../../shopctl/src/catalog/media.mjs';
 
 /**
  * The admin's « Mobile » section on a phone (ADR 0037, ticket #290).
@@ -50,24 +51,23 @@ function solidPng(width, height) {
   ]);
 }
 
-/** A JPEG's width and height, from its frame header. */
-function jpegSize(bytes) {
-  let at = 2;
-  while (at < bytes.length) {
-    const marker = bytes[at + 1];
-    const length = (bytes[at + 2] << 8) | bytes[at + 3];
-    if (marker >= 0xc0 && marker <= 0xc3) {
-      return { height: (bytes[at + 5] << 8) | bytes[at + 6], width: (bytes[at + 7] << 8) | bytes[at + 8] };
-    }
-    at += 2 + length;
-  }
-  return null;
+/**
+ * Whether the shop sends its uploads through Cloudflare Images (Réglages →
+ * « Optimiser les images à l’import », `images.optimizeOnUpload`), read where
+ * the merchant reads it: the switch, which is not drawn while the feature is
+ * off and cannot be turned on.
+ */
+async function optimizesUploads(page) {
+  await page.goto('/admin/settings');
+  const toggle = page.getByRole('switch', { name: /Optimiser les images à l’import/ });
+  return (await toggle.count()) > 0 && (await toggle.getAttribute('aria-checked')) === 'true';
 }
 
 const TRAY = 'minshop.mobile.tray.v1';
 
 test('photographier, puis créer un produit à variantes, chaque variante avec sa photo', async ({ page }) => {
   await signIn(page);
+  const optimized = await optimizesUploads(page);
   await page.goto('/admin/mobile');
   await expect(page.getByRole('heading', { name: 'Photos prises' })).toBeVisible();
 
@@ -89,17 +89,27 @@ test('photographier, puis créer un produit à variantes, chaque variante avec s
   expect(tray).toHaveLength(2);
 
   // What reached the library: a JPEG, upright, at most 2048 px, and nothing
-  // the camera wrote into it.
+  // the camera wrote into it. A shop that optimizes its uploads keeps instead
+  // the WebP Cloudflare Images made of that JPEG, at most `images.maxWidth`
+  // wide: the same photo, still upright and without its position.
   const [portrait, panorama] = await Promise.all(
     tray.map(async (photo) => new Uint8Array(await (await page.request.get(photo.url)).body())),
   );
   for (const bytes of [portrait, panorama]) {
-    expect([bytes[0], bytes[1]]).toEqual([0xff, 0xd8]);
+    expect(sniffType(bytes)).toBe(optimized ? 'image/webp' : 'image/jpeg');
     for (const telltale of TELLTALES) expect(containsText(bytes, telltale), telltale).toBe(false);
   }
   // The 16×8 photo turned upright by its orientation: 8 wide, 16 high.
-  expect(jpegSize(portrait)).toEqual({ width: 8, height: 16 });
-  expect(jpegSize(panorama)).toEqual({ width: 2048, height: 683 });
+  expect(readImageDimensions(portrait)).toEqual({ width: 8, height: 16 });
+  // The 3000×1000 panorama brought to 2048 px wide, or to the shop's
+  // `images.maxWidth` once optimized, its proportions kept.
+  const wide = readImageDimensions(panorama);
+  if (optimized) {
+    expect(wide.width).toBeLessThanOrEqual(2048);
+    expect(wide.width / wide.height).toBeCloseTo(3, 1);
+  } else {
+    expect(wide).toEqual({ width: 2048, height: 683 });
+  }
 
   // « Nouveau produit », with two variants, each with its photo.
   await page.getByRole('link', { name: /Nouveau produit/ }).click();
