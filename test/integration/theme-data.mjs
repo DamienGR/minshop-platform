@@ -4,7 +4,7 @@ import { applyMigrations } from '../helpers/d1-schema.mjs';
 
 /**
  * What the core hands a theme, read from a real D1 with every migration
- * applied (tickets #158, #159, #161, #164, #165, #313 — the home of the first real
+ * applied (tickets #158, #159, #161, #164, #165, #313, #319 — the home of the first real
  * shop). The unit suites pin the builders; this one pins the SQL they are fed:
  * that a listing still returns its page once it carries its variants, that a
  * category's image and sub-categories arrive from the list already read, and
@@ -256,7 +256,7 @@ try {
     const byId = await readCardVariants(db, [PRODUCTS, 3, 3]);
     const spent = take();
     assert.equal(byId.size, 2);
-    const listed = { ...(await raw.prepare(`SELECT * FROM products WHERE id = ${PRODUCTS}`).first()), card_variants: byId.get(PRODUCTS) };
+    const listed = { ...(await raw.prepare(`SELECT * FROM products WHERE id = ${PRODUCTS}`).first()), ...byId.get(PRODUCTS) };
     assert.equal(buildProductCard(listed, { currency: 'eur' }).variants.length, 3);
     assert.ok(spent < 20, `two products' variants read ${spent} rows`);
     assert.equal((await readCardVariants(db, [])).size, 0);
@@ -583,6 +583,49 @@ try {
       ['pieces'],
       'the row of the deleted category is gone, the other kept',
     );
+  });
+  console.log('\nthe second photo on the cards (ticket #319)');
+
+  await check('a card carries its gallery’s second photo, in the gallery’s order, and none with one photo', async () => {
+    await raw.batch([
+      raw.prepare(`INSERT INTO product_images (id, product_id, image_key, position, alt, public_id)
+                   VALUES (910, ${PRODUCTS - 1}, 'media/seul.jpg', 0, NULL, 'pimg_tseul001'),
+                          (912, ${PRODUCTS - 1}, 'media/troisieme.jpg', 2, NULL, 'pimg_ttrois01'),
+                          (911, ${PRODUCTS - 1}, 'media/porte.jpg', 1, 'Porté', 'pimg_tporte01')`),
+      raw.prepare(`UPDATE products SET image_key = 'media/seul.jpg' WHERE id = ${PRODUCTS - 1}`),
+    ]);
+    const model = await catalog('sort=newest&dir=desc');
+    const card = model.products.find((p) => p.name === `Produit ${PRODUCTS - 1}`);
+    assert.deepEqual([card?.secondaryImage?.src, card?.secondaryImage?.alt, card?.secondaryImage?.priority], [
+      '/images/media/porte.jpg',
+      'Porté',
+      false,
+    ]);
+    // Product 500 has one photo in its gallery; product 2, none.
+    assert.equal(model.products.find((p) => p.name === `Produit ${PRODUCTS}`)?.secondaryImage, null);
+    assert.equal(model.products.find((p) => p.name === `Produit ${PRODUCTS - 2}`)?.secondaryImage, null);
+  });
+
+  await check('search results read it with their variants, in the same statement', async () => {
+    const columns = await readCardVariants(db, [PRODUCTS - 1, PRODUCTS]);
+    assert.equal(JSON.parse(columns.get(PRODUCTS - 1)?.card_second_image ?? 'null')?.[0], 'media/porte.jpg');
+    assert.equal(columns.get(PRODUCTS)?.card_second_image, null);
+    assert.ok(columns.get(PRODUCTS)?.card_variants, 'the variants are still there');
+  });
+
+  await check('a list stays one call, and the photo costs a step of the index per card', async () => {
+    const { catalogPageStatement } = await import('../../src/features/storefront/reads.ts');
+    take();
+    takeCalls();
+    await catalog();
+    assert.equal(takeCalls(), 1, 'the catalogue’s batch');
+    take();
+    await catalogPageStatement(db, { pageSize: 24, offset: 0, order: 'created_at DESC' }).all();
+    const page = take();
+    // 95 rows with the variants alone (cardVariants.ts, 2026-11-03): the photo
+    // adds about one row a card, not a statement.
+    assert.ok(page < 24 * 6, `the newest page of 24 read ${page} rows`);
+    console.log(`    (${page} rows for the newest page of 24)`);
   });
 } finally {
   await mf.dispose();

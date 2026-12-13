@@ -51,7 +51,7 @@ export const GET: APIRoute = async ({ url }) => {
       p,
       (categories.get(p.id) ?? []).map((c) => c.name),
       origin,
-      { imageBaseUrl, listedVariants: parseCardVariants(cardVariants.get(p.id)) },
+      { imageBaseUrl, listedVariants: parseCardVariants(cardVariants.get(p.id)?.card_variants) },
     ),
   );
 

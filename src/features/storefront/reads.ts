@@ -237,23 +237,31 @@ export function categoryPageStatement(
     .bind(categoryId, pageSize, offset);
 }
 
+/** What a card reads besides its row: its variants and its second photo. */
+export interface CardColumns {
+  card_variants: string | null;
+  card_second_image: string | null;
+}
+
 /**
- * Card variants for products a search provider found, keyed by product id —
- * one statement for the whole page. Providers write their own queries (FTS5,
- * Vectorize), so their rows cannot carry the column; this is the one listing
- * that pays a second call, and only when it has results.
+ * Card variants and second photos for products a search provider found, keyed
+ * by product id — one statement for the whole page. Providers write their own
+ * queries (FTS5, Vectorize), so their rows cannot carry the columns; this is
+ * the one listing that pays a second call, and only when it has results.
  */
 export async function readCardVariants(
   db: D1Database,
   productIds: number[],
-): Promise<Map<number, string | null>> {
+): Promise<Map<number, CardColumns>> {
   const ids = [...new Set(productIds)];
   if (ids.length === 0) return new Map();
   const { results } = await db
     .prepare(cardVariantsForIdsSql(ids.length))
     .bind(...ids)
-    .all<{ id: number; card_variants: string | null }>();
-  return new Map((results ?? []).map((row) => [row.id, row.card_variants]));
+    .all<{ id: number } & CardColumns>();
+  return new Map(
+    (results ?? []).map((row) => [row.id, { card_variants: row.card_variants, card_second_image: row.card_second_image }]),
+  );
 }
 
 /** A category page: its trail, the category list, its size, one page of

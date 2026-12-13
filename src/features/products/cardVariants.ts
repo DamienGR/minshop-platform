@@ -38,8 +38,9 @@ export interface CardVariantRow {
 }
 
 /** A product row as the storefront lists it: the row and, as JSON, its active
- *  variants. NULL from a query that did not ask for them. */
-export type ListedProduct = Product & { card_variants: string | null };
+ *  variants. NULL from a query that did not ask for them. `card_second_image`
+ *  is the second photo of its gallery (ticket #319), absent or NULL likewise. */
+export type ListedProduct = Product & { card_variants: string | null; card_second_image?: string | null };
 
 /**
  * Each row's active variants, as a JSON array of arrays. The image join is
@@ -56,7 +57,23 @@ const CARD_VARIANTS_COLUMN = `(
 )`;
 
 /**
- * A product listing, each row carrying its active variants.
+ * The second photo of each row's gallery (ticket #319), as `[image_key, alt]`:
+ * the gallery's order, `position` then `id`, as the product page shows it —
+ * the first is the product's own `image_key`. One step of
+ * `idx_product_images_product` per card, in the same wrapper as the variants,
+ * so a list still costs one call however many cards it holds.
+ */
+const CARD_SECOND_IMAGE_COLUMN = `(
+  SELECT json_array(pi.image_key, pi.alt)
+    FROM product_images pi
+   WHERE pi.product_id = page.id
+   ORDER BY pi.position, pi.id
+   LIMIT 1 OFFSET 1
+)`;
+
+/**
+ * A product listing, each row carrying its active variants and the second
+ * photo of its gallery.
  *
  * `listing` selects whole product rows (`SELECT *`, `SELECT DISTINCT p.*`) and
  * keeps its own ORDER BY and LIMIT, so the page is cut BEFORE the variants are
@@ -66,20 +83,37 @@ const CARD_VARIANTS_COLUMN = `(
  * parameters keep their positions.
  */
 export function withCardVariants(listing: string, order?: string): string {
-  return `SELECT page.*, ${CARD_VARIANTS_COLUMN} AS card_variants FROM (${listing}) AS page${
+  return `SELECT page.*, ${CARD_VARIANTS_COLUMN} AS card_variants,
+    ${CARD_SECOND_IMAGE_COLUMN} AS card_second_image FROM (${listing}) AS page${
     order ? ` ORDER BY ${order}` : ''
   }`;
 }
 
 /**
- * The same column for rows that arrived without it — search results, whose
+ * The same columns for rows that arrived without them — search results, whose
  * providers each write their own query. One statement for the whole page,
- * binding the ids once: `SELECT id, card_variants` for `count` ids.
+ * binding the ids once: `SELECT id, card_variants, card_second_image` for
+ * `count` ids.
  */
 export function cardVariantsForIdsSql(count: number): string {
   const placeholders = Array.from({ length: count }, () => '?').join(', ');
-  return `SELECT page.id AS id, ${CARD_VARIANTS_COLUMN} AS card_variants
+  return `SELECT page.id AS id, ${CARD_VARIANTS_COLUMN} AS card_variants,
+    ${CARD_SECOND_IMAGE_COLUMN} AS card_second_image
     FROM (SELECT id FROM products WHERE id IN (${placeholders})) AS page`;
+}
+
+/** The second photo back from its column: tolerant, as the variants are — a
+ *  NULL, a malformed value or a key that is not a string is no photo. */
+export function parseCardSecondImage(raw: string | null | undefined): { image_key: string; alt: string | null } | null {
+  if (!raw) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed) || typeof parsed[0] !== 'string' || !parsed[0]) return null;
+  return { image_key: parsed[0], alt: typeof parsed[1] === 'string' && parsed[1] ? parsed[1] : null };
 }
 
 const isInteger = (value: unknown): value is number => Number.isInteger(value);

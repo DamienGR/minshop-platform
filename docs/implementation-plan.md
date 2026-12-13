@@ -4956,3 +4956,26 @@ Tenu par `src/features/homeSelections/selections.test.ts`,
 `test/storefront/homeSelections.test.ts` (chaque déclaration, chaque accueil
 rempli, vide et sur `/products`) et `test/integration/theme-data.mjs` (le SQL
 sur un vrai D1).
+
+### 13.51 La deuxième photo de la carte (ticket #319)
+
+Onzième manque de la librairie de thèmes (#322), pour la mode et la maison
+(catégories 3 et 9) : la carte montre l'objet seul, puis porté ou en
+situation au survol. Décisions du ticket prises comme il les proposait : la
+deuxième photo de la galerie, sur toutes les listes ; le témoin est `atelier`,
+qui porte déjà ceux des autres contrats.
+
+- `ProductCardModel.secondaryImage` : la deuxième de `product_images` dans
+  l'ordre de la galerie (`position`, puis `id`), résolue comme la première,
+  jamais prioritaire ; `null` pour un produit à une photo ;
+- lue par une colonne de plus dans l'enveloppe qui lit déjà les variantes
+  (`withCardVariants`, `cardVariantsForIdsSql`) : un pas de
+  `idx_product_images_product` par carte, aucune instruction de plus ;
+  101 lignes lues pour la page de 24, contre 95 avec les variantes seules ;
+- `atelier` la pose sur la première et la fait apparaître au survol, en CSS
+  seul et sous `hover:` (un pointeur qui survole) ; texte alternatif vide,
+  le lien nommant déjà le produit ; une carte épuisée reste estompée.
+
+Tenu par `test/storefront/productCard.test.ts` (sous chaque thème : rien ne
+change pour un thème qui ne la lit pas) et `test/integration/theme-data.mjs`
+(l'ordre de la galerie, la recherche, un appel par liste).

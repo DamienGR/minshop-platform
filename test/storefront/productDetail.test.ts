@@ -489,6 +489,7 @@ describe('an independently authored product page', () => {
             name: 'Other Thing',
             href: '/products/other-thing',
             image: image('/images/other.jpg'),
+            secondaryImage: null,
             formattedPrice: '$12.00',
             priceVaries: false,
             unitPrice: null,

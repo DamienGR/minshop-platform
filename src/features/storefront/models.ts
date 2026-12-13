@@ -59,6 +59,14 @@ export interface ProductCardModel {
   /** Root-relative product URL. */
   href: string;
   image: StorefrontImage;
+  /**
+   * The second photo of the product's gallery (ticket #319) — worn, in
+   * situation — for a theme that shows it on hover; null for a product with
+   * one photo. Resolved like `image` (its alt is the photo's, else the
+   * product's name), never a priority image, so it loads lazily. A theme that
+   * does not read it renders exactly as before.
+   */
+  secondaryImage: StorefrontImage | null;
   /** Server-formatted price in the store's currency: the lowest variant's when
    *  the product has variants, as on its page. Display only — money is never
    *  posted back from a template as authority. */

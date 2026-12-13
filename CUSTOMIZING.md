@@ -55,6 +55,7 @@ interface ProductCardModel {
   name: string;
   href: string;            // root-relative product URL
   image: StorefrontImage;  // already resolved: src, srcset, sizes, alt, priority
+  secondaryImage: StorefrontImage | null; // the gallery's second photo, for a hover; never priority
   formattedPrice: string;  // already formatted in the store's currency;
                            // the lowest variant's when the product has variants
   priceVaries: boolean;    // variants at different prices: print "dès …"
@@ -85,6 +86,16 @@ page shows each one with its variant. `tags` mean nothing to the core: the
 merchant types them on the product form (or the import's `tags` column), and
 your theme decides that `non-cousu` hides a line or `nouveau` draws a badge.
 The product page model carries the same `tags`.
+
+`secondaryImage` (ticket #319) is the second photo of the product's gallery,
+in the gallery's order — the bag worn, the vase on a table — and null for a
+product with one photo. It is resolved like `image`, never as the LCP image,
+so it loads lazily; every list hands it over (home, catalogue, category,
+search, related products) in the statement that reads the cards. Show it on
+hover if you want: lay it over `image` and fade it in with CSS alone, under
+`hover:`, which Tailwind applies only to a pointer that hovers, so a tap still
+follows the link. Give it an empty alt (`{ ...card.secondaryImage, alt: '' }`)
+when the link already names the product. `atelier` carries the witness.
 
 A minimal card:
 

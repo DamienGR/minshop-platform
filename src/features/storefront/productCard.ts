@@ -1,4 +1,4 @@
-import { parseCardVariants, type ListedProduct } from '../products/cardVariants';
+import { parseCardSecondImage, parseCardVariants, type ListedProduct } from '../products/cardVariants';
 import { readTags } from '../products/tags';
 import { productImageSources, type ImageDelivery } from '../products/image';
 import { requirePublicId } from '../catalog/serialize';
@@ -92,6 +92,11 @@ export function variantHref(slug: string, variantId: string): string {
  * features/products/cardVariants.ts): the type is what stops a new listing
  * from quietly rendering every product as if it had none.
  */
+function secondaryImage(product: ListedProduct, options: StorefrontImageOptions): StorefrontImage | null {
+  const second = parseCardSecondImage(product.card_second_image);
+  return second ? buildStorefrontImage(second.image_key, second.alt ?? product.name, options) : null;
+}
+
 export function buildProductCard(
   product: ListedProduct,
   options: ProductCardOptions,
@@ -110,6 +115,9 @@ export function buildProductCard(
     name: product.name,
     href: productHref(product.slug),
     image: buildStorefrontImage(product.image_key, product.name, options),
+    // The gallery's second photo (ticket #319), resolved like the first but
+    // never the LCP image: a theme shows it on hover, if at all.
+    secondaryImage: secondaryImage(product, variantImage),
     // The store's currency, not the row's: a product row can carry a legacy
     // currency, and the catalog has always displayed one consistent currency.
     formattedPrice: formatMoney(price.cents, options.currency),
