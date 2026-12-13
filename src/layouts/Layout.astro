@@ -17,6 +17,7 @@ import UmamiTracker from '../features/audience/UmamiTracker.astro';
 import { deliveryCountries, jsonLdText, storeGraph } from '../features/seo/structuredData';
 import { shippingFor } from '../features/shipping/effective';
 import { mediaUrl } from '../features/media/url';
+import { activeThemeFontPreloads } from '../features/themeFonts/active';
 import StoreHeader from '#theme/Header.astro';
 import StoreFooter from '#theme/Footer.astro';
 import AlcoholBanner from '../features/legal/AlcoholBanner.astro';
@@ -184,6 +185,13 @@ const shell = buildShellModel({
         the branded 404 page. The files are also present as static assets, which
         answers the agents that probe regardless without invoking the Worker. */}
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    {/* The theme's own fonts, served by the shop (ticket #321): fetched with the
+        stylesheet rather than once a title needs them. `crossorigin` even on
+        the same origin: a font is always fetched in CORS mode, and a preload
+        made without it is fetched twice. */}
+    {activeThemeFontPreloads.map((href) => (
+      <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />
+    ))}
     <title>{pageTitle}</title>
     <meta name="description" content={desc} />
     {canonical && <link rel="canonical" href={canonical} />}

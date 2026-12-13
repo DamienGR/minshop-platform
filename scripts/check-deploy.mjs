@@ -17,7 +17,10 @@
  *     deploy their way out of;
  *  2. the storefront stays near-zero client JS (invariant 1). One accidental
  *     client-side framework import multiplies this figure; nothing else in the
- *     test suite would notice.
+ *     test suite would notice;
+ *  3. the theme's embedded fonts stay an ambience, not the page's heaviest
+ *     download (ticket #321). `theme:check` holds the files in the theme to
+ *     the same figure; this measures what the build actually ships.
  *
  * Budgets are ceilings with headroom, not targets: they exist to catch a step
  * change, not to police kilobytes. Raise one deliberately, in its own commit,
@@ -30,6 +33,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { THEME_FONTS_BUDGET_KIB } from './theme-fonts.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const generatedConfig = resolve(root, 'dist/server/wrangler.json');
@@ -44,6 +48,7 @@ const KIB = 1024;
 const BUDGETS = {
   workerGzipKiB: 1024,
   clientJsKiB: 24,
+  themeFontsKiB: THEME_FONTS_BUDGET_KIB,
 };
 
 function fail(message) {
@@ -105,6 +110,10 @@ const shippedDevVars = filesUnder(outDir, (name) => name.startsWith('.dev.vars')
 const clientJsFiles = existsSync(clientDir) ? filesUnder(clientDir, isScript) : [];
 const clientJs = clientJsFiles.reduce((total, file) => total + statSync(file).size, 0);
 
+// woff2 is already compressed: its size on disk is what crosses the wire.
+const fontFiles = existsSync(clientDir) ? filesUnder(clientDir, (name) => name.endsWith('.woff2')) : [];
+const fonts = fontFiles.reduce((total, file) => total + statSync(file).size, 0);
+
 rmSync(outDir, { recursive: true, force: true });
 
 if (shippedDevVars.length > 0) {
@@ -123,6 +132,12 @@ const measurements = [
     kib: clientJs / KIB,
     budget: BUDGETS.clientJsKiB,
     detail: `${clientJsFiles.length} file(s) under dist/client`,
+  },
+  {
+    label: 'Theme fonts (woff2)',
+    kib: fonts / KIB,
+    budget: BUDGETS.themeFontsKiB,
+    detail: `${fontFiles.length} file(s) under dist/client`,
   },
 ];
 

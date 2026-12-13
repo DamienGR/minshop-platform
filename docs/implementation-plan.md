@@ -5003,3 +5003,35 @@ Tenu par `test/storefront/productDetail.test.ts` (le lien, le groupe, un
 seul dialogue, la photo prioritaire intacte, chaque thème) et
 `test/browser/product-lightbox.spec.mjs` sous `atelier` (ouverture, clavier,
 Échap, retour du focus, vignettes, sans JavaScript).
+
+### 13.53 Des polices embarquées, servies par la boutique (ticket #321)
+
+Treizième manque de la librairie de thèmes (#322), pour toutes les
+catégories : deux ambiances d'une même structure se distinguent d'abord par
+leur typographie, et un service de polices tiers verrait passer chaque
+visiteur. Décisions du ticket prises comme il les proposait : 150 Kio de
+woff2 par thème, licence OFL seulement, `atelier` pour témoin.
+
+- les fichiers vont dans le thème, `src/themes/<id>/fonts/*.woff2`, déclarés
+  par `@font-face` dans son `tokens.css` ; Vite les sert sous `/_astro/`, en
+  cache immuable ;
+- `fonts.ts` (facultatif) nomme par `?url` au plus deux fichiers à
+  précharger, que `Layout.astro` écrit en `<link rel="preload">`
+  (`features/themeFonts/`) ;
+- `theme:check` (`scripts/theme-fonts.mjs`) refuse un autre format que
+  woff2, une police sans `OFL.txt` à côté, plus de 150 Kio pour le thème, un
+  `@font-face` sans `font-display: swap`, et tout chargement depuis un autre
+  domaine (`url()`, `@import`, `<link>`). Une licence commerciale achetée par
+  une boutique est son contrat, qu'aucun fichier ne prouve : refusée ;
+- `check:deploy` mesure les polices que la construction livre contre le
+  même budget ;
+- le témoin : `atelier` écrit ses titres en Crimson Pro (OFL, sous-ensemble
+  latin en 400, 18 Kio), l'old style que sa pile système promettait et que
+  Linux et Android n'avaient pas.
+
+Tenu par `test/scripts/theme-fonts.test.mjs` (chaque règle mise en échec),
+`test/storefront/boundary.test.mjs` (le vérificateur refuse une police sans
+licence), `test/storefront/themeFonts.test.mjs` (chaque thème ne précharge
+que ce que sa feuille déclare) et `test/browser/theme-fonts.spec.mjs` sous
+chaque thème (rien d'un autre domaine, le fichier préchargé chargé une fois,
+la serif d'atelier en usage).

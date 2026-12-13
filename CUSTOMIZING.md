@@ -787,6 +787,53 @@ excluded per build, and generated files under `src/styles/themes/` wire
 that up — never edit or commit them). Classes you add in your theme are
 generated without touching any config file.
 
+### Fonts of your own
+
+A theme may embed its fonts (ticket #321); the shop serves them, never a font
+service, which would see every visitor go by. Put the files in your theme,
+`src/themes/<your-theme>/fonts/*.woff2`, declare each in your `tokens.css`, and
+name the family first in the `--font-*` token it serves, the system faces
+after it:
+
+```css
+@font-face {
+  font-family: 'Display';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/display-latin-400-normal.woff2') format('woff2');
+}
+
+@theme {
+  --font-serif: 'Display', Georgia, 'Times New Roman', serif;
+}
+```
+
+Vite gives the file a hashed name under `/_astro/`, served with an immutable
+cache. The face the first screen sets its title in is worth fetching at once:
+your theme's `fonts.ts` names it, through `?url` so the address is the one the
+build gave the file, and `Layout.astro` writes a `<link rel="preload">` for
+each — two at most.
+
+```ts
+import display from './fonts/display-latin-400-normal.woff2?url';
+
+export const preloadFonts = [display];
+```
+
+`npm run theme:check` holds the files to five rules: woff2 only; the SIL Open
+Font License beside them, in an `OFL.txt` of the same directory
+(`OFL-<family>.txt` for a second family), since the OFL lets a shop embed a
+font only with it; 150 KiB of woff2 for the whole theme; `font-display: swap`
+in every `@font-face`, so the text shows at once in the fallback; and nothing
+loaded from another domain, no remote `url()` or `@import`, no `<link>` to
+another site. A font under a commercial licence is the shop's own contract,
+which no file here can prove: it is refused. `npm run check:deploy` measures
+the fonts the build ships against the same budget. A latin subset (Fontsource
+publishes one per weight) keeps a face near 20 KiB; the characters it lacks,
+such as the narrow no-break space French puts before `:`, come from the next
+face of the stack. `atelier` carries the witness: Crimson Pro for its titles.
+
 Admin is deliberately NOT part of any of this: it compiles its own stylesheet
 (`src/styles/admin.css`) with a frozen palette, so authenticated Admin pages
 look the same in every store, under any theme, including dark ones.
