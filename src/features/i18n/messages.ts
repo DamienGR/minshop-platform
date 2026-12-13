@@ -164,6 +164,7 @@ export const fr = {
   'payment.method.opennode': 'Bitcoin',
   'payment.method.bankTransfer': 'Virement bancaire',
   'payment.method.demo': 'Démonstration (sans débit)',
+  'payment.method.giftCard': 'Carte cadeau',
 
   // ─── Commande (tunnel) ─────────────────────────────────────────────────────────
   'checkout.title': 'Commande',
@@ -285,6 +286,27 @@ export const fr = {
   'discount.error.gone': 'Ce code vient d’être utilisé : retirez-le pour commander.',
   'discount.error.nothingToPay': 'Avec ce code, il ne reste rien à payer, ce que ce moyen de paiement ne sait pas régler : choisissez-en un autre.',
 
+  // ─── Cartes cadeaux à solde (ADR 0040) ─────────────────────────────────────────
+  // Typed in the discount code field; what a card pays is settled on the
+  // order's last step, where the delivery is known.
+  'giftCard.label': 'Carte cadeau',
+  'giftCard.summary': 'Carte cadeau {code} : −{montant}',
+  'giftCard.applied': 'Carte cadeau {code} : solde de {montant}, déduit à la dernière étape de la commande.',
+  'giftCard.remove': 'Retirer la carte',
+  'giftCard.due': 'Reste à payer : {montant}',
+  'giftCard.paidInFull': 'Votre carte cadeau paie toute la commande.',
+  'giftCard.placeOrder': 'Commander avec ma carte cadeau',
+  'giftCard.error.off': 'Cette carte cadeau n’est plus valable.',
+  'giftCard.error.expired': 'Cette carte cadeau a expiré : la boutique peut la prolonger.',
+  'giftCard.error.empty': 'Cette carte cadeau n’a plus de solde.',
+  'giftCard.error.gone': 'Le solde de cette carte vient d’être utilisé : retirez-la pour commander.',
+  'giftCard.error.second': 'Une seule carte cadeau par commande : retirez la première pour en saisir une autre.',
+  'giftCard.issued.heading': 'Vos cartes cadeaux',
+  'giftCard.issued.intro': 'Transmettez le code à qui vous l’offrez : il se saisit dans le champ « Code promo ou carte cadeau » du panier.',
+  'giftCard.issued.line': '{code} : {montant}, valable jusqu’au {date}',
+  'giftCard.issued.lineNoEnd': '{code} : {montant}',
+  'giftCard.paid': 'Payé par carte cadeau',
+
   // ─── Conditions générales de vente ─────────────────────────────────────────────
   'terms.accept': 'J’ai lu et j’accepte les',
   'terms.linkLabel': 'conditions générales de vente',
@@ -366,6 +388,9 @@ export const fr = {
   'invoice.totalExempt': 'Total',
   'invoice.paid': 'Payée le {date} ({moyen}).',
   'invoice.paidOn': 'Payée le {date}.',
+  'invoice.giftCardPaid': 'Payé par carte cadeau',
+  'invoice.restPaid': 'Payé par {moyen}',
+  'invoice.voucherMention': 'Carte cadeau : bon à usages multiples, sans TVA à la vente ; la TVA est due sur les articles qu’il paiera.',
   'invoice.refunded': 'Remboursé le {date}.',
   'invoice.indicativeNet': 'Prix unitaires HT indicatifs : la TVA est calculée une fois, sur le total.',
   'invoice.nature.goods': 'Opération : livraison de biens.',

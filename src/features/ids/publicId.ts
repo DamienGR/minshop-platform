@@ -26,6 +26,7 @@ export const PUBLIC_ID_PREFIXES = {
   inventoryException: 'iexc',
   customField: 'cfld',
   discountCode: 'dsc',
+  giftCard: 'gft',
 } as const;
 
 export type PublicIdKind = keyof typeof PUBLIC_ID_PREFIXES;

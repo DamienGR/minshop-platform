@@ -57,7 +57,9 @@ export function parseProductForm(
   const description = String(form.get('description') ?? '').trim() || null;
   // Unchecked checkboxes submit nothing, so absence means inactive.
   const active = form.get('active') != null ? 1 : 0;
-  const requires_shipping = form.get('requires_shipping') != null ? 1 : 0;
+  // A gift card (ADR 0040) ships nothing, whatever the delivery box says.
+  const gift_card = form.get('gift_card') != null ? 1 : 0;
+  const requires_shipping = gift_card === 0 && form.get('requires_shipping') != null ? 1 : 0;
 
   const parsedWeight = toGrams(String(form.get('weight') ?? ''), unit);
   let weight_grams: number | null = null;
@@ -90,6 +92,7 @@ export function parseProductForm(
       active,
       weight_grams,
       requires_shipping,
+      gift_card,
       tags: storeTags(tags.tags),
       ...seo.data,
       net_quantity: net.status === 'ok' ? net.value.quantity : null,

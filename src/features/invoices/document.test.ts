@@ -120,6 +120,34 @@ describe('the invoice document', () => {
     expect(document.totals).toEqual({ totalCents: 5810, netCents: 4842, vatCents: 968, vatRateBps: 2000 });
   });
 
+  it('shows what a gift card paid of the total, which stays the full price (ADR 0040)', () => {
+    const document = buildInvoiceDocument(input({ giftCardCents: 3000 }));
+    expect(document.giftCard).toEqual({ totalCents: 3000 });
+    expect(document.totals.totalCents).toBe(6390);
+    expect(document.discount).toBeNull();
+    // Without a card, the document carries no such key: older documents read the same.
+    expect('giftCard' in buildInvoiceDocument(input())).toBe(false);
+  });
+
+  it('prints a gift card sold without VAT, and says why', () => {
+    const document = buildInvoiceDocument(
+      input({
+        items: [
+          { name: 'Tasse', priceCents: 1200, quantity: 1, digital: false },
+          { name: 'Carte cadeau 50 €', priceCents: 5000, quantity: 1, digital: true, giftCard: true },
+        ],
+        shippingCents: 0,
+        shippingLabel: null,
+        totalCents: 6200,
+        vat: { rateBps: 2000, amountCents: 200, exemption: null },
+      }),
+    );
+    expect(document.lines[1]).toMatchObject({ unitCents: 5000, unitNetCents: 5000, nature: 'voucher' });
+    expect(document.totals).toEqual({ totalCents: 6200, netCents: 6000, vatCents: 200, vatRateBps: 2000 });
+    expect(document.nature).toBe('goods');
+    expect(document.mentions.some((m) => /bon à usages multiples/.test(m))).toBe(true);
+  });
+
   it('prints the shop’s name only when it is not the legal one', () => {
     expect(buildInvoiceDocument(input()).tradeName).toBe('Atelier des Lilas');
     expect(buildInvoiceDocument(input({ tradeName: 'Marie Durand' })).tradeName).toBeNull();

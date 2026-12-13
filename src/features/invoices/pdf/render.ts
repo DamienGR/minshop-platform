@@ -236,6 +236,16 @@ export function renderInvoicePdf(document: InvoiceDocument, number: string): Uin
         [t('invoice.vat', { taux: printedRate(document.totals.vatRateBps ?? 0) }), money(document.totals.vatCents), false],
         [t('invoice.totalGross'), money(document.totals.totalCents), true],
       ];
+  // What a gift card paid (ADR 0040), under the total, and what the payment
+  // method paid of the rest.
+  const cardCents = credit ? 0 : (document.giftCard?.totalCents ?? 0);
+  if (cardCents > 0) {
+    totals.push([t('invoice.giftCardPaid'), money(-cardCents), false]);
+    const rest = document.totals.totalCents - cardCents;
+    if (rest > 0 && document.order.paymentMethod && document.order.paymentMethod !== 'gift_card') {
+      totals.push([t('invoice.restPaid', { moyen: paymentMethodName(document.order.paymentMethod) }), money(rest), false]);
+    }
+  }
   ensure(totals.length * 15 + 8, false);
   y -= 4;
   for (const [label, value, bold] of totals) {

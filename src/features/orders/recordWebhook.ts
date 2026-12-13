@@ -128,7 +128,13 @@ export async function recordPaidWebhookOrder(
   // for this shop (ADR 0036); the demo never takes a number.
   const orderId = await recordPaidOrder(
     env.DB,
-    { ...paidOrder, paymentMethod, invoicing: await invoicingContext(settings, paymentMethod) },
+    {
+      ...paidOrder,
+      paymentMethod,
+      invoicing: await invoicingContext(settings, paymentMethod),
+      // The last day of a gift card the order sells, in the shop's calendar.
+      ...(settings?.timeZone && { timeZone: settings.timeZone }),
+    },
     purgeStockProductCache,
   );
   if (!orderId) {

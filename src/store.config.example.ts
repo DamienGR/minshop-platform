@@ -20,6 +20,11 @@ export const storeOverrides: DeepPartial<SiteConfig> = {
   //
   // images: { maxWidth: 1000 },      // optimization on/off lives in Admin
   //
+  // discounts: { giftValidityMonths: 6 }, // a gift card's life, in months (ticket #261,
+  //                                  // ADR 0040): the end « Nouvelle carte cadeau »
+  //                                  // proposes, and every card the shop sells.
+  //                                  // 12 by default; 0 = no end date
+  //
   // orderNumber: { offset: 1000, step: 1, randomStep: 0 },
   //                                  // LEGACY ONLY (ticket #85): the number of an
   //                                  // order older than the ord_ references. A

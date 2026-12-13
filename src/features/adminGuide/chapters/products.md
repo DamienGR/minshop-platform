@@ -58,7 +58,14 @@ Pour supprimer une option dont dépend un champ, remettez d’abord ce champ sur
 - Le stock baisse dès qu’un client passe au paiement, et remonte si le panier est abandonné. Enregistrer la fiche ne touche au stock que si vous l’avez changé : corriger la description, le prix ou une photo laisse le stock tel que les ventes l’ont fait.
 - Si vous changez un stock et qu’une vente ou un panier l’a fait bouger pendant que la fiche était ouverte, ce stock n’est pas enregistré, le reste de la fiche l’est. La fiche revient avec un message qui donne le stock actuel, par exemple « il est maintenant de 4 ». Vérifiez-le, saisissez de nouveau le bon nombre, puis enregistrez. Il en va de même pour le stock de chaque variante.
 - Le **Poids** est celui de l’article emballé. Il est obligatoire quand toutes vos zones de livraison facturent au poids.
-- Pour un produit qui ne s’envoie pas, comme une carte cadeau, décochez **Nécessite une livraison**.
+- Pour un produit qui ne s’envoie pas, comme un livre numérique, décochez **Nécessite une livraison**.
+Une carte cadeau vendue en boutique se dépense en une ou plusieurs fois, jusqu’à épuisement de son solde.
+1. Créez un produit, par exemple « Carte cadeau », et cochez **Ce produit vend une carte cadeau**.
+2. Donnez-lui un premier choix « Montant » dans **Variantes et options**, avec une valeur par montant (25 €, 50 €, 100 €) et le prix qui va avec.
+3. Mettez un stock large, 1 000 par exemple : chaque carte vendue en prend une.
+4. Enregistrez.
+Une carte cadeau ne se livre pas et ne porte pas de TVA à la vente : la TVA est due sur les articles qu’elle paiera. Une fois la commande payée, chaque carte devient un code de douze caractères, envoyé à l’acheteur avec sa confirmation de commande et affiché sur sa page de commande. L’acheteur le transmet à qui il l’offre.
+Le solde de chaque carte se suit dans [Codes promo](#guide-discounts).
 
 ### Quantité nette et prix au kilo
 

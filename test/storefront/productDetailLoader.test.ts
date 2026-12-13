@@ -26,6 +26,7 @@ const rows = {
     variant_label: 'Size',
     weight_grams: null,
     requires_shipping: 1,
+    gift_card: 0,
     related_ids: null,
     tags: null,
     seo_title: null,

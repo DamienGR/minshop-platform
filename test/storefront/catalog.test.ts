@@ -43,6 +43,7 @@ const product = (n: number, overrides: Partial<ListedProduct> = {}): ListedProdu
   variant_label: null,
   weight_grams: null,
   requires_shipping: 1,
+  gift_card: 0,
   related_ids: null,
   tags: null,
   seo_title: null,
