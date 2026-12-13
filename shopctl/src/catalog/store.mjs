@@ -127,6 +127,16 @@ export function targetFlag(remote) {
 }
 
 /**
+ * The same choice, with a local state directory of the caller's own: the
+ * gallery's loader (ticket #323) fills an isolated database, never the one
+ * `npm run dev` serves. Without `persistTo`, exactly `targetFlag`.
+ */
+export function targetFlags({ remote = false, persistTo = null } = {}) {
+  if (remote || !persistTo) return [targetFlag(remote)];
+  return ['--local', '--persist-to', persistTo];
+}
+
+/**
  * wrangler prints its own preamble before the document. Take the JSON, not the
  * banner: matching on the first `[` or `{` is what survives a wrangler release
  * that adds or removes a line of chrome.
@@ -145,9 +155,9 @@ export function extractJson(output) {
  * `wrangler d1 execute --json` answers with one entry per statement, in order.
  * Reading them positionally is what keeps the six queries to one process.
  */
-export function readCatalogue({ cwd, remote = false }) {
+export function readCatalogue({ cwd, remote = false, persistTo = null }) {
   const sql = READS.map(([, query]) => `${query};`).join('\n');
-  const result = wrangler(['d1', 'execute', D1_BINDING, targetFlag(remote), '--json', '--command', sql], { cwd });
+  const result = wrangler(['d1', 'execute', D1_BINDING, ...targetFlags({ remote, persistTo }), '--json', '--command', sql], { cwd });
   const documents = extractJson(result.stdout);
   if (!Array.isArray(documents) || documents.length !== READS.length) {
     throw externalError(
@@ -170,13 +180,13 @@ export function readCatalogue({ cwd, remote = false }) {
  * the merchant's, and leaving copies of it around a shared machine is the kind
  * of habit that eventually leaves something that is.
  */
-export function applyStatements(statements, { cwd, remote = false }) {
+export function applyStatements(statements, { cwd, remote = false, persistTo = null }) {
   if (statements.length === 0) return { statements: 0 };
   const directory = mkdtempSync(join(tmpdir(), 'shopctl-catalog-'));
   const file = join(directory, 'import.sql');
   try {
     writeFileSync(file, `${statements.join('\n')}\n`, 'utf8');
-    wrangler(['d1', 'execute', D1_BINDING, targetFlag(remote), '--file', file, '--yes'], { cwd });
+    wrangler(['d1', 'execute', D1_BINDING, ...targetFlags({ remote, persistTo }), '--file', file, '--yes'], { cwd });
     return { statements: statements.length };
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -203,13 +213,16 @@ export function applyStatements(statements, { cwd, remote = false }) {
  * through one of our own, in a directory only this process knows, removed at
  * once.
  */
-export function putObject({ key, bytes, mime_type: mimeType }, { cwd, bucket, remote = false, jurisdiction = [] }) {
+export function putObject({ key, bytes, mime_type: mimeType }, { cwd, bucket, remote = false, persistTo = null, jurisdiction = [] }) {
   if (!(bytes instanceof Uint8Array)) throw new Error(`putObject: ${key} has no cleaned bytes to send.`);
   const directory = mkdtempSync(join(tmpdir(), 'shopctl-photo-'));
   const file = join(directory, 'photo');
   try {
     writeFileSync(file, bytes, { mode: 0o600 });
-    wrangler(['r2', 'object', 'put', `${bucket}/${key}`, '--file', file, '--content-type', mimeType, targetFlag(remote), ...jurisdiction], { cwd });
+    wrangler(
+      ['r2', 'object', 'put', `${bucket}/${key}`, '--file', file, '--content-type', mimeType, ...targetFlags({ remote, persistTo }), ...jurisdiction],
+      { cwd },
+    );
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

@@ -5122,3 +5122,34 @@ Tenu par `postalCodes.test.ts`, `calculator.test.ts` et `settings.test.ts`
 version 7 sur un D1 réel) et `test/integration/shipping-local.mjs` sur le
 Worker construit (l'éditeur, les tarifs proposés, le choix forgé refusé sans
 réservation, le JSON, la carte jusqu'à la commande).
+
+### 13.56 Un catalogue d'exemple par catégorie, pour la galerie (ticket #323)
+
+Premier outil de la galerie des thèmes (#322) : une boutique fictive et
+complète par catégorie, chargée en une commande dans une base locale vide,
+pour que chaque thème soit photographié avec un catalogue de son métier.
+Décisions du ticket prises comme il les proposait : un jeu par catégorie,
+partagé par ses thèmes ; la première vague d'abord (catégories 1, 2, 5, 6
+et 8) ; la sauvegarde est une copie du dossier.
+
+- un jeu est un dossier hors du dépôt, sur le poste de Damien : un CSV au
+  contrat de `shopctl catalog` et ses photos, plus un `set.json` pour ce que
+  l'import ne porte pas (nom et logo de la boutique, nom, texte, rang et
+  photo des catégories, pages, menus, textes du thème, rangées de l'accueil,
+  produit mis en avant). Le socle ne connaît un jeu que par son chemin ;
+- `set.json` nomme l'outil qui a produit les photos, et refuse un jeu qui ne
+  le dit pas. Chaque problème du document est rapporté avec sa place ;
+- `scripts/gallery/set.mjs` est pur : il juge le document et en tire les
+  instructions, chaque ligne visée par son slug dans l'instruction même, et
+  les photos à envoyer, lues et nettoyées comme celles du catalogue ;
+- `scripts/gallery/load-set.mjs` (`npm run gallery:load`) applique les
+  migrations, le catalogue par le planificateur de `shopctl catalog`, puis le
+  complément, dans un état local à part (`persistTo`, ajouté à
+  `shopctl/src/catalog/store.mjs`), jamais celui de `npm run dev` ;
+- rejouer un jeu ne change rien.
+
+Tenu par `test/scripts/gallery-set.test.mjs` : les règles du document, et un
+jeu écrit à l'exécution appliqué deux fois aux vraies migrations par
+`node:sqlite` (`test/helpers/gallery-sqlite.mjs`). Le chargeur réel a été
+essayé sur le Worker construit : accueil, catégorie, page « La marque » et
+ses photos servis.

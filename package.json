@@ -29,6 +29,7 @@
     "test:storefront-equivalence": "astro build && bash test/integration/storefront-baselines.sh",
     "test:storefront-contract": "vitest run test/storefront",
     "test:catalog": "vitest run test/scripts/catalog.test.mjs",
+    "gallery:load": "node scripts/gallery/load-set.mjs",
     "test:tenant-isolation": "vitest run test/scripts/tenant-isolation.test.mjs",
     "test:security": "node --experimental-strip-types test/integration/security.mjs",
     "test:security:remote": "node --experimental-strip-types test/remote/security.mjs",

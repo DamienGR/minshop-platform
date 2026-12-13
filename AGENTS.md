@@ -70,6 +70,7 @@ test gate.
 | `shopctl backup` / `restore` | `docs/agents/backup.md` |
 | `shopctl privacy` (RGPD export and erasure) | `docs/agents/privacy.md` |
 | `shopctl catalog` (CSV import) | `docs/agents/catalogue.md` |
+| `scripts/gallery/` (the theme gallery's example sets and captures) | `docs/agents/gallery.md` |
 | `test/browser/`, a theme's design signature | `docs/agents/browser-gate.md` |
 | `test/integration/security.mjs`, headers, auth, what the Worker logs | `docs/agents/security-gate.md` |
 | `test/remote/`, `.github/workflows/nightly.yml` | `docs/agents/remote-gates.md` |
