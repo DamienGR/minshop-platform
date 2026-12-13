@@ -108,3 +108,61 @@ the only file that reaches wrangler, through `shopctl/src/catalog/store.mjs`
 and its `persistTo` option. `test/scripts/gallery-set.test.mjs` holds the
 document's rules, and applies a set written at run time to the real
 migrations through `node:sqlite` (`test/helpers/gallery-sqlite.mjs`), twice.
+
+## The captures (ticket #324)
+
+A theme is in the library when its folder holds a `gallery.json`, its sheet:
+
+```json
+{
+  "name": "Marché",
+  "category": 5,
+  "ambiance": "Dense et net, chiffres alignés",
+  "description": "Pour l’épicerie aux nombreuses références : …",
+  "set": "epicerie"
+}
+```
+
+`set` names the set's folder inside the sets folder given to the command;
+the set must be of the theme's category, put a product forward, describe a
+category and publish a `la-marque` page. The four themes the core ships have
+one. `theme:check` reads only source files, so the sheet is no part of the
+theme's code; `shopctl new --from-theme` leaves it out of the copy, which is
+the shop's theme and not the library's. One series per theme: a theme holds
+one `tokens.css`, so one ambiance, until the library's « two or three
+ambiances per structure » (#322) exists.
+
+```sh
+npm run gallery:capture -- --all --sets ~/solistashop-jeux --out ~/solistashop-galerie
+npm run gallery:capture -- --theme atelier --sets ~/solistashop-jeux --out ~/solistashop-galerie
+```
+
+For each theme, `scripts/gallery/capture.mjs` builds the Worker with
+`THEME=<id>`, loads the set into a temporary state (`loadSet()`), serves it
+with `wrangler dev`, and photographs six views on a desk (1440 × 900) and a
+phone (390 × 844), both at scale 2: the home (first screen and whole page),
+the set's first category, the product it puts forward, its brand page, and
+the product's page with the cart drawer open. `--no-build` takes `dist/` as
+it is, for one theme.
+
+The same command run twice writes the same bytes: reduced motion,
+animations finished, the caret hidden, lazy images loaded, fonts ready, the
+browser's clock fixed. The server's clock is not: a set should hold no dated
+sale.
+
+The output, in `--out`:
+
+- `<theme>/<view>-<width>.webp`, encoded by a canvas in the browser itself
+  (Playwright writes PNG or JPEG, and no image package is needed). A page
+  longer than WebP's 16 383 pixels is scaled down whole;
+- `<theme>/<view>-<width>-vignette.webp`, its thumbnail, 720 pixels wide at
+  most: the gallery page shows a hundred views, and full captures would make
+  it heavy;
+- `manifest.json`: per theme its sheet, the core version it was photographed
+  on, and each view's file and size. A run replaces the entries of the
+  themes it photographed and keeps the others. `scripts/gallery/sheet.mjs`
+  holds the views, the sheet's rules and the manifest's shape, held by
+  `test/scripts/gallery-capture.test.mjs`.
+
+It rebuilds `dist/` once per theme: the build left behind is the last
+theme's.

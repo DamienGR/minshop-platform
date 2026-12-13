@@ -436,7 +436,10 @@ export function runNew(args, reporter) {
       `Pass --theme <id>. The shop was left in ${target} for inspection.`,
     );
   }
-  cpSync(referenceDir, themeDir, { recursive: true });
+  // Without the reference's gallery sheet (ticket #324): the copy is the
+  // shop's theme, not a theme of the library, and the gallery would present it
+  // under the reference's name.
+  cpSync(referenceDir, themeDir, { recursive: true, filter: (source) => source !== resolve(referenceDir, 'gallery.json') });
   // The copy renders exactly as its reference, so the reference's design
   // signature is the copy's, and the shop's browser gate is green at its first
   // commit. It goes under client/: test/ is the core's, and a shop recording

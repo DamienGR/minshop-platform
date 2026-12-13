@@ -5153,3 +5153,36 @@ jeu écrit à l'exécution appliqué deux fois aux vraies migrations par
 `node:sqlite` (`test/helpers/gallery-sqlite.mjs`). Le chargeur réel a été
 essayé sur le Worker construit : accueil, catégorie, page « La marque » et
 ses photos servis.
+
+### 13.57 Les captures de chaque thème, au bureau et au téléphone (ticket #324)
+
+Deuxième outil de la galerie (#322) : une commande refait toutes les images
+d'un thème, à l'identique. Décisions du ticket prises comme il les
+proposait : les vues et leurs dimensions de la proposition, l'outil dans le
+socle (`scripts/gallery/`, à côté du chargeur qu'il réutilise). Une série
+par thème : un thème n'a qu'un `tokens.css`, donc une ambiance, tant que le
+principe « deux ou trois ambiances par structure » n'existe pas.
+
+- un thème de la librairie porte une fiche, `gallery.json` dans son dossier :
+  nom affiché, catégorie, ambiance, une phrase, le jeu d'exemple. Les quatre
+  thèmes du socle en ont une ; `shopctl new --from-theme` ne la copie pas,
+  la copie étant le thème de la boutique ;
+- `npm run gallery:capture -- --theme <id>` (ou `--all`) construit le Worker
+  pour le thème, charge son jeu dans un état temporaire, le sert, et prend
+  six vues au bureau (1440 x 900) et au téléphone (390 x 844), à l'échelle 2 :
+  l'accueil (haut et page entière), une catégorie, la fiche du produit mis en
+  avant, « La marque », le panier ouvert ;
+- les fiches et les jeux sont tous jugés avant la première construction ;
+- mouvements réduits, animations terminées, images différées chargées,
+  polices prêtes, horloge du navigateur figée : deux passages écrivent les
+  mêmes octets ;
+- la sortie : des WebP `<thème>/<vue>-<largeur>.webp`, encodés par un canvas
+  du navigateur (sans nouvelle dépendance), leur vignette de 720 pixels de
+  large au plus (`-vignette.webp`, pour garder légère la page catalogue), et
+  un `manifest.json` que lira la page catalogue (#325). Lancée à la main,
+  jamais dans `verify`.
+
+Tenu par `test/scripts/gallery-capture.test.mjs` (les fiches livrées, les
+vues, la taille écrite, le manifeste) et par le test de `shopctl new`, dont
+la liste des fichiers ajoutés exclut la fiche. Essayé sur les quatre thèmes
+avec des jeux de démonstration.

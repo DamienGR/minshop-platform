@@ -142,10 +142,11 @@ async function main(argv) {
     console.log(`✓ jeu « ${loaded.set.shop.name} » chargé : ${loaded.products} produit(s), ${loaded.photos} photo(s).`);
     return 0;
   } catch (error) {
-    if (!(error instanceof SetError)) throw error;
+    // A wrangler that failed is shopctl's external error: its message, code 5.
+    if (!(error instanceof SetError || error?.kind === 'external')) throw error;
     console.error(`load-set : ${error.message}`);
-    for (const detail of error.details) console.error(`  - ${detail}`);
-    return 3;
+    for (const detail of error.details ?? []) console.error(`  - ${detail}`);
+    return error.kind === 'external' ? 5 : 3;
   }
 }
 
