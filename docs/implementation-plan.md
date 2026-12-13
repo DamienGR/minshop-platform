@@ -4813,3 +4813,41 @@ Tenu par `src/features/productFields/fields.test.ts`,
 `test/scripts/catalog.test.mjs` (colonnes, import réel contre les migrations,
 réimport sans écriture, écriture de l'objet identique des deux côtés,
 déclaration lue par le Node enfant).
+
+### 13.47 Le prix au kilo ou au litre, tiré de la quantité nette (ticket #310)
+
+Deuxième manque de la librairie de thèmes (#322), pour l'épicerie fine, la
+boulangerie et la boucherie : un produit préemballé affiche son prix à l'unité
+de mesure, quel que soit le mode de vente. Décisions du ticket prises comme il
+les proposait : le kilo et le litre seulement (pas la pièce, pas les 100 g),
+la vente au poids réel hors du ticket, la quantité nette jamais obligatoire.
+
+- migration 0072 : `net_quantity` (REAL) et `net_unit` (g, kg, ml, cl, l) sur
+  `products` et `product_variants`, et deux déclencheurs qui avancent la date
+  de la page (0067) ; une variante sans sa paire prend celle du produit, en
+  paire, jamais à moitié ;
+- `features/products/netQuantity.ts`, pur : la lecture de la saisie (virgule
+  ou point, trois décimales, 100 000 au plus), le prix à l'unité en centimes,
+  calculé sur des millièmes entiers et arrondi une fois, et ses textes
+  (« 190 g », « 44,74 €/kg », le litre écrit « L ») ;
+- l'admin : **Quantité nette** et son **Unité** sous le prix, et sur chaque
+  ligne de variante ; une saisie fautive refuse l'enregistrement avant toute
+  écriture ; un formulaire ouvert avant la colonne n'efface rien ;
+- `unitPrice` et `netQuantity` sur `ProductCardModel`, `ProductDetailModel` et
+  `StorefrontVariant`, déjà formatés ; une carte et l'en-tête d'une fiche ne
+  les donnent que si toutes les variantes s'accordent ; le script de la fiche
+  suit la variante choisie (`[data-unit-price-display]`,
+  `[data-net-quantity-display]`), et le contrôle `UnitPriceLine` les place
+  sous le prix ; les quatre thèmes livrés l'impriment, rien pour un produit
+  sans quantité nette ;
+- le catalogue CSV a les colonnes `net_quantity` et `net_unit`, avec la règle
+  des étiquettes ; la règle de lecture existe deux fois, épinglée par un
+  corpus commun ;
+- le guide (Produits) dit où saisir la quantité nette et ce qu'elle n'est pas
+  (le **Poids**).
+
+Tenu par `src/features/products/netQuantity.test.ts`,
+`test/storefront/productCard.test.ts`, `test/storefront/productDetail.test.ts`,
+`test/storefront/productDetailLoader.test.ts`, `test/scripts/catalog.test.mjs`
+et `test/integration/product-weight.mjs` (la saisie de l'admin jusqu'à la page
+de la boutique).

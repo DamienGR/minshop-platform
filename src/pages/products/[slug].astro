@@ -214,6 +214,20 @@ if (loaded.backfillRelated) {
         if (show && img instanceof HTMLImageElement && track.contains(img)) show(img);
       };
 
+      // The price per kilo or per litre and the net quantity (ticket #310)
+      // follow the variant as the price does. Both arrive formatted by the
+      // server, on each radio; the theme's elements open on the product's.
+      const unitOut = document.querySelector('[data-unit-price-display]');
+      const netOut = document.querySelector('[data-net-quantity-display]');
+      const firstText = (el) => (el instanceof HTMLElement ? el.textContent.trim() : '');
+      const unitBase = firstText(unitOut);
+      const netBase = firstText(netOut);
+      const showText = (el, text) => {
+        if (!(el instanceof HTMLElement)) return;
+        el.textContent = text;
+        el.hidden = text === '';
+      };
+
       // The variant the price last reflected, so a second read of the same
       // form (pageshow, below) does not pull back a gallery the shopper moved.
       let seen = null;
@@ -224,6 +238,8 @@ if (loaded.backfillRelated) {
           cents += Number(e.getAttribute('data-price')) || 0;
         }
         out.textContent = fmt.format(cents / divisor);
+        showText(unitOut, v ? v.getAttribute('data-unit-price') || '' : unitBase);
+        showText(netOut, v ? v.getAttribute('data-net-quantity') || '' : netBase);
         if (scroll && v) showImage(v.getAttribute('data-image-id') || '');
         seen = v;
       };

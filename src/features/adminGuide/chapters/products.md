@@ -57,6 +57,16 @@ Pour supprimer une option dont dépend un champ, remettez d’abord ce champ sur
 - Le **Poids** est celui de l’article emballé. Il est obligatoire quand toutes vos zones de livraison facturent au poids.
 - Pour un produit qui ne s’envoie pas, comme une carte cadeau, décochez **Nécessite une livraison**.
 
+### Quantité nette et prix au kilo
+
+Un produit préemballé affiche son prix au kilo ou au litre en plus de son prix : un pot de 190 g à 8,50 € dit aussi « 44,74 €/kg ». La boutique le calcule à partir de la quantité nette, vous ne le saisissez jamais.
+
+1. Ouvrez le produit et saisissez sa **Quantité nette** : le nombre, puis l’unité (g, kg, ml, cl ou l), par exemple 190 g ou 75 cl. C’est le contenu sans l’emballage, pas le **Poids**, qui sert à la livraison.
+2. Si les variantes n’ont pas le même contenu, un pot de 190 g et un de 350 g par exemple, donnez à chacune sa quantité nette dans **Variantes et options**. Une variante laissée vide reprend celle du produit.
+3. Cliquez sur **Enregistrer les modifications**.
+
+La fiche du produit montre la quantité nette et le prix au kilo ou au litre de la variante choisie. Sur la carte du produit, dans le catalogue, ils n’apparaissent que si toutes les variantes ont les mêmes. Un produit sans quantité nette s’affiche comme avant.
+
 ### Étiquettes
 
 Des mots-clés que votre thème peut utiliser, par exemple pour afficher un badge. Séparez-les par des virgules.

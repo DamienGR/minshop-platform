@@ -5,6 +5,7 @@ import { toGrams, type WeightUnit } from '../shipping/weight';
 import { withPublicId } from '../ids/publicId.ts';
 import { t } from '../i18n/index.ts';
 import { countStock, readShownStock } from './stockCount.ts';
+import { netQuantityProblem, parseNetQuantity } from './netQuantity.ts';
 
 /** A purchasable variant (the SKU/inventory unit). A product has 0 or N. */
 export interface ProductVariant {
@@ -21,6 +22,10 @@ export interface ProductVariant {
   /** Overrides the product's weight in grams; NULL inherits it. An explicit 0 is a
    *  known weight, so this is `?? product.weight_grams`, never `|| `. */
   weight_grams: number | null;
+  /** Its own net quantity (migration 0072, ticket #310); both NULL inherit the
+   *  product's, as a pair (`variantNetQuantity()`). */
+  net_quantity: number | null;
+  net_unit: string | null;
 }
 
 /** A checkbox add-on: a price delta on top of the line, no stock of its own. */
@@ -206,6 +211,8 @@ export async function createVariant(
     image_id?: number | null;
     position?: number;
     weight_grams?: number | null;
+    net_quantity?: number | null;
+    net_unit?: string | null;
   },
 ): Promise<void> {
   // Default position appends to the end of the list (so new rows don't jump up top).
@@ -213,10 +220,22 @@ export async function createVariant(
   await withPublicId('variant', (publicId) =>
     db
       .prepare(
-        `INSERT INTO product_variants (product_id, label, price_cents, stock, sku, image_id, position, weight_grams, public_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO product_variants (product_id, label, price_cents, stock, sku, image_id, position, weight_grams, net_quantity, net_unit, public_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(productId, v.label, v.price_cents, v.stock, v.sku, v.image_id ?? null, position, v.weight_grams ?? null, publicId)
+      .bind(
+        productId,
+        v.label,
+        v.price_cents,
+        v.stock,
+        v.sku,
+        v.image_id ?? null,
+        position,
+        v.weight_grams ?? null,
+        v.net_quantity ?? null,
+        v.net_unit ?? null,
+        publicId,
+      )
       .run(),
   );
   // A new variant changes the page (ticket #277); an edit or a removal moves
@@ -235,13 +254,33 @@ export async function updateVariant(
     sku: string | null;
     image_id?: number | null;
     weight_grams?: number | null;
+    net_quantity?: number | null;
+    net_unit?: string | null;
   },
 ): Promise<void> {
+  // An undefined net quantity keeps the stored pair: a form opened before
+  // ticket #310 sends none, which is not a pair cleared.
+  const netGiven = v.net_quantity !== undefined ? 1 : 0;
   await db
     .prepare(
-      `UPDATE product_variants SET label = ?, price_cents = ?, stock = COALESCE(?, stock), sku = ?, image_id = ?, weight_grams = ? WHERE id = ?`,
+      `UPDATE product_variants SET label = ?, price_cents = ?, stock = COALESCE(?, stock), sku = ?, image_id = ?, weight_grams = ?,
+         net_quantity = CASE WHEN ? THEN ? ELSE net_quantity END,
+         net_unit = CASE WHEN ? THEN ? ELSE net_unit END
+       WHERE id = ?`,
     )
-    .bind(v.label, v.price_cents, v.stock, v.sku, v.image_id ?? null, v.weight_grams ?? null, id)
+    .bind(
+      v.label,
+      v.price_cents,
+      v.stock,
+      v.sku,
+      v.image_id ?? null,
+      v.weight_grams ?? null,
+      netGiven,
+      v.net_quantity ?? null,
+      netGiven,
+      v.net_unit ?? null,
+      id,
+    )
     .run();
 }
 
@@ -350,6 +389,26 @@ export function validateVariantWeights(
   return null;
 }
 
+/**
+ * Reject a mistyped variant net quantity with nothing written, as
+ * `validateVariantWeights()` does and for the same reason: run BEFORE the
+ * route's first write (ticket #310). A blank quantity inherits the product's.
+ */
+export function validateVariantNetQuantities(form: FormData): string | null {
+  const quantities = form.getAll('v_net_quantity').map((v) => String(v));
+  const units = form.getAll('v_net_unit').map((v) => String(v));
+  for (let i = 0; i < quantities.length; i++) {
+    const parsed = parseNetQuantity(quantities[i]!, units[i] ?? '');
+    if (parsed.status !== 'error') continue;
+    const what = netQuantityProblem(parsed.reason);
+    return t('admin.products.error.variantRow', {
+      numero: i + 1,
+      erreur: what.charAt(0).toLowerCase() + what.slice(1),
+    });
+  }
+  return null;
+}
+
 /** A variant whose stock moved while the form was open: not written (ticket #292). */
 export interface VariantStockConflict {
   label: string;
@@ -383,8 +442,15 @@ export async function applyVariantForm(
 
   // Endpoints must call validateVariantWeights BEFORE their first write; this
   // recheck only guards direct callers that skipped it.
-  const invalid = validateVariantWeights(form, weightUnit);
+  const invalid = validateVariantWeights(form, weightUnit) ?? validateVariantNetQuantities(form);
   if (invalid) return { error: invalid };
+  // Judged above: a row here is a pair, or nothing to inherit it.
+  const netOf = (quantity: string, unit: string): { net_quantity: number | null; net_unit: string | null } => {
+    const parsed = parseNetQuantity(quantity, unit);
+    return parsed.status === 'ok'
+      ? { net_quantity: parsed.value.quantity, net_unit: parsed.value.unit }
+      : { net_quantity: null, net_unit: null };
+  };
 
   // The variant group label (null clears it).
   await setVariantLabel(db, productId, String(form.get('variant_group_label') ?? '').trim() || null);
@@ -412,6 +478,11 @@ export async function applyVariantForm(
   const vSkus = str('v_sku');
   const vImages = str('v_image');
   const vWeights = str('v_weight');
+  // Absent from a form opened before ticket #310: then nothing is sent, and a
+  // variant's net quantity must stay as it is rather than read as cleared.
+  const netSent = form.has('v_net_quantity');
+  const vNetQuantities = str('v_net_quantity');
+  const vNetUnits = str('v_net_unit');
   for (let i = 0; i < vLabels.length; i++) {
     const id = Number(vIds[i]);
     const label = (vLabels[i] ?? '').trim();
@@ -424,6 +495,7 @@ export async function applyVariantForm(
       sku: (vSkus[i] ?? '').trim() || null,
       image_id: pickImage(vImages[i] ?? ''),
       weight_grams: parsedWeight ?? null,
+      ...(netSent ? netOf(vNetQuantities[i] ?? '', vNetUnits[i] ?? '') : {}),
     };
     if (Number.isInteger(id) && id > 0) {
       if (!label) continue; // a cleared label on an existing row → ignore (use Remove to delete)

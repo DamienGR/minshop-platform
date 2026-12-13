@@ -24,6 +24,7 @@ import {
 import {
   applyVariantForm,
   validateVariantWeights,
+  validateVariantNetQuantities,
   listVariants,
   listExtras,
 } from '../../../../features/products/variants';
@@ -172,6 +173,9 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
   // a half-saved edit behind the failure page.
   const badWeight = validateVariantWeights(form, weightUnit);
   if (badWeight) return fail(badWeight);
+  // A variant's net quantity (ticket #310), for the same reason.
+  const badNet = validateVariantNetQuantities(form);
+  if (badNet) return fail(badNet);
   // Personalisation fields, judged before any write for the same reason.
   const badField = validateCustomFieldForm(form);
   if (badField) return fail(badField);

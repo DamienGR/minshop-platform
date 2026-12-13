@@ -65,6 +65,11 @@ export interface ProductCardModel {
   formattedPrice: string;
   /** True when the variants disagree on price, so the card reads "from …". */
   priceVaries: boolean;
+  /** « 44,74 €/kg » (ticket #310), computed and formatted upstream; null
+   *  without a net quantity, or when the variants disagree on it. */
+  unitPrice: string | null;
+  /** « 190 g », as the merchant gave it; null on the same terms. */
+  netQuantity: string | null;
   /** Availability as a boolean, deliberately not a quantity: exact stock counts
    *  stay private, and bucket-level changes avoid cache invalidation. With
    *  variants, true while any one is in stock — the variant is the unit sold. */
@@ -291,6 +296,10 @@ export interface StorefrontVariant {
   label: string;
   formattedPrice: string;
   priceCents: number;
+  /** This variant's « 40,00 €/kg » and « 350 g » (ticket #310), its own or
+   *  its product's; null without a net quantity. */
+  unitPrice: string | null;
+  netQuantity: string | null;
   soldOut: boolean;
   /** Pre-selected so the form is submittable: the one the page's address
    *  names when it can be bought (`?variant=`, ticket #278), else the first
@@ -397,6 +406,10 @@ export interface ProductDetailModel {
   currency: string;
   /** True when variants disagree on price, so the header reads "from …". */
   priceVaries: boolean;
+  /** The card's rule (ticket #310): set when every purchasable unit agrees.
+   *  The page's script then follows the chosen variant's own. */
+  unitPrice: string | null;
+  netQuantity: string | null;
   soldOut: boolean;
   /** Low-stock nudge, already gated: never set for a product with variants. */
   lowStock: boolean;

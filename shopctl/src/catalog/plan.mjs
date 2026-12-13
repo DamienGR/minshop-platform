@@ -27,14 +27,21 @@
  * deactivated, because `order_items.variant_id` points at it and history is not
  * the catalogue's to rewrite.
  */
-import { integer, integerOrNull, newPublicId, productIdBySku, text, textOrNull } from './sql.mjs';
+import { integer, integerOrNull, newPublicId, productIdBySku, realOrNull, text, textOrNull } from './sql.mjs';
 
 /** Fields compared to decide whether a product row needs an UPDATE at all. */
-const PRODUCT_FIELDS = ['name', 'slug', 'description', 'price_cents', 'stock', 'active', 'variant_label', 'weight_grams', 'requires_shipping', 'tags', 'seo_title', 'seo_description'];
+const PRODUCT_FIELDS = ['name', 'slug', 'description', 'price_cents', 'stock', 'active', 'variant_label', 'weight_grams', 'requires_shipping', 'tags', 'seo_title', 'seo_description', 'net_quantity', 'net_unit'];
 /** The fields a catalogue may leave out (contract.mjs): absent, a product
  *  carries them as undefined, and the plan neither compares nor writes them. */
-const OPTIONAL_PRODUCT_FIELDS = ['tags', 'seo_title', 'seo_description'];
-const VARIANT_FIELDS = ['label', 'price_cents', 'stock', 'weight_grams', 'position', 'active'];
+const OPTIONAL_PRODUCT_FIELDS = ['tags', 'seo_title', 'seo_description', 'net_quantity', 'net_unit'];
+const VARIANT_FIELDS = ['label', 'price_cents', 'stock', 'weight_grams', 'position', 'active', 'net_quantity', 'net_unit'];
+/** A variant's, on the same terms (ticket #310). */
+const OPTIONAL_VARIANT_FIELDS = ['net_quantity', 'net_unit'];
+
+/** An optional field's SQL literal: the net quantity is a number. */
+function optionalLiteral(field, value) {
+  return field === 'net_quantity' ? realOrNull(value ?? null) : textOrNull(value ?? null);
+}
 
 /**
  * The technical sheet as stored (ticket #309): the twin of `readStoredFields()`
@@ -290,12 +297,13 @@ export function planImport(desired, store, options) {
       summary.productsCreated += 1;
       productChanges.push({ kind: 'product.create', subject: product.sku, detail: product.name });
       productStatements.push(
-        `INSERT INTO products (name, slug, sku, description, price_cents, currency, stock, active, variant_label, weight_grams, requires_shipping, tags, seo_title, seo_description, fields, public_id, updated_at)\n` +
+        `INSERT INTO products (name, slug, sku, description, price_cents, currency, stock, active, variant_label, weight_grams, requires_shipping, tags, seo_title, seo_description, fields, net_quantity, net_unit, public_id, updated_at)\n` +
           `  VALUES (${text(product.name)}, ${text(product.slug)}, ${text(product.sku)}, ${textOrNull(product.description)}, ` +
           `${integer(product.price_cents)}, ${text(currency.toLowerCase())}, ${integer(product.stock)}, ${integer(product.active)}, ` +
           `${textOrNull(product.variant_label)}, ${integerOrNull(product.weight_grams)}, ${integer(product.requires_shipping)}, ` +
           `${textOrNull(product.tags ?? null)}, ${textOrNull(product.seo_title ?? null)}, ${textOrNull(product.seo_description ?? null)}, ` +
           `${textOrNull(product.fields ? mergedFields(null, product.fields) : null)}, ` +
+          `${realOrNull(product.net_quantity ?? null)}, ${textOrNull(product.net_unit ?? null)}, ` +
           `${newPublicId('prod')}, datetime('now'));`,
       );
     } else {
@@ -305,7 +313,7 @@ export function planImport(desired, store, options) {
       const said = (field) => !(OPTIONAL_PRODUCT_FIELDS.includes(field) && product[field] === undefined);
       const differing = PRODUCT_FIELDS.filter((field) => said(field) && !sameValue(existing[field], product[field]));
       const optionalSets = OPTIONAL_PRODUCT_FIELDS.filter(said)
-        .map((field) => `, ${field} = ${textOrNull(product[field])}`)
+        .map((field) => `, ${field} = ${optionalLiteral(field, product[field])}`)
         .join('');
       // The sheet, merged column by column over what the store holds; compared
       // in its stored spelling, so an unchanged sheet writes nothing.
@@ -344,9 +352,10 @@ export function planImport(desired, store, options) {
         summary.variantsCreated += 1;
         productChanges.push({ kind: 'variant.create', subject: variant.sku, detail: variant.label });
         productStatements.push(
-          `INSERT INTO product_variants (product_id, label, price_cents, stock, sku, position, active, weight_grams, public_id)\n` +
+          `INSERT INTO product_variants (product_id, label, price_cents, stock, sku, position, active, weight_grams, net_quantity, net_unit, public_id)\n` +
             `  SELECT ${productId}, ${text(variant.label)}, ${integer(variant.price_cents)}, ${integer(variant.stock)}, ${text(variant.sku)}, ` +
-            `${integer(variant.position)}, 1, ${integerOrNull(variant.weight_grams)}, ${newPublicId('var')}\n` +
+            `${integer(variant.position)}, 1, ${integerOrNull(variant.weight_grams)}, ` +
+            `${realOrNull(variant.net_quantity ?? null)}, ${textOrNull(variant.net_unit ?? null)}, ${newPublicId('var')}\n` +
             `   WHERE NOT EXISTS (SELECT 1 FROM product_variants WHERE sku = ${text(variant.sku)});`,
           // A new row under a product moves its sitemap date (migration 0067,
           // ticket #277): an INSERT is the writer's to say, an UPDATE or a
@@ -355,14 +364,19 @@ export function planImport(desired, store, options) {
         );
         continue;
       }
-      const differing = VARIANT_FIELDS.filter((field) => !sameValue(current[field], wanted[field]));
+      // Without the net quantity columns a variant says nothing of its pair.
+      const saidVariant = (field) => !(OPTIONAL_VARIANT_FIELDS.includes(field) && variant[field] === undefined);
+      const differing = VARIANT_FIELDS.filter((field) => saidVariant(field) && !sameValue(current[field], wanted[field]));
       if (differing.length === 0) continue;
       summary.variantsUpdated += 1;
       productChanges.push({ kind: 'variant.update', subject: variant.sku, detail: differing.join(', ') });
+      const variantSets = OPTIONAL_VARIANT_FIELDS.filter(saidVariant)
+        .map((field) => `, ${field} = ${optionalLiteral(field, variant[field])}`)
+        .join('');
       productStatements.push(
         `UPDATE product_variants SET label = ${text(variant.label)}, price_cents = ${integer(variant.price_cents)}, ` +
           `stock = ${integer(variant.stock)}, position = ${integer(variant.position)}, active = 1, ` +
-          `weight_grams = ${integerOrNull(variant.weight_grams)}\n WHERE id = ${integer(current.id)};`,
+          `weight_grams = ${integerOrNull(variant.weight_grams)}${variantSets}\n WHERE id = ${integer(current.id)};`,
       );
     }
     for (const variant of leaving) {

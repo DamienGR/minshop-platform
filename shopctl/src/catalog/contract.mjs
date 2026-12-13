@@ -56,6 +56,8 @@ export const COLUMNS = [
   { name: 'price', scope: 'unit', required: true, description: 'Prix TTC en unités majeures. « 19,90 » ou « 19.90 ».' },
   { name: 'stock', scope: 'unit', required: true, description: 'Quantité disponible, entier positif ou nul.' },
   { name: 'weight_grams', scope: 'unit', required: false, description: 'Poids emballé en grammes. Vide = inconnu, ce qui n\'est pas zéro.' },
+  { name: 'net_quantity', scope: 'unit', required: false, description: 'Quantité nette, sans l\'emballage : « 190 », « 0,75 ». La boutique en tire le prix au kilo ou au litre. Colonne absente : la quantité saisie dans la boutique reste ; cellule vide : elle est retirée.' },
+  { name: 'net_unit', scope: 'unit', required: false, description: 'Unité de la quantité nette : g, kg, ml, cl ou l. Obligatoire dès que net_quantity est renseignée.' },
   { name: 'requires_shipping', scope: 'product', required: false, description: 'oui/non. Défaut oui.' },
   { name: 'active', scope: 'product', required: false, description: 'oui/non. Défaut oui.' },
   { name: 'categories', scope: 'product', required: false, description: 'Slugs de catégories séparés par « | ».' },
@@ -258,6 +260,53 @@ export function parseCount(text, { field }) {
   return { value };
 }
 
+/** The units of a net quantity (ticket #310): NET_UNITS in
+ *  src/features/products/netQuantity.ts. */
+export const NET_UNITS = ['g', 'kg', 'ml', 'cl', 'l'];
+const NET_QUANTITY_MAX = 100_000;
+
+/**
+ * A net quantity and its unit: the twin of `parseNetQuantity()` in
+ * src/features/products/netQuantity.ts, pinned by a shared corpus in
+ * test/scripts/catalog.test.mjs. Same shape, same reasons; the sentences are
+ * this file's.
+ *
+ * @returns {{ status: 'empty' } | { status: 'ok', value: { quantity: number, unit: string } } | { status: 'error', reason: string }}
+ */
+export function parseNetQuantity(rawQuantity, rawUnit) {
+  const typed = String(rawQuantity).replace(/[\s  ]/g, '').replace(',', '.');
+  if (typed === '') return { status: 'empty' };
+  if (!/^-?\d+(\.\d+)?$/.test(typed)) return { status: 'error', reason: 'not_number' };
+  const quantity = Number(typed);
+  if (!Number.isFinite(quantity)) return { status: 'error', reason: 'not_number' };
+  if (quantity <= 0) return { status: 'error', reason: 'not_positive' };
+  const decimals = typed.split('.')[1] ?? '';
+  if (decimals.replace(/0+$/, '').length > 3) return { status: 'error', reason: 'precision' };
+  if (quantity > NET_QUANTITY_MAX) return { status: 'error', reason: 'over_limit' };
+  const unit = String(rawUnit).trim().toLowerCase();
+  if (!NET_UNITS.includes(unit)) return { status: 'error', reason: 'unit' };
+  return { status: 'ok', value: { quantity, unit } };
+}
+
+/** Why a net quantity cell is refused, as a catalogue issue. */
+function netQuantityIssue(reason, rawQuantity, rawUnit) {
+  const raw = String(rawQuantity).trim();
+  switch (reason) {
+    case 'unit':
+      return String(rawUnit).trim()
+        ? { column: 'net_unit', message: `« ${String(rawUnit).trim()} » n'est pas une unité de quantité nette.`, hint: 'g, kg, ml, cl ou l.' }
+        : { column: 'net_unit', message: `la quantité nette « ${raw} » n'a pas d'unité.`, hint: 'Renseignez net_unit : g, kg, ml, cl ou l.' };
+    case 'not_positive':
+      return { column: 'net_quantity', message: `la quantité nette « ${raw} » doit être supérieure à zéro.` };
+    case 'precision':
+      return { column: 'net_quantity', message: `« ${raw} » a plus de trois décimales pour une quantité nette.` };
+    case 'over_limit':
+      return { column: 'net_quantity', message: `« ${raw} » dépasse 100 000, la plus grande quantité nette acceptée.` };
+    default:
+      return { column: 'net_quantity', message: `« ${raw} » n'est pas une quantité nette. Attendu : un nombre positif, « 190 » ou « 0,75 ».` };
+  }
+}
+
 /** oui/non, in the spellings a French and an English speaker both reach for. */
 const TRUTHY = new Set(['oui', 'o', 'yes', 'y', 'true', 'vrai', '1']);
 const FALSY = new Set(['non', 'n', 'no', 'false', 'faux', '0']);
@@ -308,6 +357,12 @@ export function buildCatalogue(parsed, { currency, productFields = NO_SHEET }) {
     if (column.required && !parsed.columns.includes(column.name)) {
       issues.push(issue(1, column.name, `colonne « ${column.name} » absente ; elle est obligatoire.`, column.description));
     }
+  }
+  // A net quantity is a pair (ticket #310): its unit alone says nothing, and
+  // read alone it would clear every quantity the store holds.
+  const netColumns = parsed.columns.includes('net_quantity');
+  if (parsed.columns.includes('net_unit') && !netColumns) {
+    issues.push(issue(1, 'net_unit', 'colonne « net_unit » sans « net_quantity ».', 'Une unité ne dit rien sans la quantité : ajoutez la colonne net_quantity, ou retirez net_unit.'));
   }
   // Without the required columns every row would fail for the same reason, and
   // two hundred repetitions of one header mistake hide everything else.
@@ -418,6 +473,19 @@ export function buildCatalogue(parsed, { currency, productFields = NO_SHEET }) {
       // Unknown, which is not zero (migration 0030): a guessed weight
       // under-charges shipping on every order it touches.
       unit.weight_grams = null;
+    }
+
+    // The net quantity (ticket #310), with the rule of the tags: an absent
+    // column says nothing, so the store's stays; an empty cell removes it.
+    if (netColumns) {
+      const net = parseNetQuantity(cell('net_quantity'), cell('net_unit'));
+      if (net.status === 'error') {
+        const found = netQuantityIssue(net.reason, cell('net_quantity'), cell('net_unit'));
+        issues.push(issue(row.line, found.column, found.message, found.hint));
+      } else {
+        unit.net_quantity = net.status === 'ok' ? net.value.quantity : null;
+        unit.net_unit = net.status === 'ok' ? net.value.unit : null;
+      }
     }
 
     group.units.push(unit);
@@ -560,6 +628,15 @@ export function buildCatalogue(parsed, { currency, productFields = NO_SHEET }) {
       price_cents: group.hasVariants ? Math.min(...units.map((unit) => unit.price_cents)) : units[0].price_cents,
       stock: group.hasVariants ? units.reduce((total, unit) => total + unit.stock, 0) : units[0].stock,
       weight_grams: group.hasVariants ? null : units[0].weight_grams,
+      // Absent columns, undefined: the plan leaves the store's pair alone.
+      // With variants each carries its own, and the product's is cleared, as
+      // its weight is.
+      ...(netColumns
+        ? {
+            net_quantity: group.hasVariants ? null : units[0].net_quantity,
+            net_unit: group.hasVariants ? null : units[0].net_unit,
+          }
+        : {}),
       variants: group.hasVariants
         ? units.map((unit, position) => ({
             sku: unit.sku,
@@ -567,6 +644,7 @@ export function buildCatalogue(parsed, { currency, productFields = NO_SHEET }) {
             price_cents: unit.price_cents,
             stock: unit.stock,
             weight_grams: unit.weight_grams,
+            ...(netColumns ? { net_quantity: unit.net_quantity, net_unit: unit.net_unit } : {}),
             position,
             line: unit.line,
           }))

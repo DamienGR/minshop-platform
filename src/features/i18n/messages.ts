@@ -69,6 +69,11 @@ export const fr = {
   'product.inStock': 'En stock',
   'product.outOfStock': 'Épuisé',
   'product.priceFrom': 'à partir de ',
+  // The net quantity and the price per kilo or per litre (ticket #310), both
+  // computed by features/products/netQuantity.ts: « 190 g », « 44,74 €/kg ».
+  'product.netQuantity': '{quantite} {unite}',
+  'product.unitPrice.kg': '{prix}/kg',
+  'product.unitPrice.l': '{prix}/L',
   'product.option': 'Option',
   'product.option.soldOut': ' — épuisé',
   'product.extras': 'Options supplémentaires',

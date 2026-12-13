@@ -19,6 +19,11 @@ import { toMajorUnits, minorUnitsPerMajor, getConfig } from '../../../../config'
 import { productImageSources } from '../../../../features/products/image';
 import { zonesRequireWeight } from '../../../../features/shipping/calculator';
 import { formatWeightValue } from '../../../../features/shipping/weight';
+import {
+  NET_UNITS,
+  netQuantityFieldValue,
+  rowNetQuantity,
+} from '../../../../features/products/netQuantity';
 import { shippingFor } from '../../../../features/shipping/effective';
 import { t } from '../../../../features/i18n';
 
@@ -427,6 +432,42 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
                 class="w-24 rounded-md border border-line bg-transparent px-3 py-1.5 text-sm normal-case tracking-normal text-gray-900 focus:border-brand focus:outline-none"
               />
             </label>
+            {/* The variant's own net quantity (ticket #310); blank inherits the
+                product's. Every row emits both fields, so the arrays stay aligned. */}
+            {(() => {
+              const own = v ? rowNetQuantity(v) : null;
+              const inherited = rowNetQuantity(product);
+              return (
+                <div class="flex items-end gap-1">
+                  <label class="flex flex-col gap-1 text-[10px] uppercase tracking-widest text-gray-400">
+                    {t('admin.products.form.netQuantity')}
+                    <input
+                      form="product-form"
+                      type="text"
+                      name="v_net_quantity"
+                      inputmode="decimal"
+                      value={netQuantityFieldValue(own)}
+                      placeholder={inherited ? netQuantityFieldValue(inherited) : t('admin.products.variants.netInherits')}
+                      title={t('admin.products.variants.netHint')}
+                      class="w-20 rounded-md border border-line bg-transparent px-3 py-1.5 text-sm normal-case tracking-normal text-gray-900 focus:border-brand focus:outline-none"
+                    />
+                  </label>
+                  <label class="flex flex-col gap-1 text-[10px] uppercase tracking-widest text-gray-400">
+                    {t('admin.products.form.netUnit')}
+                    <select
+                      form="product-form"
+                      name="v_net_unit"
+                      class="rounded-md border border-line bg-transparent px-2 py-1.5 text-sm normal-case tracking-normal text-gray-900 focus:border-brand focus:outline-none"
+                    >
+                      <option value="" selected={!own}>—</option>
+                      {NET_UNITS.map((unit) => (
+                        <option value={unit} selected={own?.unit === unit}>{unit}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              );
+            })()}
             {/* Remove: a text link for both new and existing rows. Existing rows
                 carry a hidden checkbox the link checks (→ deleted on save); new
                 rows are just dropped from the DOM. */}

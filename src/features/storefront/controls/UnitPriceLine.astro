@@ -1,0 +1,42 @@
+---
+import type { ProductDetailModel, ProductPurchaseModel } from '../models';
+
+/**
+ * The net quantity and the price per kilo or per litre under a product's
+ * price (ticket #310): « 190 g   44,74 €/kg ».
+ *
+ * Both values arrive formatted. The product page's script keeps each element
+ * on the chosen variant, by its marker (`[data-net-quantity-display]`,
+ * `[data-unit-price-display]`), and hides one that has nothing to say. The
+ * line is absent when neither the product nor any variant has a net
+ * quantity, so such a page renders as it did.
+ *
+ * A theme may draw its own line instead: keep the two markers, give each its
+ * first value and `hidden` when it has none (CUSTOMIZING.md).
+ */
+interface Props {
+  model: ProductDetailModel;
+  purchase: ProductPurchaseModel;
+  class?: string;
+}
+
+const { model, purchase, class: className = '' } = Astro.props;
+const shown = Boolean(
+  model.unitPrice ||
+    model.netQuantity ||
+    purchase.variants.some((variant) => variant.unitPrice || variant.netQuantity),
+);
+---
+
+{
+  shown && (
+    <p class:list={['flex flex-wrap gap-x-3 tabular-nums', className]} data-unit-line>
+      <span data-net-quantity-display hidden={!model.netQuantity}>
+        {model.netQuantity}
+      </span>
+      <span data-unit-price-display hidden={!model.unitPrice}>
+        {model.unitPrice}
+      </span>
+    </p>
+  )
+}

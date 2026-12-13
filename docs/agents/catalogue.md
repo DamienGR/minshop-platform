@@ -59,6 +59,17 @@ Only a file with a `field.` column spawns it. The stored spelling (keys
 sorted, empties dropped) exists twice like the rules below, `readFields()` /
 `serializeFields()` in `plan.mjs`, pinned against the store's.
 
+The net quantity (ticket #310) is two unit-scoped columns, `net_quantity` and
+`net_unit` (g, kg, ml, cl, l), read as a pair with the same absent-or-empty
+rule: absent, the store's pair stays, on the product and on its variants;
+present and empty, it is cleared. `net_unit` without `net_quantity` is
+refused, since it would clear every quantity. With variants each row carries
+its own pair and the product's is cleared, as its weight is. The rule
+(`parseNetQuantity()`) exists twice, `contract.mjs` and
+`src/features/products/netQuantity.ts`, pinned by a shared corpus; the
+quantity is inlined by `realOrNull()` in `sql.mjs`. The price per kilo is
+never imported: the storefront computes it.
+
 A category `--create-categories` makes is top-level, and takes its place by the
 admin's rule (ticket #228, `src/features/categories/order.ts`): last when the
 merchant has ranged the top level, at its alphabetical place (position 0) when

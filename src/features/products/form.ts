@@ -4,6 +4,7 @@ import { toGrams, type WeightUnit } from '../shipping/weight';
 import { t } from '../i18n';
 import { parseTagsInput, storeTags } from './tags';
 import { parseSeoFields } from '../seo/fields';
+import { netQuantityProblem, parseNetQuantity } from './netQuantity';
 
 export interface ProductFormOptions {
   /** Admin's display unit. Storage is always grams. */
@@ -68,6 +69,10 @@ export function parseProductForm(
     return { error: t('admin.products.error.weightRequired') };
   }
 
+  // The net quantity (ticket #310): a blank number is none, whatever the unit.
+  const net = parseNetQuantity(String(form.get('net_quantity') ?? ''), String(form.get('net_unit') ?? ''));
+  if (net.status === 'error') return { error: netQuantityProblem(net.reason) };
+
   const tags = parseTagsInput(String(form.get('tags') ?? ''));
   if ('error' in tags) return { error: tags.error };
 
@@ -87,6 +92,8 @@ export function parseProductForm(
       requires_shipping,
       tags: storeTags(tags.tags),
       ...seo.data,
+      net_quantity: net.status === 'ok' ? net.value.quantity : null,
+      net_unit: net.status === 'ok' ? net.value.unit : null,
     },
   };
 }

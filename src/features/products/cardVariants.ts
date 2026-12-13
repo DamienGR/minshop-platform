@@ -32,6 +32,9 @@ export interface CardVariantRow {
   /** The variant's own gallery image, when it names one of its product's. */
   image_key: string | null;
   image_alt: string | null;
+  /** Its own net quantity (ticket #310); null pair = the product's. */
+  net_quantity: number | null;
+  net_unit: string | null;
 }
 
 /** A product row as the storefront lists it: the row and, as JSON, its active
@@ -46,7 +49,7 @@ export type ListedProduct = Product & { card_variants: string | null };
  * SQLite does not promise the order an aggregate sees its rows in.
  */
 const CARD_VARIANTS_COLUMN = `(
-  SELECT json_group_array(json_array(v.id, v.label, v.price_cents, v.stock, v.position, pi.image_key, pi.alt))
+  SELECT json_group_array(json_array(v.id, v.label, v.price_cents, v.stock, v.position, pi.image_key, pi.alt, v.net_quantity, v.net_unit))
     FROM product_variants v
     LEFT JOIN product_images pi ON pi.id = v.image_id AND pi.product_id = v.product_id
    WHERE v.product_id = page.id AND v.active = 1
@@ -98,7 +101,7 @@ export function parseCardVariants(raw: string | null | undefined): CardVariantRo
   const rows: CardVariantRow[] = [];
   for (const entry of parsed) {
     if (!Array.isArray(entry)) continue;
-    const [id, label, price, stock, position, imageKey, imageAlt] = entry as unknown[];
+    const [id, label, price, stock, position, imageKey, imageAlt, netQuantity, netUnit] = entry as unknown[];
     if (!isInteger(id) || typeof label !== 'string' || !isInteger(price) || !isInteger(stock)) continue;
     rows.push({
       id,
@@ -108,6 +111,8 @@ export function parseCardVariants(raw: string | null | undefined): CardVariantRo
       position: isInteger(position) ? position : 0,
       image_key: typeof imageKey === 'string' && imageKey ? imageKey : null,
       image_alt: typeof imageAlt === 'string' && imageAlt.trim() ? imageAlt : null,
+      net_quantity: typeof netQuantity === 'number' && Number.isFinite(netQuantity) ? netQuantity : null,
+      net_unit: typeof netUnit === 'string' && netUnit ? netUnit : null,
     });
   }
   return rows.sort((a, b) => a.position - b.position || a.id - b.id);

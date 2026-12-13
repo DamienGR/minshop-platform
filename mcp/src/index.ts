@@ -447,8 +447,11 @@ export class StoreMcp extends McpAgent<Env, Record<string, never>, SessionProps>
           seo_title: null,
           seo_description: null,
           // The theme's technical sheet (ADR 0038): its fields are the theme's,
-          // filled in Admin or by the catalogue, not by an agent.
+          // filled in Admin or by the catalogue, not by an agent. The net
+          // quantity (ticket #310) too: it needs a unit the merchant chose.
           fields: null,
+          net_quantity: null,
+          net_unit: null,
         };
         const rowId = await createProduct(db, input);
         const created = await getProduct(db, rowId);
@@ -494,6 +497,8 @@ export class StoreMcp extends McpAgent<Env, Record<string, never>, SessionProps>
           seo_title: cur.seo_title,
           seo_description: cur.seo_description,
           fields: cur.fields,
+          net_quantity: cur.net_quantity,
+          net_unit: cur.net_unit,
         };
         await updateProduct(db, cur.id, input);
         return result({ id: requirePublicId(cur.public_id, cur.id, 'product'), slug: cur.slug });

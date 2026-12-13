@@ -8,6 +8,7 @@ import { markdownExcerpt, renderMarkdown } from '../pages/markdown.ts';
 import { productImageSources, productImageUrl, type ImageDelivery } from '../products/image';
 import { stockState } from '../products/stock';
 import { displayPrice } from '../products/displayPrice';
+import { netQuantityText, sharedUnitTexts, unitPriceText, variantNetQuantity } from '../products/netQuantity';
 import { catalogPath } from '../settings/home';
 import { formatMoney } from '../../money';
 import { requirePublicId } from '../catalog/serialize';
@@ -279,6 +280,8 @@ export async function loadProductDetail(
       priceCents: product.price_cents,
       currency: options.currency,
       priceVaries,
+      // The card's rule (ticket #310); each variant below carries its own.
+      ...sharedUnitTexts(product, variants, options.currency),
       soldOut,
       // Deliberately never shown for a product with variants: the product-level
       // count means nothing when the variant is the inventory unit.
@@ -322,6 +325,8 @@ export async function loadProductDetail(
         label: variant.label,
         formattedPrice: formatMoney(variant.price_cents, options.currency),
         priceCents: variant.price_cents,
+        unitPrice: unitPriceText(variant.price_cents, variantNetQuantity(variant, product), options.currency),
+        netQuantity: netQuantityText(variantNetQuantity(variant, product)),
         soldOut: variant.stock <= 0,
         defaultSelected: index === selectedIndex,
         fromAddress: index === namedIndex,

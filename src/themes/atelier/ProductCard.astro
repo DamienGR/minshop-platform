@@ -60,6 +60,7 @@ const Heading = headingLevel;
       </Heading>
       <span class="ml-auto shrink-0 text-sm tabular-nums text-muted">{card.formattedPrice}</span>
     </div>
+    {card.unitPrice && <p class="mt-0.5 text-right text-xs tabular-nums text-faint">{card.unitPrice}</p>}
 
     {
       /* L'indisponibilité s'écrit, elle ne se devine pas : l'opacité de la

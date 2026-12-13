@@ -9,7 +9,18 @@ import { deflateSync } from 'node:zlib';
 import { dirname, join, resolve } from 'node:path';
 
 import { CsvError, parseCsv, parseCsvRecords, sniffDelimiter } from '../../shopctl/src/catalog/csv.mjs';
-import { COLUMNS, buildCatalogue, normalizeTags, parseCount, parsePrice, seoText, slugify, templateHeader } from '../../shopctl/src/catalog/contract.mjs';
+import {
+  COLUMNS,
+  NET_UNITS,
+  buildCatalogue,
+  normalizeTags,
+  parseCount,
+  parseNetQuantity,
+  parsePrice,
+  seoText,
+  slugify,
+  templateHeader,
+} from '../../shopctl/src/catalog/contract.mjs';
 import { MAX_BYTES, readCatalogImage, resolveCatalogueImages, sniffType, stripImageMetadata } from '../../shopctl/src/catalog/media.mjs';
 import { planImport, readFields, serializeFields } from '../../shopctl/src/catalog/plan.mjs';
 import { themeProductFields } from '../../shopctl/src/catalog/themeFields.mjs';
@@ -35,6 +46,10 @@ import {
 import { slugify as storeSlugify } from '../../src/features/products/slug.ts';
 import { normalizeTags as storeNormalizeTags } from '../../src/features/products/tags.ts';
 import { seoText as storeSeoText } from '../../src/features/seo/fields.ts';
+import {
+  NET_UNITS as STORE_NET_UNITS,
+  parseNetQuantity as storeParseNetQuantity,
+} from '../../src/features/products/netQuantity.ts';
 import {
   judgeProductFieldValue as storeJudgeProductFieldValue,
   readStoredFields as storeReadStoredFields,
@@ -1029,6 +1044,93 @@ describe('la fiche technique que déclare le thème (ticket #309)', () => {
   });
 });
 
+describe('la quantité nette, d’où la boutique tire le prix au kilo (ticket #310)', () => {
+  /** Rows written by row(), without the two net quantity columns: a pre-#310 file. */
+  function withoutNet(lines) {
+    const kept = COLUMNS.filter((column) => !column.name.startsWith('net_'));
+    const quote = (value) => (/[",\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value);
+    const body = lines.map((line) => {
+      const { cells } = parseCsvRecords(`${templateHeader().trim()}\n${line}\n`).rows[0];
+      return kept.map((column) => quote(cells[column.name] ?? '')).join(',');
+    });
+    return `${kept.map((column) => column.name).join(',')}\n${body.join('\n')}\n`;
+  }
+
+  it('lit la paire sur une ligne simple, et sur chaque variante', () => {
+    const simple = catalogue([row({ net_quantity: '190', net_unit: 'g' })]);
+    expect(read(simple.file).products[0]).toMatchObject({ net_quantity: 190, net_unit: 'g' });
+    simple.cleanup();
+
+    const sizes = catalogue([
+      row({ sku: 'CONF-190', product: 'CONF', name: 'Confiture', variant_group: 'Format', variant: '190 g', net_quantity: '190', net_unit: 'g' }),
+      row({ sku: 'CONF-350', product: 'CONF', name: 'Confiture', variant_group: 'Format', variant: '350 g', price: '14,00', net_quantity: '0,35', net_unit: 'KG' }),
+    ]);
+    const [product] = read(sizes.file).products;
+    expect(product).toMatchObject({ net_quantity: null, net_unit: null });
+    expect(product.variants.map((variant) => [variant.net_quantity, variant.net_unit])).toEqual([
+      [190, 'g'],
+      [0.35, 'kg'],
+    ]);
+    sizes.cleanup();
+  });
+
+  it('refuse une quantité sans unité, une unité inconnue, et une unité sans sa colonne', () => {
+    const bad = catalogue([
+      row({ sku: 'A', net_quantity: '190', net_unit: '' }),
+      row({ sku: 'B', net_quantity: '2', net_unit: 'pièce' }),
+      row({ sku: 'C', net_quantity: 'beaucoup', net_unit: 'g' }),
+    ]);
+    const found = messages(read(bad.file).issues);
+    expect(found).toMatch(/la quantité nette « 190 » n'a pas d'unité/);
+    expect(found).toMatch(/« pièce » n'est pas une unité de quantité nette/);
+    expect(found).toMatch(/« beaucoup » n'est pas une quantité nette/);
+    bad.cleanup();
+
+    const header = COLUMNS.filter((column) => column.name !== 'net_quantity').map((column) => column.name);
+    const unitOnly = parseCsvRecords(`${header.join(',')}\nTOTE-01,,Cabas,,,,,"19,90",3,240,g,,,,,,,\n`);
+    expect(messages(buildCatalogue(unitOnly, { currency: 'EUR' }).issues)).toMatch(/« net_unit » sans « net_quantity »/);
+  });
+
+  it('un fichier sans les colonnes garde la quantité posée, un fichier qui la vide la retire', () => {
+    const jar = catalogue([row({ net_quantity: '190', net_unit: 'g' })]);
+    const before = catalogue(withoutNet([row({})]));
+    const cleared = catalogue([row({ net_quantity: '', net_unit: '' })]);
+    try {
+      const result = scenario({ imports: [{ csv: jar.file }, { csv: jar.file }, { csv: before.file }, { csv: cleared.file }] });
+      expect(result.runs[0].summary.productsCreated).toBe(1);
+      // The same file again writes nothing: 190 reads back as 190.
+      expect(result.runs[1].statements).toBe(0);
+      expect(result.runs[2].summary).toMatchObject({ productsUpdated: 0, productsUnchanged: 1 });
+      expect(result.runs[3].summary.productsUpdated).toBe(1);
+      expect(result.catalogue[0]).toMatchObject({ net_quantity: null, net_unit: null });
+
+      const kept = scenario({ imports: [{ csv: jar.file }, { csv: before.file }] });
+      expect(kept.catalogue[0]).toMatchObject({ net_quantity: 190, net_unit: 'g' });
+    } finally {
+      jar.cleanup();
+      before.cleanup();
+      cleared.cleanup();
+    }
+  });
+
+  it('écrit la paire de chaque variante, et ne la récrit pas', () => {
+    const sizes = catalogue([
+      row({ sku: 'CONF-190', product: 'CONF', name: 'Confiture', variant_group: 'Format', variant: '190 g', net_quantity: '190', net_unit: 'g' }),
+      row({ sku: 'CONF-350', product: 'CONF', name: 'Confiture', variant_group: 'Format', variant: '350 g', price: '14,00', net_quantity: '350', net_unit: 'g' }),
+    ]);
+    try {
+      const result = scenario({ imports: [{ csv: sizes.file }, { csv: sizes.file }] });
+      expect(result.runs[1].statements).toBe(0);
+      expect(result.catalogue[0].variants.map((variant) => [variant.sku, variant.net_quantity, variant.net_unit])).toEqual([
+        ['CONF-190', 190, 'g'],
+        ['CONF-350', 350, 'g'],
+      ]);
+    } finally {
+      sizes.cleanup();
+    }
+  });
+});
+
 describe('les règles partagées avec le cœur ne dérivent pas', () => {
   // Two copies of one pure rule exist on purpose (a Worker bundle and a
   // build-free CLI). Pinning them against a shared corpus is what turns a
@@ -1037,6 +1139,20 @@ describe('les règles partagées avec le cœur ne dérivent pas', () => {
     'Cabas en lin lavé', "L'Atelier d'à côté", 'Mug — grès émaillé', 'Crème n°5', 'Ça va ?', 'ÉCHARPE',
     'a'.repeat(120), '---', '   ', 'Größe M', '100 % coton', 'Été/Hiver', 'œuf & cie', 'Ⅳ chiffres romains',
   ];
+
+  // A net quantity typed in the admin and the same one imported must be one
+  // pair, refused for one reason (ticket #310).
+  it('la quantité nette est lue de la même façon des deux côtés', () => {
+    const pairs = [
+      ['190', 'g'], ['0,75', 'l'], ['1.5', 'KG'], ['1 000', 'ml'], ['1 000', 'cl'], ['', 'g'], ['  ', ''],
+      ['0', 'g'], ['-5', 'g'], ['abc', 'g'], ['1,2,3', 'g'], ['.5', 'g'], ['0,1255', 'kg'], ['0,1250', 'kg'],
+      ['100000', 'g'], ['100001', 'g'], ['190', ''], ['2', 'pièce'], ['2', ' L '], ['3e2', 'g'],
+    ];
+    for (const [quantity, unit] of pairs) {
+      expect([quantity, unit, parseNetQuantity(quantity, unit)]).toEqual([quantity, unit, storeParseNetQuantity(quantity, unit)]);
+    }
+    expect(NET_UNITS).toEqual([...STORE_NET_UNITS]);
+  });
 
   it('slugify est le même des deux côtés', () => {
     for (const input of CORPUS) expect([input, slugify(input)]).toEqual([input, storeSlugify(input)]);

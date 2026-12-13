@@ -58,6 +58,8 @@ interface ProductCardModel {
   formattedPrice: string;  // already formatted in the store's currency;
                            // the lowest variant's when the product has variants
   priceVaries: boolean;    // variants at different prices: print "dès …"
+  unitPrice: string | null;   // "44,74 €/kg": print it near the price when set
+  netQuantity: string | null; // "190 g", as the merchant typed it
   inStock: boolean;        // availability only — never a quantity
   variantLabel: string | null;   // "Tissu", "Taille" — null without variants
   variants: StorefrontCardVariant[]; // { label, inStock, image | null }, merchant order
@@ -71,7 +73,15 @@ where the store's settings are known.
 
 A card's `variants` are its active ones (fabrics, sizes), each with its own
 photo when the merchant gave it one, so a card can show swatches; a variant
-carries no price or quantity of its own. `tags` mean nothing to the core: the
+carries no price or quantity of its own.
+
+`unitPrice` and `netQuantity` (ticket #310) come from the net quantity the
+merchant gives a product or a variant (190 g, 75 cl). A prepacked product
+shows its price per kilo or per litre wherever it is sold, so print
+`unitPrice` near the price whenever it is set: the core computes it, rounded
+once, and formats it. On a card each is set only when every variant agrees
+on it; a jar sold in 190 g and 350 g has no single price per kilo, and its
+page shows each one with its variant. `tags` mean nothing to the core: the
 merchant types them on the product form (or the import's `tags` column), and
 your theme decides that `non-cousu` hides a line or `nouveau` draws a badge.
 The product page model carries the same `tags`.
@@ -202,6 +212,12 @@ card and on the page alike, and survives a rename in the admin.
 `soldOut` accounts for variant-level inventory, and `showAddToCart`/`showBuyNow`
 already fold in the store's cart and buy-now toggles and whether any payment
 rail can actually take money.
+
+`model.unitPrice` and `model.netQuantity` follow the card's rule, and each of
+`purchase.variants` carries its own. The product page's script keeps
+`[data-unit-price-display]` and `[data-net-quantity-display]` on the chosen
+variant, as it keeps `[data-price-display]` on its price: give each element
+its first value and `hidden` when it has none, and the script does the rest.
 
 `model.texts` holds the theme's texts (see "Texts the merchant edits"): the
 line under the price, a delivery and payment fold. `model.fields` holds the
