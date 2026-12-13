@@ -6,7 +6,6 @@ import {
 } from '../products/stock.ts';
 import { generatePublicId } from '../ids/publicId.ts';
 import { orderVat } from '../legal/vat.ts';
-import { getConfig } from '../../config.ts';
 import { calendarDate } from '../i18n/format.ts';
 import { giftCardEndsOn, vatBaseCents } from '../giftCards/card.ts';
 import {
@@ -276,10 +275,12 @@ export interface PaidOrderInput {
    */
   invoicing?: InvoicingContext | null;
   /**
-   * The shop's time zone, for the last day of a gift card the order sells
-   * (ADR 0040); the build's when absent.
+   * The shop's terms for a gift card the order sells (ADR 0040): its calendar
+   * and the months a card lasts. Absent, a card sold has no last day: every
+   * settling caller passes them (`giftCardTerms()`, features/giftCards/terms.ts).
+   * Passed in, never read here: this module loads without the build's config.
    */
-  timeZone?: string;
+  giftCardTerms?: { timeZone: string; validityMonths: number };
 }
 
 /**
@@ -923,10 +924,9 @@ export async function recordPaidOrder(
       spend: giftCents > 0 ? { giftCardId: carried!.gift_card_id!, cents: giftCents } : null,
       issue: cardsToIssue,
       currency: o.currency,
-      endsOn: giftCardEndsOn(
-        calendarDate(new Date(), o.timeZone ?? getConfig().timeZone),
-        getConfig().discounts.giftValidityMonths,
-      ),
+      endsOn: o.giftCardTerms
+        ? giftCardEndsOn(calendarDate(new Date(), o.giftCardTerms.timeZone), o.giftCardTerms.validityMonths)
+        : null,
     }),
   );
 

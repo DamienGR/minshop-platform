@@ -1,3 +1,4 @@
+import { giftCardTerms } from '../../giftCards/terms';
 import { env } from 'cloudflare:workers';
 import {
   markPendingSettled,
@@ -83,7 +84,7 @@ export async function settleLightningOnLoad(
   const order = {
     ...pendingToPaidOrder(pending),
     invoicing: await invoicingContext(settings, 'lightning'),
-    ...(settings?.timeZone && { timeZone: settings.timeZone }),
+    giftCardTerms: giftCardTerms(settings?.timeZone),
   };
   const orderId = await recordPaidOrder(env.DB, order, purgeStockProductCache);
   let settledOrderId = orderId;

@@ -1,3 +1,4 @@
+import { giftCardTerms } from '../giftCards/terms';
 import { env } from 'cloudflare:workers';
 import type { WebhookResult } from '../payments/provider';
 import { recordPaidOrder, getOrderByProviderSessionId } from './db';
@@ -133,7 +134,7 @@ export async function recordPaidWebhookOrder(
       paymentMethod,
       invoicing: await invoicingContext(settings, paymentMethod),
       // The last day of a gift card the order sells, in the shop's calendar.
-      ...(settings?.timeZone && { timeZone: settings.timeZone }),
+      giftCardTerms: giftCardTerms(settings?.timeZone),
     },
     purgeStockProductCache,
   );
