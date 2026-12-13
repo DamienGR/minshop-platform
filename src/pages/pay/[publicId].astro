@@ -141,7 +141,7 @@ const description = isDemo
     : t('pay.lightning.description', { boutique: storeName });
 ---
 
-<Layout title={title} description={description}>
+<Layout title={title} description={description} alcoholBanner>
   {isDemo && demoClosed && (
     <Fragment>
       <h1 class="mb-2 font-serif text-3xl tracking-tight sm:text-4xl">{t('pay.demo.closed.title')}</h1>

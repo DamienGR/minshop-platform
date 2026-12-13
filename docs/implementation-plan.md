@@ -4851,3 +4851,37 @@ Tenu par `src/features/products/netQuantity.test.ts`,
 `test/storefront/productDetailLoader.test.ts`, `test/scripts/catalog.test.mjs`
 et `test/integration/product-weight.mjs` (la saisie de l'admin jusqu'à la page
 de la boutique).
+
+### 13.48 La vente d'alcool (ticket #311, ADR 0039)
+
+Troisième manque de la librairie de thèmes (#322), pour les domaines, cavistes
+et brasseries (catégorie 6). Décisions du ticket prises comme il les
+proposait : une case de majorité sur le modèle de celle des CGV, des mentions
+rendues par le socle et non par le thème ; le filtre d'âge à l'entrée reste
+hors du socle (ARPP, pas la loi).
+
+- `features/legal/alcohol.ts`, pur : le prédicat (`alcoholGate`,
+  `ageRefused`), l'horodatage, l'adresse du bandeau (un fichier de la
+  boutique, jamais un autre site) ;
+- l'interrupteur `legal.alcohol` (et `legal.alcoholBanner`) dans
+  `store.config.ts`, tenu par `commerce.alcohol` au manifeste :
+  `scripts/store-alcohol.mjs` refuse les deux quand ils divergent, et
+  l'interrupteur sans le bandeau officiel dans `public/` ; la variable
+  `ALCOHOL` sert aux tests du Worker construit, comme `INVOICING` ;
+- la case « Je certifie avoir 18 ans révolus. » (`AgeConfirmation.astro`) sur
+  le panier, l'achat immédiat et les étapes de `/checkout` qui passent
+  commande ; le refus avant la réservation du stock sur `/checkout`, sur le
+  paiement par carte parti du panier et sur le JSON (`confirm_age`,
+  annoncé par `GET /api/checkout` et l'outil MCP `create_checkout`) ;
+- migration 0073 : `age_confirmed_at` sur `checkout_reservations` et
+  `orders`, copié par `recordPaidOrder`, et la colonne « Age confirmed at »
+  de l'export ;
+- `Layout.astro` rend le message sanitaire sur chaque page de la boutique, et
+  le bandeau sous l'en-tête de l'accueil, du panier, de `/checkout`, de
+  l'achat immédiat et de la page de paiement Lightning ;
+- le guide (Commandes) dit ce que la boutique fait seule, où est la preuve, et
+  ce qui reste au commerçant : la clause des CGV, les éthylotests.
+
+Tenu par `src/features/legal/alcohol.test.ts`, `test/scripts/manifest.test.mjs`
+et `test/integration/alcohol.mjs` (chaque chemin de la commande, l'export, et
+une boutique qui n'en vend pas).

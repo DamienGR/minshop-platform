@@ -21,6 +21,7 @@ import { readAppliedCode } from '../features/discounts/cookie';
 import { checkDiscountCode } from '../features/discounts/db';
 import { discountFieldShown, discountsOn } from '../features/discounts/enabled';
 import DiscountCodeField from '../features/discounts/DiscountCodeField.astro';
+import AgeConfirmation from '../features/legal/AgeConfirmation.astro';
 
 // Cart switched off in Réglages → Général (browse-only catalog), no cart page.
 if (!(Astro.locals.settings?.cartEnabled ?? true)) return Astro.redirect('/', 302);
@@ -102,7 +103,7 @@ const codeError = codeJudged && !codeJudged.ok ? codeJudged.message : null;
 // and every page of the shop links here.
 ---
 
-<Layout title={t('cart.title')} noindex>
+<Layout title={t('cart.title')} noindex alcoholBanner>
   <h1 class="mb-10 font-serif text-4xl tracking-tight">{t('cart.title')}</h1>
 
   {
@@ -315,6 +316,7 @@ const codeError = codeJudged && !codeJudged.ok ? codeJudged.message : null;
                   </label>
                 )
               }
+              <AgeConfirmation class="mb-3" />
 
               {/* One control per offered method. Ready (configured/demo) → a submit
                   whose name/value sends method=<rail>. Unconfigured real rails → a

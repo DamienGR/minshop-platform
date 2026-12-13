@@ -269,6 +269,12 @@ export const fr = {
   'terms.recorded': 'CGV acceptées le {date} (version {version}).',
   'terms.missing': 'Les conditions générales de vente ne sont pas encore publiées.',
 
+  // ─── Vente d’alcool (ADR 0039) ─────────────────────────────────────────────────
+  'alcohol.ageConfirm': 'Je certifie avoir 18 ans révolus.',
+  'alcohol.healthMessage': 'L’abus d’alcool est dangereux pour la santé, à consommer avec modération.',
+  'alcohol.bannerAlt': 'Interdiction de vente de boissons alcooliques aux mineurs de moins de 18 ans.',
+  'checkout.error.age': 'Vous devez certifier avoir 18 ans révolus pour commander : la vente d’alcool aux mineurs est interdite.',
+
   'http.notFound': 'Introuvable',
 
   // ─── Confirmation de commande ──────────────────────────────────────────────────

@@ -33,6 +33,15 @@ reads `src/store.config.ts` (`scripts/store-vat.mjs`) and refuses a build whose
 `legal.vatRateBps` / `legal.vatExemption` say something else than the manifest,
 as it refuses a `theme.config.json` naming another design.
 
+`commerce.alcohol` (ADR 0039) is optional for another reason: it came after the
+first shops, almost none sells alcohol, and absent reads false, an honest answer
+rather than a placeholder. A shop that sells some declares `true`, sets
+`legal: { alcohol: true }` in `src/store.config.ts`, and puts the official
+banner of the arrêté du 17 octobre 2016 in
+`public/legal/interdiction-vente-mineurs.png` (or names its path in
+`legal.alcoholBanner`); `config:validate` (`scripts/store-alcohol.mjs`) refuses
+the two when they disagree, and the switch without its banner.
+
 Six of the seven `optional` fields under `cloudflare` are values a shop LEARNS: `accountId` exists only after
 provisioning has run, `productionAccountId` only once the client's own account
 does (ADR 0015), `imagesDomain` only if a domain was ever attached to

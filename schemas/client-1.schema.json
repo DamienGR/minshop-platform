@@ -121,6 +121,10 @@
             "franchise"
           ]
         },
+        "alcohol": {
+          "description": "The shop sells alcohol (ADR 0039): the age box at the order, the health message on every page, the banner of the arrêté du 17 octobre 2016 on the home and payment pages. `legal.alcohol` in src/store.config.ts must say the same, and the shop's public/ hold the official banner. Absent means false.",
+          "type": "boolean"
+        },
         "invoiceStrategy": {
           "description": "Billing document strategy. `pending-validation` means the accounting review of plan §6 (jalon 3) has not happened yet; `invoice` is the core's numbered invoice (ADR 0036), switched on by `invoicing: { enabled: true }` in src/store.config.ts.",
           "type": "string",

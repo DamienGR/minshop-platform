@@ -59,3 +59,4 @@ Utiliser [`0000-template.md`](0000-template.md) pour un nouvel ADR.
 | [0036](0036-facture-numerotee.md) | La facture numérotée, émise par le socle, activable par boutique | Accepté |
 | [0037](0037-gestion-au-telephone.md) | La gestion au téléphone, une section de l'administration installable | Accepté |
 | [0038](0038-fiche-technique-du-theme.md) | La fiche technique d'un produit, aux champs déclarés par le thème | Proposé |
+| [0039](0039-vente-d-alcool.md) | La vente d'alcool : la case de majorité, le bandeau et le message sanitaire | Proposé |

@@ -42,6 +42,7 @@ const order = (overrides: Partial<Order> = {}): Order =>
     vat_amount_cents: null,
     vat_exemption: null,
     buyer_comment: null,
+    age_confirmed_at: null,
     created_at: '2026-07-28 00:00:00',
     ...overrides,
   });

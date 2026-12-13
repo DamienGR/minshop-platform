@@ -1,0 +1,42 @@
+---
+/**
+ * The box a buyer ticks on a shop that sells alcohol (ticket #311, ADR 0039):
+ * « Je certifie avoir 18 ans révolus. », on every form that leads to payment.
+ * Renders nothing on a shop that sells none, so a page drops it in beside the
+ * terms box without asking. The server refuses the order without it
+ * (`ageRefused()`), before the stock hold; `required` is only a courtesy.
+ */
+import { getConfig } from '../../config';
+import { t } from '../i18n';
+import { AGE_FIELD, alcoholGate } from './alcohol';
+
+interface Props {
+  /** Pre-ticked: the box was ticked one step earlier (cart → /checkout). */
+  checked?: boolean;
+  /** A /checkout step, where the boxes read as body text rather than small print. */
+  step?: boolean;
+  class?: string;
+}
+
+const { checked = false, step = false, class: className = '' } = Astro.props;
+const gate = alcoholGate(getConfig().legal);
+const look = step
+  ? 'flex items-start gap-2 text-sm'
+  : 'flex items-start gap-2 text-left text-xs normal-case tracking-normal text-muted';
+---
+
+{
+  gate.required && (
+    <label class:list={[look, className]} data-age-confirmation>
+      <input
+        type="checkbox"
+        name={AGE_FIELD}
+        value="on"
+        required
+        checked={checked}
+        class:list={[step ? 'mt-1' : 'mt-0.5', 'accent-brand']}
+      />
+      <span>{t('alcohol.ageConfirm')}</span>
+    </label>
+  )
+}

@@ -225,6 +225,7 @@ src/
     i18n/      locale (leaf constants) · messages (fr catalog) · index (t/tn) · format
                spaces (one-line fold that keeps the no-break spaces; leaf)
     legal/     terms (consent gate) · vat (TTC split)
+               alcohol (age box, banner, health message; ADR 0039) · AgeConfirmation · AlcoholBanner · HealthMessage
     auth/      access (CF Access JWT) · session (admin login cookie) · turnstile · Turnstile.astro
                adminToken (one-time agency token, /admin/token; ADR 0032)
     settings/  db (runtime settings) · availability · home · timeZone
@@ -315,6 +316,16 @@ checkbox renders and the server refuses exactly when the terms page is
 published. The acceptance and the VAT rate ride on the reservation, and
 `recordPaidOrder` copies both onto the order. Refusal happens BEFORE the stock
 hold.
+
+**Alcohol** (ADR 0039): `features/legal/alcohol.ts` is the same shape, a
+build switch (`legal.alcohol`, held to the manifest's `commerce.alcohol`) in
+place of a published page. On, the age box (`confirm_age`) is asked on the
+cart, Buy now and /checkout and refused before the stock hold, form and JSON
+alike, and its moment rides the reservation to `orders.age_confirmed_at`;
+`Layout.astro` prints the health message on every storefront page and the
+official banner (a file of the shop's `public/`) where a page passes
+`alcoholBanner`: the home and the pages that lead to payment. Neither is the
+theme's to draw or to leave out.
 
 **VAT** (ADR 0010): prices are TTC, so `features/legal/vat.ts` splits tax OUT of
 a total. `tax_cents` keeps its own meaning (tax added on top, Stripe Tax); a TTC

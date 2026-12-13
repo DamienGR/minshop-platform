@@ -282,6 +282,10 @@ export class StoreMcp extends McpAgent<Env, Record<string, never>, SessionProps>
             .min(1),
           method: z.string().optional().describe('One of payment_methods; omit for the default'),
           discount_code: z.string().optional(),
+          confirm_age: z
+            .boolean()
+            .optional()
+            .describe('The buyer certifies being 18 or over: required by a shop that sells alcohol'),
           ship_to: z.record(z.string(), z.string()).optional().describe('Required for physical goods'),
         },
       },

@@ -50,6 +50,21 @@ Dans la commande, section **Remboursements** :
 - Les filtres **Paiement**, **Traitement** et **Moyen de paiement** réduisent la liste. « Traitée » réunit les commandes expédiées et les retraits prêts.
 - **Exporter en CSV** télécharge la liste, à ouvrir dans un tableur.
 
+### Une boutique qui vend de l’alcool
+
+Quand votre boutique vend de l’alcool, l’agence l’active avec vous, et la boutique applique d’elle-même ce que la loi demande :
+
+- le panier, l’achat immédiat et la page de commande demandent au client de cocher « Je certifie avoir 18 ans révolus. » ; sans cette case, la commande est refusée avant de réserver le stock ;
+- chaque page de la boutique affiche « L’abus d’alcool est dangereux pour la santé, à consommer avec modération. » ;
+- l’accueil et les pages qui mènent au paiement affichent le bandeau officiel d’interdiction de vente aux mineurs.
+
+La preuve reste sur la commande : **Exporter en CSV** donne, dans la colonne « Age confirmed at », le jour et l’heure où le client a coché la case.
+
+Deux points restent à votre charge :
+
+1. Ajoutez à vos conditions générales de vente une clause comme : « La vente d’alcool est interdite aux mineurs de moins de 18 ans. En passant commande, l’acheteur certifie avoir 18 ans révolus. »
+2. Sauf si vous vendez votre propre récolte, proposez des éthylotests à la vente, comme un produit de votre catalogue, avec le bandeau de la sécurité routière sur la page de paiement : demandez-le à l’agence.
+
 ### Les encadrés à traiter
 
 En haut de la liste, un encadré signale ce qui attend une action : une anomalie de stock, un remboursement non appliqué, un achat d’étiquette incertain. Ouvrez la commande : elle explique quoi faire.

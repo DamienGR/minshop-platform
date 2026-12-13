@@ -26,6 +26,28 @@
   padding-block: var(--page-pad-y, 3rem);
 }
 
+/* The sale of alcohol (ADR 0039). The official banner spans the page under
+   the header and is drawn whole: never cropped, never restyled. The health
+   message sits above the footer, at the page's width, readable rather than
+   small print. */
+.alcohol-banner {
+  width: 100%;
+}
+.alcohol-banner img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.health-message {
+  margin-inline: auto;
+  width: 100%;
+  max-width: var(--page-max, 72rem);
+  padding: 0.75rem var(--page-pad-x, 1.5rem);
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+
 @layer base {
   button:not(:disabled),
   [role='button']:not([aria-disabled='true']),

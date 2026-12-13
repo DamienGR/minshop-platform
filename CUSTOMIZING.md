@@ -145,6 +145,13 @@ The cart drawer itself lives in `Layout.astro`, next to the script that drives
 it. Leave it there — nesting a fixed dialog inside the sticky, backdrop-filtered
 header changes its positioning context.
 
+On a shop that sells alcohol (ADR 0039), `Layout.astro` also draws two legal
+mentions outside your templates: the official banner under the header
+(`.alcohol-banner`, on the home and the pages that lead to payment) and the
+health message above the footer (`.health-message`, on every page). You may
+place them with your tokens; never hide, crop or restyle the banner, and never
+render either a second time.
+
 ## The catalog contract
 
 `Catalog.astro` receives a `CatalogPageModel`: eyebrow, heading, categories,

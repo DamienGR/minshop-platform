@@ -32,6 +32,7 @@ import {
 import { classifyPath } from './path-ownership.mjs';
 import { STORE_CONFIG, builtVat, vatDisagreement } from './store-vat.mjs';
 import { builtInvoicing, invoicingDisagreement } from './store-invoicing.mjs';
+import { alcoholDisagreement, builtAlcohol } from './store-alcohol.mjs';
 import { CONFIG_FILE, resolveConfiguredTheme } from './themes.mjs';
 
 const args = process.argv.slice(2);
@@ -171,6 +172,28 @@ async function checkInvoicingSelection(entries) {
   return disagreement ? { ok: false, message: disagreement, invoicing: built } : { ok: true, invoicing: built };
 }
 
+/**
+ * The same, for the sale of alcohol (ADR 0039): the manifest's `alcohol` is
+ * the agency's record, `legal.alcohol` in src/store.config.ts the switch the
+ * Worker reads, and the official banner a file of the shop. Only in a shop.
+ */
+async function checkAlcoholSelection(entries) {
+  if (!isShopRepository(root)) return null;
+  const own = entries.find(({ file }) => file === 'client/client.yaml');
+  if (!own) return null;
+  let built;
+  try {
+    built = await builtAlcohol(root);
+  } catch (error) {
+    return {
+      ok: false,
+      message: `${STORE_CONFIG} could not be read outside the Worker (${error.message}), so whether the build sells alcohol cannot be compared with the manifest. Keep that file to plain values, with type-only imports.`,
+    };
+  }
+  const disagreement = alcoholDisagreement(own.manifest, built);
+  return disagreement ? { ok: false, message: disagreement, alcohol: built } : { ok: true, alcohol: built };
+}
+
 const core = coreVersion(root);
 const files = discoverManifests(root);
 const loaded = files.map((file) => loadManifest(file, { root, core }));
@@ -181,6 +204,7 @@ const leaks = findClientLeaks(valid, coreText());
 const themeSelection = checkThemeSelection(valid);
 const vatSelection = await checkVatSelection(valid);
 const invoicingSelection = await checkInvoicingSelection(valid);
+const alcoholSelection = await checkAlcoholSelection(valid);
 
 const failed = loaded.filter((entry) => entry.errors.length > 0);
 const ok =
@@ -190,7 +214,8 @@ const ok =
   leaks.length === 0 &&
   (themeSelection?.ok ?? true) &&
   (vatSelection?.ok ?? true) &&
-  (invoicingSelection?.ok ?? true);
+  (invoicingSelection?.ok ?? true) &&
+  (alcoholSelection?.ok ?? true);
 
 if (asJson) {
   console.log(
@@ -213,6 +238,7 @@ if (asJson) {
         themeSelection,
         vatSelection,
         invoicingSelection,
+        alcoholSelection,
       },
       null,
       2,
@@ -262,6 +288,11 @@ else if (vatSelection) {
 if (invoicingSelection && !invoicingSelection.ok) console.error(`✗ ${invoicingSelection.message}`);
 else if (invoicingSelection) {
   console.log(`✓ ${STORE_CONFIG} ${invoicingSelection.invoicing.enabled ? 'issues' : 'issues no'} invoices, as the manifest says`);
+}
+
+if (alcoholSelection && !alcoholSelection.ok) console.error(`✗ ${alcoholSelection.message}`);
+else if (alcoholSelection) {
+  console.log(`✓ ${STORE_CONFIG} ${alcoholSelection.alcohol.alcohol ? 'sells' : 'sells no'} alcohol, as the manifest says`);
 }
 
 if (schema.wrote) console.log(`✓ ${SCHEMA_FILE} regenerated`);

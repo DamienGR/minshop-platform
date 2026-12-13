@@ -1,0 +1,16 @@
+---
+/**
+ * The health message (ticket #311, ADR 0039): « L’abus d’alcool est dangereux
+ * pour la santé, à consommer avec modération. », on every storefront page of
+ * a shop that sells alcohol, which covers each page that shows a product and
+ * the payment pages. Above the footer, outside the theme's templates, so no
+ * theme can leave it out. Renders nothing on a shop that sells no alcohol.
+ */
+import { getConfig } from '../../config';
+import { t } from '../i18n';
+import { alcoholGate } from './alcohol';
+
+const gate = alcoholGate(getConfig().legal);
+---
+
+{gate.required && <p class="health-message" data-health-message>{t('alcohol.healthMessage')}</p>}

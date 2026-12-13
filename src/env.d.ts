@@ -87,6 +87,9 @@ declare namespace Cloudflare {
     // store.config.ts leaves config.invoicing.enabled unset. Tests of the built
     // Worker only, like RELAY_POINTS: the wrangler template renders no such var.
     INVOICING?: string;
+    // 'on' switches the sale of alcohol (ADR 0039) on when store.config.ts
+    // leaves config.legal.alcohol unset. Tests of the built Worker only.
+    ALCOHOL?: string;
     // Absolute base URL for product images (e.g. an R2 custom domain) so they
     // bypass the Worker's /images route. Absent = serve via /images.
     IMAGE_BASE_URL?: string;

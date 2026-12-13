@@ -30,6 +30,7 @@ import { readAppliedCode } from '../features/discounts/cookie';
 import { checkDiscountCode } from '../features/discounts/db';
 import { discountFieldShown, discountsOn } from '../features/discounts/enabled';
 import DiscountCodeField from '../features/discounts/DiscountCodeField.astro';
+import AgeConfirmation from '../features/legal/AgeConfirmation.astro';
 
 // Express checkout — a single payment-method-picker step (first listed = the
 // store's default). Two sources: "Buy now" (a single product_id [+ variant/extras])
@@ -198,7 +199,7 @@ const terms = await readTermsGate(env.DB, getConfig().legal);
 const methodRows = methods.map((m, i) => ({ m, primary: i === 0, copy: paymentMethodCopy(m) }));
 ---
 
-<Layout title={t('checkout.title')} description={t('checkout.express.metaDescription')}>
+<Layout title={t('checkout.title')} description={t('checkout.express.metaDescription')} alcoholBanner>
   <div class="mx-auto max-w-md">
     <p class="text-xs uppercase tracking-[0.25em] text-muted">{t('checkout.express.eyebrow')}</p>
     <h1 class="mt-2 mb-6 font-serif text-3xl tracking-tight sm:text-4xl">{heading}</h1>
@@ -302,6 +303,7 @@ const methodRows = methods.map((m, i) => ({ m, primary: i === 0, copy: paymentMe
           </label>
         )
       }
+      <AgeConfirmation class="mb-2" />
       {
         methodRows.map(({ m, primary, copy }) => (
           <button
