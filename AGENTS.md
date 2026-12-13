@@ -251,8 +251,10 @@ src/
                UmamiTracker (the tracker tag; ADR 0034)
     mobile/    photo (size, file name; pure) · tray (the photos kept on the phone; pure) · form · stock (the two gestures)
                products (the section's queries) · respond · manifest · icons · CaptureTray (Admin → Mobile; ADR 0037)
+    storefront/  models (every template's contract) · catalog · productCard · productDetail · shell
+               listingPages (the category and search pages' models) · activeListingPages · templates/ (the core's; ticket #312)
     cache/ cart/ categories/ customers/ digitalDelivery/ ids/ media/ navigation/
-    pages/ refunds/ seed/ storefront/
+    pages/ refunds/ seed/
   pages/
     index, products/[slug], categories/[slug], pages/[slug], search, cart, checkout
     product/[slug], category/[slug] — 301s to the plural URLs; keep indefinitely
@@ -455,6 +457,13 @@ today's config.
   « Fiche technique » and the catalogue's `field.<key>` column follow.
   `test/storefront/productFields.test.ts` holds every theme to the contract;
   `atelier` carries the witness.
+- **A category page or a search page of a theme's own**: nothing in the core —
+  the theme adds `src/themes/<id>/CategoryPage.astro` or `SearchPage.astro`,
+  drawn from `CategoryPageModel` / `SearchPageModel` (ticket #312,
+  `CUSTOMIZING.md`); without one, `features/storefront/templates/` draws the
+  page as it always was, and is that theme's design: change it as a design
+  change. `test/storefront/listingPages.test.ts` holds every theme's and the
+  core's to the contract; `atelier` carries the witness.
 - **A page model** (a page whose layout the theme imposes): nothing in the
   core — the theme declares it in its own `src/themes/<id>/pageModels.ts` and
   draws it in `pages/<key>.astro` (ADR 0031, `CUSTOMIZING.md`); the page

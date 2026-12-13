@@ -208,6 +208,61 @@ export interface CatalogPageModel {
 }
 
 /**
+ * A category's page (ticket #312), drawn by the theme's optional
+ * `CategoryPage.astro`, else by the core's template, which is the page as it
+ * always was. The route keeps the 404, the canonical, the JSON-LD and the
+ * cache tags: a template receives this and decides only how it looks.
+ *
+ * Every URL is built: sort and page links carry the query semantics the
+ * category depends on (the merchant's order, the bare path), as the
+ * catalogue's do.
+ */
+export interface CategoryPageModel {
+  /** The way back: « Boutique » (the catalogue), then each ancestor from the
+   *  top, the category itself last. */
+  breadcrumb: StorefrontLink[];
+  name: string;
+  /** Its own sentence (Admin → Catégories), plain text; null when none. */
+  description: string | null;
+  /** Its photo (Admin → Catégories), resolved as the page's likely LCP; null
+   *  when it has none. The core's own page does not draw it. */
+  image: StorefrontImage | null;
+  /** Its direct sub-categories, in the merchant's order. */
+  children: StorefrontLink[];
+  /** This page of its products; empty for an empty category. */
+  products: ProductCardModel[];
+  sort: StorefrontSortModel;
+  pagination: StorefrontPaginationModel;
+  /** The page's own text (ticket #282), rendered by the storefront's one
+   *  Markdown renderer; on the first page only, null otherwise. Print it with
+   *  `set:html` inside an element of class `markdown-content`. */
+  pageTextHtml: string | null;
+  /** The theme's texts (ticket #165), as the catalogue receives them. */
+  texts: Record<string, ThemeText>;
+}
+
+/**
+ * The search page (ticket #312), drawn by the theme's optional
+ * `SearchPage.astro`, else by the core's template. The route keeps the
+ * search, the `noindex` and the cache tags.
+ */
+export interface SearchPageModel {
+  /** What was searched, normalised; '' when nothing was. */
+  query: string;
+  /** How many products match, all pages together. */
+  total: number;
+  /** The spelling the search corrected the query to, or null. */
+  correctedTo: string | null;
+  /** This page of the matches. */
+  products: ProductCardModel[];
+  /** Products from the same categories, topping up a short first page of
+   *  matches; empty otherwise, and always empty when nothing matched. */
+  more: ProductCardModel[];
+  pagination: StorefrontPaginationModel;
+  texts: Record<string, ThemeText>;
+}
+
+/**
  * A text the theme lets the merchant edit (ticket #165, ADR 0027), declared in
  * the theme's optional `src/themes/<id>/texts.ts`. One declaration serves every
  * template that receives `texts` — the header and footer (`shell.texts`), the

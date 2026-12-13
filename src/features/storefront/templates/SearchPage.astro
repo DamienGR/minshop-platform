@@ -1,0 +1,85 @@
+---
+import type { SearchPageModel } from '../models';
+import ProductCard from '#theme/ProductCard.astro';
+import CatalogPagination from '../controls/CatalogPagination.astro';
+import { t, tn } from '../../i18n';
+
+/**
+ * The search page as the core draws it (ticket #312), for every theme
+ * without a `SearchPage.astro`: the page as it was. Its markup is those
+ * themes' design, so change it as a design change, not a refactor.
+ */
+interface Props {
+  model: SearchPageModel;
+}
+
+const { model } = Astro.props;
+const q = model.query;
+---
+
+<div class="mb-8">
+  <p class="text-xs uppercase tracking-[0.25em] text-muted">{t('search.title')}</p>
+  <h1 class="mt-2 font-serif text-4xl tracking-tight sm:text-5xl">
+    {q ? q : t('search.prompt')}
+  </h1>
+</div>
+
+<form method="GET" action="/search" class="mb-10 max-w-md" role="search">
+  <input
+    type="search"
+    name="q"
+    value={q}
+    placeholder={t('search.placeholder')}
+    aria-label={t('shell.search.label')}
+    autofocus={!q}
+    class="w-full border-0 border-b border-line bg-transparent px-1 py-2 text-base transition-colors focus:border-brand focus:outline-none"
+  />
+</form>
+
+{
+  q &&
+    (model.correctedTo !== null ? (
+      <p class="mb-8 text-sm text-muted">
+        {t('search.autoCorrected', { requete: q })}{' '}
+        <strong class="font-medium text-ink">{model.correctedTo}</strong>.
+      </p>
+    ) : model.products.length > 0 ? (
+      <p class="mb-8 text-xs uppercase tracking-widest text-muted">
+        {tn('search.results.one', 'search.results.other', model.total, { requete: q })}
+      </p>
+    ) : null)
+}
+
+{
+  model.products.length > 0 && (
+    <ul class="grid grid-cols-2 gap-x-6 gap-y-12 lg:grid-cols-3">
+      {model.products.map((card, i) => (
+        <ProductCard card={card} index={i} />
+      ))}
+    </ul>
+  )
+}
+
+{
+  model.more.length > 0 && (
+    <>
+      <p class="mb-8 mt-16 text-xs uppercase tracking-widest text-muted">{t('search.moreFromCategories')}</p>
+      <ul class="grid grid-cols-2 gap-x-6 gap-y-12 lg:grid-cols-3">
+        {model.more.map((card, i) => (
+          <ProductCard card={card} index={i} />
+        ))}
+      </ul>
+    </>
+  )
+}
+
+{
+  /* An empty result announces itself (role="status"), as the catalogue's does. */
+  q && model.products.length === 0 && (
+    <p role="status" class="text-muted">
+      {t('search.noResults', { requete: q })}
+    </p>
+  )
+}
+
+<CatalogPagination model={model.pagination} />

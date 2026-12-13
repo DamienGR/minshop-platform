@@ -133,7 +133,19 @@ export function buildPaginationModel(
       dir: dir === 'desc' ? undefined : dir,
       page: target > 1 ? target : undefined,
     });
+  return paginationFor(page, totalPages, hrefFor);
+}
 
+/**
+ * Any listing's page links, from the one function that writes its URLs: the
+ * catalogue's, a category's (its sort kept, ticket #239) or a search's (its
+ * query kept). What `<CatalogPagination>` draws (ticket #312).
+ */
+export function paginationFor(
+  page: number,
+  totalPages: number,
+  hrefFor: (page: number) => string,
+): StorefrontPaginationModel {
   const items: StorefrontPaginationItem[] =
     totalPages > 1
       ? windowed(page, totalPages).map((target) => ({

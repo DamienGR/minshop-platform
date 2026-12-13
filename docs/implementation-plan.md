@@ -4885,3 +4885,36 @@ hors du socle (ARPP, pas la loi).
 Tenu par `src/features/legal/alcohol.test.ts`, `test/scripts/manifest.test.mjs`
 et `test/integration/alcohol.mjs` (chaque chemin de la commande, l'export, et
 une boutique qui n'en vend pas).
+
+### 13.49 La page catégorie et la page de recherche dessinées par le thème (ticket #312)
+
+Quatrième manque de la librairie de thèmes (#322), commun à toutes les
+catégories : c'est sur la page catégorie qu'un commerce se reconnaît (une
+bannière, une liste de prix, un mur d'œuvres), et un thème ne pouvait dessiner
+que la carte. Décisions du ticket prises comme il les proposait : deux
+gabarits facultatifs avec repli, la recherche dans le même ticket ; la
+catégorie et la recherche passent à `<CatalogPagination>`, dont le balisage
+est celui de l'ancien `Pagination` à l'identique.
+
+- `CategoryPageModel` et `SearchPageModel` (`features/storefront/models.ts`),
+  bâtis par `features/storefront/listingPages.ts` à partir des lignes que la
+  route a lues : fil d'Ariane, nom, phrase, photo de la catégorie (résolue
+  comme l'image LCP), sous-catégories, cartes, tri, pages, texte de la page,
+  textes du thème ; pour la recherche, la requête, le total, la correction,
+  les résultats et les produits voisins ;
+- `features/storefront/activeListingPages.ts` choisit au build le
+  `CategoryPage.astro` / `SearchPage.astro` du thème actif par un glob sur
+  `#theme`, comme `texts.ts`, et retombe sur `features/storefront/templates/`,
+  qui dessine les pages d'avant ;
+- les routes gardent la 404, la canonique, le JSON-LD du fil d'Ariane, le
+  `noindex` de la recherche et les étiquettes de cache ;
+  `paginationFor()` (`features/storefront/catalog.ts`) écrit les liens de
+  page de toute liste ;
+- `atelier` dessine ses catégories en liste de tarif : photo en bandeau, une
+  ligne par objet, vignette carrée, points de conduite jusqu'au prix ;
+- l'état vide de la recherche s'annonce (`role="status"`), comme celui du
+  catalogue et des catégories.
+
+Tenu par `test/storefront/listingPages.test.ts` (chaque gabarit de chaque
+thème et ceux du socle, pleins puis vides) et par les suites d'intégration des
+catégories et de l'indexation, inchangées.

@@ -3,15 +3,16 @@ import { env } from 'cloudflare:workers';
 import Layout from '../layouts/Layout.astro';
 import { getSearchProvider } from '../features/search';
 import { productsInSharedCategories } from '../features/categories/db';
-import ProductCard from '#theme/ProductCard.astro';
-import { buildProductCard } from '../features/storefront/productCard';
+import { buildSearchPageModel } from '../features/storefront/listingPages';
+import { SearchPageTemplate } from '../features/storefront/activeListingPages';
+import { paginationFor } from '../features/storefront/catalog';
+import { requestThemeTexts } from '../features/themeTexts/request';
 import { readCardVariants } from '../features/storefront/reads';
 import { getConfig } from '../config';
 import { MAX_PUBLIC_PAGE, paginate, queryHref, requestedPage } from '../pagination';
-import Pagination from '../components/Pagination.astro';
 import { normalizeSearchQuery } from '../features/search/query';
 import { addCacheTags, productCacheTags } from '../features/cache/tags';
-import { t, tn } from '../features/i18n';
+import { t } from '../features/i18n';
 
 const q = normalizeSearchQuery(Astro.url.searchParams.get('q') ?? '');
 const PAGE_SIZE = 24;
@@ -32,7 +33,6 @@ const { products, total, correctedTo: suggestion } = result;
 const { page, totalPages } = pageInfo;
 const hrefFor = (p: number) =>
   queryHref('/search', { q, page: p > 1 ? p : undefined });
-const autoCorrected = suggestion !== null;
 
 // Semantic search (with its relevance cutoff) can return only a handful of exact
 // matches — top the grid up to TARGET with products from the same categories so
@@ -51,90 +51,30 @@ addCacheTags(
   Astro.response.headers,
   productCacheTags([...products, ...fillers].map((product) => product.public_id)),
 );
-// Cards are built here, where the store's image settings are known; the
-// template receives resolved models. Only the first result is the LCP image.
-const cardOptions = {
-  baseUrl: getConfig().images.baseUrl,
-  currency: getConfig().currency,
-  delivery: Astro.locals.settings?.imageDelivery,
-  sizes: '(min-width: 1024px) 352px, calc(50vw - 36px)',
-};
 // The providers' rows carry no variants; one read brings them for the whole
 // page, fillers included (ticket #161).
 const variants = await readCardVariants(env.DB, [...products, ...fillers].map((product) => product.id));
 const listed = <T extends { id: number }>(product: T) => ({ ...product, card_variants: variants.get(product.id) ?? null });
-const cards = products.map((product, i) =>
-  buildProductCard(listed(product), { ...cardOptions, priority: i === 0 }),
-);
-const fillerCards = fillers.map((product) => buildProductCard(listed(product), cardOptions));
+// What the template draws (ticket #312): the active theme's SearchPage.astro,
+// else the core's, which is the page as it always was.
+const model = buildSearchPageModel({
+  query: q,
+  total,
+  correctedTo: suggestion,
+  products: products.map(listed),
+  more: fillers.map(listed),
+  pagination: paginationFor(page, totalPages, hrefFor),
+  texts: requestThemeTexts(Astro.locals),
+  image: {
+    baseUrl: getConfig().images.baseUrl,
+    delivery: Astro.locals.settings?.imageDelivery,
+    currency: getConfig().currency,
+  },
+});
 // Out of search indexes (ticket #275): one page per query, with nothing of
 // its own. Its links to the products still count.
 ---
 
 <Layout title={q ? t('search.titleWithQuery', { requete: q }) : t('search.title')} noindex>
-  <div class="mb-8">
-    <p class="text-xs uppercase tracking-[0.25em] text-muted">{t('search.title')}</p>
-    <h1 class="mt-2 font-serif text-4xl tracking-tight sm:text-5xl">
-      {q ? q : t('search.prompt')}
-    </h1>
-  </div>
-
-  <form method="GET" action="/search" class="mb-10 max-w-md" role="search">
-    <input
-      type="search"
-      name="q"
-      value={q}
-      placeholder={t('search.placeholder')}
-      aria-label={t('shell.search.label')}
-      autofocus={!q}
-      class="w-full border-0 border-b border-line bg-transparent px-1 py-2 text-base transition-colors focus:border-brand focus:outline-none"
-    />
-  </form>
-
-  {
-    q &&
-      (autoCorrected ? (
-        <p class="mb-8 text-sm text-muted">
-          {t('search.autoCorrected', { requete: q })}{' '}
-          <strong class="font-medium text-ink">{suggestion}</strong>.
-        </p>
-      ) : products.length > 0 ? (
-        <p class="mb-8 text-xs uppercase tracking-widest text-muted">
-          {tn('search.results.one', 'search.results.other', total, { requete: q })}
-        </p>
-      ) : null)
-  }
-
-  {
-    products.length > 0 && (
-      <ul class="grid grid-cols-2 gap-x-6 gap-y-12 lg:grid-cols-3">
-        {cards.map((card, i) => (
-          <ProductCard card={card} index={i} />
-        ))}
-      </ul>
-    )
-  }
-
-  {
-    fillers.length > 0 && (
-      <>
-        <p class="mb-8 mt-16 text-xs uppercase tracking-widest text-muted">
-          {t('search.moreFromCategories')}
-        </p>
-        <ul class="grid grid-cols-2 gap-x-6 gap-y-12 lg:grid-cols-3">
-          {fillerCards.map((card, i) => (
-            <ProductCard card={card} index={i} />
-          ))}
-        </ul>
-      </>
-    )
-  }
-
-  {
-    q && products.length === 0 && (
-      <p class="text-muted">{t('search.noResults', { requete: q })}</p>
-    )
-  }
-
-  <Pagination page={page} totalPages={totalPages} hrefFor={hrefFor} />
+  <SearchPageTemplate model={model} />
 </Layout>

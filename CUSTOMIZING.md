@@ -208,6 +208,49 @@ and fails when what it draws and what `home.ts` declares disagree.
 The sort links carry `rel="nofollow"` (ticket #276): a sorted list is the same
 products in another order. The page links stay followed.
 
+## The category page contract
+
+A category's page is yours to draw (ticket #312): add
+`src/themes/<your-theme>/CategoryPage.astro`. It is optional. Without it the
+core draws the page as it always has (breadcrumb, title, sentence,
+sub-categories, sort, a grid of your `ProductCard.astro`, pages, the page
+text), so a theme written before the file existed keeps its pages unchanged.
+
+It receives a `CategoryPageModel`, finished like the catalog's:
+
+- `breadcrumb` is the way back, « Boutique » first, the category itself last;
+- `name`, `description` (plain text, null when the merchant wrote none) and
+  `image`, the category's photo from Admin → Catégories, resolved as the page's
+  likely LCP and null when it has none. The core's own page does not draw it:
+  a banner, a portrait beside the title, or nothing, is your call;
+- `children`, its sub-categories in the merchant's order;
+- `products`, this page of product cards: draw them with your
+  `ProductCard.astro`, or as rows of your own from the same models (`atelier`
+  draws a price list);
+- `sort` and `pagination`, for `<CatalogSort>` and `<CatalogPagination>`;
+- `pageTextHtml`, the page's own text, rendered by the storefront's Markdown
+  renderer, on the first page only: print it with `set:html` inside an element
+  of class `markdown-content`, never through a parser of your own;
+- `texts`, the theme's texts, as the catalog receives them.
+
+The route keeps what a template must not do: the 404 of a hidden category,
+the canonical, the breadcrumb's JSON-LD and the cache tags. An empty category
+announces itself (`role="status"`, the core's wording `catalog.empty.category`).
+
+## The search page contract
+
+`src/themes/<your-theme>/SearchPage.astro` is optional too, and receives a
+`SearchPageModel`: `query` (`''` when nothing was searched), `total`,
+`correctedTo` (the spelling the search corrected the query to, or null),
+`products` (this page of matches), `more` (products from the same
+categories, topping up a short first page), `pagination` and `texts`. Keep a
+search form (`<StoreSearch>`, or a GET form to `/search` with its `q` field and
+`role="search"`), `<CatalogPagination>`, and an announced empty result
+(`role="status"`). The route keeps the `noindex` and the cache tags.
+
+`test/storefront/listingPages.test.ts` renders every theme's two templates,
+and the core's, full and empty.
+
 ## The product page contract
 
 `ProductDetail.astro` receives two models. `model` is presentation — name,
