@@ -166,3 +166,35 @@ The output, in `--out`:
 
 It rebuilds `dist/` once per theme: the build left behind is the last
 theme's.
+
+## The gallery page (ticket #325)
+
+```sh
+npm run gallery:page -- --captures ~/solistashop-galerie --out ~/site/themes \
+  --choose 'https://<the agency's site>/contact/?theme={theme}' [--template gabarit.html]
+```
+
+`scripts/gallery/write-page.mjs` writes `index.html` and copies the images
+it shows into `<out>/images/`: a folder to drop into the agency's static
+site as it is, again after each series of captures. `scripts/gallery/page.mjs`
+renders it, pure, held by `test/scripts/gallery-page.test.mjs`.
+
+- **Without JavaScript**: the category filter is radio buttons and CSS
+  (`:has()`; a browser without it shows every theme), each view a link to its
+  image. A few lines of script open that image in a `<dialog>` instead, as
+  the storefront's lightbox does.
+- **Light**: each card shows its theme's home as a thumbnail (the phone's on
+  a narrow screen), with its size declared; the other views wait in a closed
+  `<details>`, which loads nothing; every image but the first is lazy.
+  Nothing comes from another domain.
+- **« Choisir ce thème »** goes to `--choose`, an http(s) or mailto address
+  that must carry `{theme}` (the theme's id) or `{nom}` (its name): what the
+  agency receives. Where it leads (a contact form, a quote, an order) is the
+  agency's choice, not the core's.
+- **The site's look**: `--template` is a page of the site holding
+  `<!-- galerie-themes -->` where the gallery goes, so the page wears the
+  site's header, footer and style; the gallery's own style is scoped under
+  `.galerie-themes`. Without a template, the page stands alone. A template
+  without the marker is refused rather than written without its themes.
+- The offer and its prices are not on this page: they belong beside it, on
+  the agency's site.

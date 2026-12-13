@@ -5186,3 +5186,29 @@ Tenu par `test/scripts/gallery-capture.test.mjs` (les fiches livrées, les
 vues, la taille écrite, le manifeste) et par le test de `shopctl new`, dont
 la liste des fichiers ajoutés exclut la fiche. Essayé sur les quatre thèmes
 avec des jeux de démonstration.
+
+### 13.58 La page catalogue des thèmes (ticket #325)
+
+Dernier outil de la galerie (#322) : une page HTML statique, écrite depuis le
+manifeste des captures, avec ses images, dans un dossier à déposer dans le
+site de l'agence. Décisions du ticket prises comme il les proposait : un
+gabarit tiré du site (facultatif, la page sait se tenir seule), le script à
+côté de l'outil de captures. « Choisir ce thème » mène à une adresse donnée
+à la commande, qui doit transmettre le thème ; sa cible (contact, devis,
+commande) reste au choix de l'agence, comme la présentation de l'offre et
+de ses prix, à côté de la page.
+
+- `npm run gallery:page -- --captures <dossier> --out <dossier> --choose
+  <adresse avec {theme} ou {nom}>` écrit `index.html` et copie ses images ;
+- sans JavaScript : le filtre par catégorie est fait de boutons radio et de
+  CSS (`:has()`), chaque vue est un lien vers son image ; quelques lignes de
+  script l'ouvrent dans une boîte de dialogue ;
+- légère : des vignettes aux dimensions déclarées, les autres vues dans un
+  `<details>` fermé, le chargement différé sauf pour la première image, rien
+  d'un autre domaine ;
+- `--template` : une page du site qui porte `<!-- galerie-themes -->` à
+  l'endroit de la galerie, refusée sans lui.
+
+Tenu par `test/scripts/gallery-page.test.mjs` (le filtre, les liens, les
+vignettes, l'échappement, l'adresse du choix, le gabarit). Essayée sur les
+captures des quatre thèmes.

@@ -31,6 +31,7 @@
     "test:catalog": "vitest run test/scripts/catalog.test.mjs",
     "gallery:load": "node scripts/gallery/load-set.mjs",
     "gallery:capture": "node scripts/gallery/capture.mjs",
+    "gallery:page": "node scripts/gallery/write-page.mjs",
     "test:tenant-isolation": "vitest run test/scripts/tenant-isolation.test.mjs",
     "test:security": "node --experimental-strip-types test/integration/security.mjs",
     "test:security:remote": "node --experimental-strip-types test/remote/security.mjs",
