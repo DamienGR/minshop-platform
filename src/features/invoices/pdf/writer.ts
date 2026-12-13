@@ -45,7 +45,7 @@ export function writePdf(pages: string[], info: PdfInfo): Uint8Array<ArrayBuffer
   objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
   const date = pdfDate(info.createdAt);
   objects.push(
-    `<< /Title ${asciiString(info.title)} /Producer (minshop) /CreationDate (${date}) /ModDate (${date}) >>`,
+    `<< /Title ${asciiString(info.title)} /Producer (SolistaShop) /CreationDate (${date}) /ModDate (${date}) >>`,
   );
   for (const [index, content] of pages.entries()) {
     const contentId = pageIds[index] + 1;

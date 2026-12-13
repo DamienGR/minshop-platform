@@ -25,7 +25,7 @@ export interface ManifestIcon {
 }
 
 export function webManifest(storeName: string, icons: readonly ManifestIcon[]) {
-  const name = storeName.trim() || 'minshop';
+  const name = storeName.trim() || 'SolistaShop';
   return {
     id: MOBILE_START_URL,
     name,

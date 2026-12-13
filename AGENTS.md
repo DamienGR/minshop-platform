@@ -588,6 +588,12 @@ today's config.
   vitest, TMPDIR is a root that `test/helpers/temp-root.mjs` removes at the
   end of the run, and the line it prints counts what the suites left: before
   ticket #184 a run left 1.5 to 4 GB in /tmp.
+- The name merchants and their customers see is **SolistaShop**: a screen, an
+  e-mail, an invoice or a shop's GitHub page says SolistaShop, never minshop.
+  minshop stays the technical name — repositories, `shopctl`, packages,
+  resource names, environment variables, storage keys, ADRs — and the
+  upstream's in the MIT notice. `test/i18n/product-name.test.mjs` holds the
+  catalog and the admin guide to it.
 - Don't install npm packages without asking. Don't run deploy/publish commands
   unless explicitly told.
 - After non-trivial UI changes, screenshot to verify, or run
