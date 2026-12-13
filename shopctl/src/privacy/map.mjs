@@ -190,6 +190,7 @@ export const NOT_PERSONAL = {
   'product_custom_fields.help_text': "Catalogue : l'aide que le marchand affiche sous le champ.",
   'product_custom_fields.label': "Catalogue : le libellé d'un champ que le marchand demande, pas ce que le client y écrit.",
   'product_extras.label': 'Catalogue.',
+  'product_options.name': "Catalogue : le nom d'un axe de variantes (« Taille »).",
   'product_variants.label': 'Catalogue.',
   'products.name': 'Catalogue.',
   'products.variant_label': 'Catalogue.',

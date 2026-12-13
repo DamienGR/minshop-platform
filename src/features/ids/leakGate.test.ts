@@ -42,7 +42,7 @@ describe('findLeaks', () => {
     const c = toCatalogProduct(product, ['Apparel'], 'https://shop.example.com', {
       today: '2026-01-15',
       variants: [
-        { id: 1, public_id: 'var_n9fx2km7qc', product_id: 4, label: 'S', price_cents: 2400, stock: 1, sku: null, position: 0, active: 1, image_id: null, weight_grams: null, net_quantity: null, net_unit: null },
+        { id: 1, public_id: 'var_n9fx2km7qc', product_id: 4, label: 'S', price_cents: 2400, stock: 1, sku: null, position: 0, active: 1, image_id: null, weight_grams: null, net_quantity: null, net_unit: null, option1: 'S', option2: null },
       ],
       extras: [
         { id: 9, public_id: 'xtra_q3vr8jm2np', product_id: 4, label: 'Gift wrap', price_delta_cents: 500, position: 0, active: 1 },

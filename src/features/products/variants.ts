@@ -1,11 +1,12 @@
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
-import { listProductImages, touchProduct } from './db';
-import { toMinorUnits } from '../../money';
-import { toGrams, type WeightUnit } from '../shipping/weight';
+import { listProductImages, touchProduct } from './db.ts';
+import { toMinorUnits } from '../../money.ts';
+import { toGrams, type WeightUnit } from '../shipping/weight.ts';
 import { withPublicId } from '../ids/publicId.ts';
 import { t } from '../i18n/index.ts';
 import { countStock, readShownStock } from './stockCount.ts';
 import { netQuantityProblem, parseNetQuantity } from './netQuantity.ts';
+import { composeVariantLabel, type OptionPosition } from './options.ts';
 
 /** A purchasable variant (the SKU/inventory unit). A product has 0 or N. */
 export interface ProductVariant {
@@ -26,6 +27,24 @@ export interface ProductVariant {
    *  product's, as a pair (`variantNetQuantity()`). */
   net_quantity: number | null;
   net_unit: string | null;
+  /** Its value on each axis (migration 0077, ADR 0041); `label` is composed of
+   *  them. NULL `option1`: a row an older core wrote, its label the value
+   *  (`variantValues()`). */
+  option1: string | null;
+  option2: string | null;
+}
+
+/** One of a product's two variant axes (« Taille », « Couleur »; migration 0077). */
+export interface ProductOption {
+  product_id: number;
+  position: OptionPosition;
+  name: string;
+}
+
+/** A product's axis names, first and second; null where none is named. */
+export interface OptionNames {
+  first: string | null;
+  second: string | null;
 }
 
 /** A checkbox add-on: a price delta on top of the line, no stock of its own. */
@@ -61,6 +80,27 @@ export async function listVariants(
 ): Promise<ProductVariant[]> {
   const { results } = await listVariantsStatement(db, productId, includeInactive).all<ProductVariant>();
   return results ?? [];
+}
+
+/** A product's axes, unexecuted — for a batched read. */
+export function listProductOptionsStatement(db: D1Database, productId: number): D1PreparedStatement {
+  return db
+    .prepare('SELECT product_id, position, name FROM product_options WHERE product_id = ? ORDER BY position')
+    .bind(productId);
+}
+
+export async function listProductOptions(db: D1Database, productId: number): Promise<ProductOption[]> {
+  const { results } = await listProductOptionsStatement(db, productId).all<ProductOption>();
+  return results ?? [];
+}
+
+/**
+ * The axis names a product's rows give: its options, the first falling back
+ * on `variant_label`, which a core older than migration 0077 writes alone.
+ */
+export function optionNames(options: readonly ProductOption[], variantLabel: string | null): OptionNames {
+  const named = (position: OptionPosition) => options.find((o) => o.position === position)?.name.trim() || null;
+  return { first: named(1) ?? (variantLabel?.trim() || null), second: named(2) };
 }
 
 /** Extras for a product, in display order. Active-only unless includeInactive. */
@@ -191,20 +231,60 @@ export async function getExtrasByIds(
 
 // ── Admin writes ─────────────────────────────────────────────────────────────
 
-/** The variant group's display name on a product (e.g. "Size"); null = none. */
+/** The statement that names, or clears, one of a product's axes. */
+function optionStatement(db: D1Database, productId: number, position: OptionPosition, name: string | null) {
+  return name
+    ? db
+        .prepare(
+          `INSERT INTO product_options (product_id, position, name) VALUES (?, ?, ?)
+           ON CONFLICT (product_id, position) DO UPDATE SET name = excluded.name`,
+        )
+        .bind(productId, position, name)
+    : db.prepare('DELETE FROM product_options WHERE product_id = ? AND position = ?').bind(productId, position);
+}
+
+/**
+ * The first axis's name on a product (« Taille »); null clears it. Written
+ * twice: `product_options` for this core, `variant_label` for an older one.
+ */
 export async function setVariantLabel(
   db: D1Database,
   productId: number,
   label: string | null,
 ): Promise<void> {
-  await db.prepare('UPDATE products SET variant_label = ? WHERE id = ?').bind(label, productId).run();
+  const name = label?.trim() || null;
+  await db.batch([
+    db.prepare('UPDATE products SET variant_label = ? WHERE id = ?').bind(name, productId),
+    optionStatement(db, productId, 1, name),
+  ]);
+}
+
+/** Both axis names of a product (ADR 0041); a null name clears its axis, and no first clears both. */
+export async function setProductOptions(db: D1Database, productId: number, names: OptionNames): Promise<void> {
+  const first = names.first?.trim() || null;
+  const second = first ? names.second?.trim() || null : null;
+  await db.batch([
+    db.prepare('UPDATE products SET variant_label = ? WHERE id = ?').bind(first, productId),
+    optionStatement(db, productId, 1, first),
+    optionStatement(db, productId, 2, second),
+  ]);
+}
+
+/** A variant's values and the label composed of them; `label` alone is a first value. */
+function labelled(v: { label?: string; option1?: string; option2?: string | null }) {
+  const option1 = (v.option1 ?? v.label ?? '').trim();
+  const option2 = v.option2?.trim() || null;
+  return { label: composeVariantLabel(option1, option2), option1, option2 };
 }
 
 export async function createVariant(
   db: D1Database,
   productId: number,
   v: {
-    label: string;
+    /** The first value, for a caller that knows one axis; else option1 and option2. */
+    label?: string;
+    option1?: string;
+    option2?: string | null;
     price_cents: number;
     stock: number;
     sku: string | null;
@@ -217,18 +297,21 @@ export async function createVariant(
 ): Promise<void> {
   // Default position appends to the end of the list (so new rows don't jump up top).
   const position = v.position ?? (await nextPosition(db, 'product_variants', productId));
+  const values = labelled(v);
   // Its first price starts its history in the same batch (migration 0075,
   // ticket #316): an INSERT is the writer's to record, a change the trigger's.
   await withPublicId('variant', (publicId) =>
     db.batch([
       db
         .prepare(
-          `INSERT INTO product_variants (product_id, label, price_cents, stock, sku, image_id, position, weight_grams, net_quantity, net_unit, public_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO product_variants (product_id, label, option1, option2, price_cents, stock, sku, image_id, position, weight_grams, net_quantity, net_unit, public_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           productId,
-          v.label,
+          values.label,
+          values.option1,
+          values.option2,
           v.price_cents,
           v.stock,
           v.sku,
@@ -256,7 +339,10 @@ export async function updateVariant(
   db: D1Database,
   id: number,
   v: {
-    label: string;
+    /** The first value, for a caller that knows one axis; else option1 and option2. */
+    label?: string;
+    option1?: string;
+    option2?: string | null;
     price_cents: number;
     stock: number | null;
     sku: string | null;
@@ -269,15 +355,18 @@ export async function updateVariant(
   // An undefined net quantity keeps the stored pair: a form opened before
   // ticket #310 sends none, which is not a pair cleared.
   const netGiven = v.net_quantity !== undefined ? 1 : 0;
+  const values = labelled(v);
   await db
     .prepare(
-      `UPDATE product_variants SET label = ?, price_cents = ?, stock = COALESCE(?, stock), sku = ?, image_id = ?, weight_grams = ?,
+      `UPDATE product_variants SET label = ?, option1 = ?, option2 = ?, price_cents = ?, stock = COALESCE(?, stock), sku = ?, image_id = ?, weight_grams = ?,
          net_quantity = CASE WHEN ? THEN ? ELSE net_quantity END,
          net_unit = CASE WHEN ? THEN ? ELSE net_unit END
        WHERE id = ?`,
     )
     .bind(
-      v.label,
+      values.label,
+      values.option1,
+      values.option2,
       v.price_cents,
       v.stock,
       v.sku,
