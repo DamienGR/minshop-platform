@@ -49,6 +49,20 @@ Une commande garde les instructions du jour où elle a été payée : les modi
 
 Une zone dont un tarif a des instructions fait passer le paiement par carte par votre boutique, comme un point relais : l’acheteur saisit son adresse et lit les instructions avant de payer.
 
+### Livrer vous-même autour de la boutique
+
+Un tarif peut se limiter à des codes postaux : « Livraison à Figeac et alentours », proposé aux seules adresses de ces codes.
+
+1. Ajoutez un tarif **Prix forfaitaire** ou **Selon le poids de la commande**, avec son libellé.
+2. Dans **Codes postaux desservis**, tapez les codes, séparés par des virgules. Un début de code suffit : « 46 » sert tout le Lot, « 12700 » une seule commune. Un code s’écrit sans espace.
+3. Cliquez sur **Enregistrer la livraison**.
+
+L’acheteur ne voit ce tarif qu’une fois son adresse saisie, et seulement si son code postal commence par l’un des vôtres. Le panier ne l’annonce pas encore : il ne connaît pas l’adresse.
+
+Gardez un autre tarif dans la zone pour les adresses plus lointaines. Sinon, une adresse hors de vos codes ne peut pas commander, et l’acheteur lit que vous ne livrez pas encore chez lui.
+
+Une zone dont un tarif se limite à des codes postaux fait passer le paiement par carte par votre boutique, comme un point relais : l’acheteur saisit son adresse avant de payer, et elle arrive telle quelle sur la commande.
+
 ### Le poids de l’emballage
 
 **Poids de l’emballage** : le carton et le calage. Il s’ajoute une fois par commande au poids des articles.

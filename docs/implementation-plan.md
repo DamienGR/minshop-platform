@@ -5083,3 +5083,42 @@ Tenu par `sale.test.ts` (la règle, dont le cas du ticket : 40 € puis 35 €,
 `test/integration/sale-prices.mjs` sur un D1 réel (écrivains et
 déclencheurs, le cas du ticket relu par la colonne de la vitrine, le panier,
 une restauration à l'identique).
+
+### 13.55 La livraison locale, un tarif limité à des codes postaux (ticket #317)
+
+Deuxième manque « moyen » de la librairie de thèmes (#322), pour les
+catégories 7 et 10 : un traiteur, un fleuriste ou un primeur livre lui-même
+autour de sa boutique, et seulement là. Décisions du ticket prises comme il
+les proposait : par tarif, par préfixes, sans rayon (il demanderait un
+géocodage tiers) ; le montant minimum de commande reste hors de ce ticket, et
+la date et le créneau sont le #315.
+
+- un tarif à domicile, forfaitaire ou au poids, peut porter des codes ou des
+  débuts de code (`postalCodes`, 100 au plus) : il n'est proposé qu'à une
+  adresse dont le code commence par l'un d'eux, comparé sans espace, tiret ni
+  casse (`features/shipping/postalCodes.ts`). Un retrait n'envoie rien et un
+  point relais n'est pas l'adresse : refusés sur ces deux modes ;
+- le calculateur ne le cote qu'à un appelant qui passe le `postalCode` de
+  l'adresse, et l'écarte sinon avec la raison `postal_code` : le panier et la
+  liste fixe de Stripe, qui n'ont pas d'adresse, ne le proposent jamais.
+  L'estimation du panier reste donc vraie pour toute adresse, au prix d'un
+  « dès » parfois plus haut que le tarif local ;
+- une carte vers une zone qui en a un passe par `/checkout`, comme le relais
+  (`zoneHasLocalRates`) : l'adresse est saisie avant Stripe, voyage sur la
+  réservation, et Stripe ne reçoit que le tarif choisi ;
+- le serveur recote l'adresse postée avant de réserver le stock : un
+  formulaire forgé qui choisit le tarif local pour Toulouse ne le trouve pas
+  dans la liste, et rien n'est réservé. Le passage en caisse JSON cote le
+  code de son `ship_to`, et répond `postal_code` quand aucun tarif ne le sert ;
+- le document de livraison passe en version 7, écrite seulement quand un
+  tarif a des codes : un cœur qui s'arrête à 6 proposerait le tarif à toute
+  la zone, il échoue fermé à la place ;
+- dans l'admin, un code s'écrit sans espace ni signe, les codes séparés par
+  des virgules : « 46100 46200 » serait sinon un seul code qu'aucune adresse
+  n'a, et « 12 700 » coupé servirait tout un département.
+
+Tenu par `postalCodes.test.ts`, `calculator.test.ts` et `settings.test.ts`
+(la règle, le document, l'éditeur), `test/integration/shipping.mjs` (la
+version 7 sur un D1 réel) et `test/integration/shipping-local.mjs` sur le
+Worker construit (l'éditeur, les tarifs proposés, le choix forgé refusé sans
+réservation, le JSON, la carte jusqu'à la commande).

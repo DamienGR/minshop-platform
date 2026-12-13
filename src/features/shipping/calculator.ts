@@ -12,6 +12,7 @@
  */
 
 import { t } from '../i18n/index.ts';
+import { postalCodeMatches } from './postalCodes.ts';
 
 /** The synthesized free-shipping option's label. Shared with Admin validation so a
  *  configured rate can neither collide with it nor drift away from it. It is the one
@@ -105,6 +106,10 @@ export interface ShippingRate {
   /** Instructions for the buyer (ticket #237), Markdown, any mode. Absent or
    *  null: none. Carried by every option the rate resolves to. */
   instructions?: string | null;
+  /** Codes or prefixes the rate serves (ticket #317): quoted only to an
+   *  address whose postal code starts with one of them. Absent, null or
+   *  empty: the whole zone. A home delivery's alone, flat or by weight. */
+  postalCodes?: readonly string[] | null;
 }
 
 /** What a zone may hold. The legacy `{ label, amountCents }` shape predates weight
@@ -142,7 +147,9 @@ export interface MissingWeightRecord {
 /** Why a configured service is not being offered. Diagnostics, not shopper copy. */
 export interface OmittedRate {
   label: string;
-  reason: 'missing_weight' | 'overweight';
+  /** `postal_code`: a rate limited to postal codes the address is not in,
+   *  or a quote made with no address at all. */
+  reason: 'missing_weight' | 'overweight' | 'postal_code';
 }
 
 /**
@@ -171,6 +178,10 @@ export interface ShippingQuoteInput {
   /** Relay offers the caller can serve right now. Absent = none: a relay rate
    *  is never quoted to a surface that cannot let the shopper pick a point. */
   relayOffers?: readonly string[];
+  /** The address's postal code, once typed. Absent: a rate limited to postal
+   *  codes is not quoted, so a surface that has no address (the cart, Stripe's
+   *  fixed list) never offers one. */
+  postalCode?: string | null;
 }
 
 /** Normalize either accepted rate shape to the internal discriminated one. */
@@ -225,6 +236,10 @@ export function quoteShipping(cfg: ShippingConfig, input: ShippingQuoteInput): S
   // not conjure one the merchant never configured.
   let deliveryResolved = false;
   for (const rate of rates) {
+    if (rate.postalCodes && rate.postalCodes.length > 0 && !postalCodeMatches(rate.postalCodes, input.postalCode)) {
+      omitted.push({ label: rate.label, reason: 'postal_code' });
+      continue;
+    }
     // The rate's words for the buyer travel with every option it becomes.
     const said = rate.instructions ? { instructions: rate.instructions } : {};
     if (rate.pricing.type === 'pickup') {
@@ -333,6 +348,18 @@ export function zoneHasInstructions(cfg: ShippingConfig, country: string): boole
   if (!cfg.enabled) return false;
   const zone = shippingZoneFor(country, cfg.zones);
   return zone !== null && zone.rates.map(normalizeRate).some((rate) => Boolean(rate.instructions));
+}
+
+/**
+ * Whether the zone serving `country` holds a rate limited to postal codes
+ * (ticket #317). Stripe's page takes a fixed list before the address is known,
+ * so a card payment then goes through /checkout, which quotes the address's
+ * code, and Stripe gets the chosen rate alone, as for a relay rate.
+ */
+export function zoneHasLocalRates(cfg: ShippingConfig, country: string): boolean {
+  if (!cfg.enabled) return false;
+  const zone = shippingZoneFor(country, cfg.zones);
+  return zone !== null && zone.rates.map(normalizeRate).some((rate) => (rate.postalCodes?.length ?? 0) > 0);
 }
 
 /** Whether any zone accepts the rest of the world. Providers expand this into their

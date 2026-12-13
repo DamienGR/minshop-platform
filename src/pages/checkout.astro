@@ -553,6 +553,9 @@ if (submitted) {
       itemWeightGrams: shipment.itemWeightGrams,
       missingWeight: shipment.missingWeight,
       ...(relay && { relayOffers: relay.offers }),
+      // A rate limited to postal codes is quoted to this address alone, and
+      // the final post quotes it again: a forged choice is not in `options`.
+      postalCode: addr.postal,
     });
     options = quote.options;
     // A relay rate stays on offer only where its search returns a point: a
@@ -612,6 +615,8 @@ if (submitted) {
         );
       } else if (overweight) {
         errors.push(t('checkout.error.overweight'));
+      } else if (quote.omitted.some((o) => o.reason === 'postal_code')) {
+        errors.push(t('checkout.error.noShippingToPostalCode', { code: addr.postal }));
       } else {
         // Named when it is a real code; a malformed one is echoed as typed,
         // because Intl.DisplayNames throws on it.

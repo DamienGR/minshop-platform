@@ -218,8 +218,8 @@ await check('a rate with instructions saves as schema 6, and a rollback cannot r
   const saved = await saveRuntimeShippingConfig(db, 0, document({ zones: [said('12 rue des Lilas, le mercredi.')] }));
   assert.equal(saved.ok, true);
   const raw = await readRaw(db);
-  assert.equal(JSON.parse(raw).schema, SHIPPING_SCHEMA_VERSION);
-  assert.equal(SHIPPING_SCHEMA_VERSION, 6);
+  assert.equal(JSON.parse(raw).schema, 6);
+  assert.equal(SHIPPING_SCHEMA_VERSION, 7);
   const parsed = parseRuntimeShippingConfig(raw);
   assert.equal(parsed.status, 'valid');
   assert.equal(parsed.config.zones[0].rates[1].instructions, '12 rue des Lilas, le mercredi.');
@@ -227,6 +227,34 @@ await check('a rate with instructions saves as schema 6, and a rollback cannot r
   assert.equal('instructions' in JSON.parse(raw).zones[0].rates[0], false);
   // Emptying them writes a document an older core reads again.
   const back = await saveRuntimeShippingConfig(db, 1, document({ zones: [said(null)] }));
+  assert.equal(back.ok, true);
+  assert.equal(JSON.parse(await readRaw(db)).schema, 4);
+});
+
+await check('a rate limited to postal codes saves as schema 7, and a rollback cannot read it', async () => {
+  // Ticket #317. A core that knows 6 at most would offer the rate to every
+  // address of its zone: it fails closed instead.
+  const db = await freshDb();
+  const local = (postalCodes) => ({
+    ...zone(),
+    countries: ['FR'],
+    rates: [
+      { label: 'Colissimo', pricing: { type: 'flat', amountCents: 690 } },
+      { label: 'Livraison à Figeac', pricing: { type: 'flat', amountCents: 500 }, ...(postalCodes && { postalCodes }) },
+    ],
+  });
+  const saved = await saveRuntimeShippingConfig(db, 0, document({ zones: [local(['46', '12700'])] }));
+  assert.equal(saved.ok, true);
+  const raw = await readRaw(db);
+  assert.equal(JSON.parse(raw).schema, 7);
+  const parsed = parseRuntimeShippingConfig(raw);
+  assert.equal(parsed.status, 'valid');
+  assert.deepEqual(parsed.config.zones[0].rates[1].postalCodes, ['46', '12700']);
+  assert.equal('postalCodes' in JSON.parse(raw).zones[0].rates[0], false);
+  // The same document claimed by version 6 is refused, not read without them.
+  assert.equal(parseRuntimeShippingConfig(JSON.stringify({ ...JSON.parse(raw), schema: 6 })).status, 'invalid');
+  // Emptying them writes a document an older core reads again.
+  const back = await saveRuntimeShippingConfig(db, 1, document({ zones: [local(null)] }));
   assert.equal(back.ok, true);
   assert.equal(JSON.parse(await readRaw(db)).schema, 4);
 });

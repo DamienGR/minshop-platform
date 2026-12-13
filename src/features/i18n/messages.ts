@@ -241,6 +241,7 @@ export const fr = {
   'checkout.error.missingWeight': 'Nous ne pouvons pas calculer les frais de livraison pour l’un de ces articles pour le moment. Contactez-nous pour finaliser cette commande.',
   'checkout.error.missingWeightFor': 'Nous ne pouvons pas calculer les frais de livraison pour {produits} pour le moment. Contactez-nous pour finaliser cette commande.',
   'checkout.error.noShippingToCountry': 'Nous ne livrons pas encore vers {pays}.',
+  'checkout.error.noShippingToPostalCode': 'Nous ne livrons pas encore au code postal {code}.',
   'checkout.error.noCardShippingToCountry': 'Le paiement par carte ne permet pas la livraison vers {pays}.',
   'checkout.error.unavailable': 'Le paiement est momentanément indisponible. Réessayez dans un instant.',
   'checkout.error.lightningUnavailable': 'Lightning est momentanément indisponible. Réessayez dans un instant, ou choisissez un autre moyen de paiement.',
