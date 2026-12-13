@@ -21,6 +21,7 @@ const galleryImage = (anchor: string): StorefrontGalleryImage => ({
   anchor,
   hero: { ...image(`/images/${anchor}.jpg`), priority: false },
   thumbnail: { ...image(`/images/${anchor}-thumb.jpg`, ''), priority: false },
+  full: `/images/${anchor}-full.jpg`,
 });
 
 /** Frames as the loader builds them: the first is the LCP candidate. */
@@ -396,6 +397,55 @@ describe('the product gallery', () => {
   });
 });
 
+describe('the gallery opened large (ticket #320)', () => {
+  const frames = galleryFrames('pimg_one', 'pimg_two', 'pimg_three');
+  const hero = { ...image('/images/pimg_one.jpg'), priority: true };
+
+  it('opens nothing unless the theme asks', async () => {
+    for (const images of [frames, frames.slice(0, 1)]) {
+      const html = await render(ProductGallery, { images, hero, soldOut: false });
+      expect(html).not.toContain('data-lightbox');
+      expect(html).not.toContain('data-page-lightbox');
+    }
+  });
+
+  it('links each frame to its whole photo, in the track, and brings the dialog once', async () => {
+    const html = await render(ProductGallery, { images: frames, hero, soldOut: false, lightbox: true });
+    for (const anchor of ['pimg_one', 'pimg_two', 'pimg_three']) {
+      // The photo keeps its id inside the link: the thumbnails and the
+      // variant selector still name it.
+      expect(html).toMatch(new RegExp(`<a href="/images/${anchor}-full\\.jpg" data-lightbox[^>]*><img id="pi-${anchor}"`));
+    }
+    expect(html).toMatch(/data-hero-track[^>]*data-lightbox-group/);
+    expect(html.match(/data-page-lightbox/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="Agrandir la photo : Sample"');
+    // The first frame is still the LCP image: eager, high priority, no fade.
+    expect(html).toMatch(/<img id="pi-pimg_one"[^>]*loading="eager"[^>]*fetchpriority="high"/);
+  });
+
+  it('links a single photo too, and never the placeholder', async () => {
+    const one = await render(ProductGallery, { images: frames.slice(0, 1), hero, soldOut: false, lightbox: true });
+    expect(one).toContain('href="/images/pimg_one-full.jpg"');
+    const none = await render(ProductGallery, {
+      images: [],
+      hero: { ...image('/placeholder.png'), priority: true },
+      soldOut: false,
+      lightbox: true,
+    });
+    expect(none).not.toContain('data-lightbox');
+    expect(none).not.toContain('data-page-lightbox');
+  });
+  it('opens large only in a theme that asks: atelier, the witness', async () => {
+    const pages = import.meta.glob<{ default: unknown }>('../../src/themes/*/ProductDetail.astro', { eager: true });
+    const model = detail({ images: frames, heroImage: hero });
+    for (const [path, module] of Object.entries(pages)) {
+      const html = await render(module.default, { model, purchase: purchase() });
+      const asks = path.includes('/themes/atelier/');
+      expect(html.includes('data-page-lightbox'), path).toBe(asks);
+    }
+  });
+});
+
 describe('the store-owned product detail', () => {
   it('renders from its models alone', async () => {
     const html = await render(ProductDetail, {
@@ -489,6 +539,7 @@ describe('an independently authored product page', () => {
             name: 'Other Thing',
             href: '/products/other-thing',
             image: image('/images/other.jpg'),
+            secondaryImage: null,
             formattedPrice: '$12.00',
             priceVaries: false,
             unitPrice: null,

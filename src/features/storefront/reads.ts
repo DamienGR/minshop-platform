@@ -24,6 +24,9 @@ import {
 } from '../products/variants';
 import { listCustomFieldsStatement } from '../products/customFields';
 import { themeTextMap, themeTextsStatement } from '../themeTexts/db';
+import { homeSelectionProductsStatement, homeSelectionRowsStatement } from '../homeSelections/db';
+import type { HomeSelectionRow } from '../homeSelections/selections';
+import type { ThemeHomeSelection } from './models';
 import type { ProductCustomField } from '../products/customization';
 import { parseStoreSettings, STORE_SETTINGS_SQL, type StoreSettings } from '../settings/db';
 import { groupMenus, MENU_ITEMS_SQL, type MenuItemRow, type Menus } from '../navigation/db';
@@ -179,27 +182,47 @@ export interface CatalogRows {
   products: ListedProduct[];
   /** The product put forward, or null for an empty catalogue. */
   featured: ListedProduct | null;
+  /** What the merchant chose for the home's rows (ticket #313), and each
+   *  row's products by key; empty unless the query named rows. */
+  selectionRows: HomeSelectionRow[];
+  selectionProducts: Map<string, ListedProduct[]>;
 }
 
 /** The catalogue: its size, the category list, one page of products, and the
  *  product it puts forward. */
 export async function readCatalogRows(
   db: D1Database,
-  query: ListingQuery & { featuredProductId?: number | null },
+  query: ListingQuery & {
+    featuredProductId?: number | null;
+    /** The home's rows to read (ticket #313): the active theme's, on the home
+     *  only. One statement for the choices and one per row, in this batch. */
+    selections?: readonly ThemeHomeSelection[];
+  },
 ): Promise<CatalogRows> {
+  const selections = query.selections ?? [];
   // The theme's texts are not read here any more: the middleware's batch
   // already holds them for the shell (readDocumentRows, ticket #225).
-  const [total, categories, products, featured] = await db.batch([
+  const [total, categories, products, featured, chosen, ...rowProducts] = await db.batch([
     countProductsStatement(db),
     listVisibleCategoriesStatement(db),
     catalogPageStatement(db, query),
     featuredProductStatement(db, query.featuredProductId ?? null),
+    ...(selections.length > 0
+      ? [
+          homeSelectionRowsStatement(db),
+          ...selections.map((selection) => homeSelectionProductsStatement(db, selection.key, selection.limit)),
+        ]
+      : []),
   ]);
   return {
     total: count(total),
     categories: rows<Category>(categories),
     products: rows<ListedProduct>(products),
     featured: rows<ListedProduct>(featured)[0] ?? null,
+    selectionRows: chosen ? rows<HomeSelectionRow>(chosen) : [],
+    selectionProducts: new Map(
+      selections.map((selection, index) => [selection.key, rowProducts[index] ? rows<ListedProduct>(rowProducts[index]) : []]),
+    ),
   };
 }
 
@@ -214,23 +237,31 @@ export function categoryPageStatement(
     .bind(categoryId, pageSize, offset);
 }
 
+/** What a card reads besides its row: its variants and its second photo. */
+export interface CardColumns {
+  card_variants: string | null;
+  card_second_image: string | null;
+}
+
 /**
- * Card variants for products a search provider found, keyed by product id —
- * one statement for the whole page. Providers write their own queries (FTS5,
- * Vectorize), so their rows cannot carry the column; this is the one listing
- * that pays a second call, and only when it has results.
+ * Card variants and second photos for products a search provider found, keyed
+ * by product id — one statement for the whole page. Providers write their own
+ * queries (FTS5, Vectorize), so their rows cannot carry the columns; this is
+ * the one listing that pays a second call, and only when it has results.
  */
 export async function readCardVariants(
   db: D1Database,
   productIds: number[],
-): Promise<Map<number, string | null>> {
+): Promise<Map<number, CardColumns>> {
   const ids = [...new Set(productIds)];
   if (ids.length === 0) return new Map();
   const { results } = await db
     .prepare(cardVariantsForIdsSql(ids.length))
     .bind(...ids)
-    .all<{ id: number; card_variants: string | null }>();
-  return new Map((results ?? []).map((row) => [row.id, row.card_variants]));
+    .all<{ id: number } & CardColumns>();
+  return new Map(
+    (results ?? []).map((row) => [row.id, { card_variants: row.card_variants, card_second_image: row.card_second_image }]),
+  );
 }
 
 /** A category page: its trail, the category list, its size, one page of

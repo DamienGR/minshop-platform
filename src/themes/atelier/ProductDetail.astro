@@ -25,6 +25,10 @@ import { productFields } from './productFields';
  * LCP de la première vue ; le formulaire possède les noms de champs, les états
  * épuisés et `data-fullpage`, sans lequel « Acheter maintenant » est intercepté
  * par le tiroir du panier au lieu de naviguer.
+ *
+ * `lightbox` (ticket #320) : un objet d'atelier se regarde de près, la trame
+ * d'un lin, le grain d'une planche. Chaque photo s'ouvre en grand, avec les
+ * autres ; sans script, elle s'ouvre seule et Retour ramène à la fiche.
  */
 interface Props {
   model: ProductDetailModel;
@@ -57,7 +61,7 @@ const sheet = productFields
 
 <div class="mt-6 grid gap-x-14 gap-y-10 pb-4 lg:grid-cols-12">
   <div class="reveal lg:col-span-7">
-    <ProductGallery images={model.images} hero={model.heroImage} soldOut={model.soldOut} />
+    <ProductGallery images={model.images} hero={model.heroImage} soldOut={model.soldOut} lightbox />
   </div>
 
   <div class="reveal lg:col-span-4 lg:col-start-9" style="animation-delay:90ms">

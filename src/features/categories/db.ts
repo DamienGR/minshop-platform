@@ -307,6 +307,8 @@ export async function deleteCategory(db: D1Database, id: number): Promise<void> 
     db.prepare('DELETE FROM product_categories WHERE category_id = ?').bind(id),
     // Its products' order goes with it (ticket #239); its parent's keeps them.
     db.prepare('DELETE FROM category_product_positions WHERE category_id = ?').bind(id),
+    // A home selection that listed it lists nothing now (ticket #313).
+    db.prepare('DELETE FROM home_selections WHERE category_id = ?').bind(id),
     db.prepare('DELETE FROM categories WHERE id = ?').bind(id),
   ]);
 }

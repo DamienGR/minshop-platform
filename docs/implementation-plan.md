@@ -4918,3 +4918,120 @@ est celui de l'ancien `Pagination` à l'identique.
 Tenu par `test/storefront/listingPages.test.ts` (chaque gabarit de chaque
 thème et ceux du socle, pleins puis vides) et par les suites d'intégration des
 catégories et de l'indexation, inchangées.
+
+### 13.50 Les sélections de l'accueil (ticket #313)
+
+Cinquième manque de la librairie de thèmes (#322), commun à toutes les
+catégories : l'accueil d'un commerce montre plusieurs rangées (« Coffrets de
+Noël », « Nouveautés »), et un thème ne pouvait filtrer que la page du
+catalogue affichée. Décisions du ticket prises comme il les proposait : le
+commerçant choisit la source, dans Textes du thème, sur l'accueil seulement.
+
+- un thème déclare ses rangées dans `selections.ts` (`ThemeHomeSelection` :
+  clé, libellé, aide, nombre de produits ; quatre rangées, douze produits au
+  plus), lu au build par un glob sur `#theme` (`features/homeSelections/`) ;
+- migration 0074 : `home_selections`, une ligne par rangée remplie, une
+  catégorie ou une étiquette (jamais les deux, contrainte CHECK), l'ordre
+  (celui de la catégorie ou les plus récents) et un titre ; supprimer une
+  catégorie supprime les rangées qui la nomment, dans le même lot ;
+- le chargeur du catalogue lit, sur l'accueil seulement, les choix et une
+  instruction par rangée dans son lot : l'accueil reste un appel D1. Une
+  rangée suit la règle de la page catégorie (sous-catégories visibles, rien
+  pour une catégorie cachée, produits actifs seulement) et pose les
+  étiquettes de cache de ses produits ;
+- `CatalogPageModel.selections` : chaque clé déclarée, `{ title, href,
+  products }` ; `{}` sur `/products` et pour un thème sans déclaration ;
+- l'écran Textes du thème gagne la section « Sélections de l'accueil », et
+  s'affiche aussi pour un thème qui ne déclare que des rangées ;
+- `atelier` porte le témoin : nouveautés et pièces uniques au-dessus du
+  tarif, un lien « Tout voir » vers la catégorie.
+
+Ce que lit une rangée : en proportion du catalogue, comme une page
+catégorie, puisqu'il faut trier avant de garder les premiers (pas d'index sur
+`created_at`). `test/integration/theme-data.mjs` le mesure (un appel, et
+moins de quatre lignes par produit et par rangée sur 500 produits) ; la page
+est servie par le cache de bord et purgée par l'étiquette `catalog`.
+
+Tenu par `src/features/homeSelections/selections.test.ts`,
+`test/storefront/homeSelections.test.ts` (chaque déclaration, chaque accueil
+rempli, vide et sur `/products`) et `test/integration/theme-data.mjs` (le SQL
+sur un vrai D1).
+
+### 13.51 La deuxième photo de la carte (ticket #319)
+
+Onzième manque de la librairie de thèmes (#322), pour la mode et la maison
+(catégories 3 et 9) : la carte montre l'objet seul, puis porté ou en
+situation au survol. Décisions du ticket prises comme il les proposait : la
+deuxième photo de la galerie, sur toutes les listes ; le témoin est `atelier`,
+qui porte déjà ceux des autres contrats.
+
+- `ProductCardModel.secondaryImage` : la deuxième de `product_images` dans
+  l'ordre de la galerie (`position`, puis `id`), résolue comme la première,
+  jamais prioritaire ; `null` pour un produit à une photo ;
+- lue par une colonne de plus dans l'enveloppe qui lit déjà les variantes
+  (`withCardVariants`, `cardVariantsForIdsSql`) : un pas de
+  `idx_product_images_product` par carte, aucune instruction de plus ;
+  101 lignes lues pour la page de 24, contre 95 avec les variantes seules ;
+- `atelier` la pose sur la première et la fait apparaître au survol, en CSS
+  seul et sous `hover:` (un pointeur qui survole) ; texte alternatif vide,
+  le lien nommant déjà le produit ; une carte épuisée reste estompée.
+
+Tenu par `test/storefront/productCard.test.ts` (sous chaque thème : rien ne
+change pour un thème qui ne la lit pas) et `test/integration/theme-data.mjs`
+(l'ordre de la galerie, la recherche, un appel par liste).
+
+### 13.52 Agrandir la photo de la fiche (ticket #320)
+
+Douzième manque de la librairie de thèmes (#322), pour l'art et les bijoux
+(catégories 2 et 4) : l'acheteur veut voir la matière, le poinçon, la touche.
+Décisions du ticket prises comme il les proposait : un composant partagé par
+les pages et la fiche, pas de loupe au survol.
+
+- `<ProductGallery lightbox>` : chaque photo devient un lien vers elle-même,
+  entière (`StorefrontGalleryImage.full`, l'original, comme une photo de
+  page) ; la photo garde son `id`, que les vignettes et les variantes
+  nomment. Sans script, la photo s'ouvre et Retour ramène à la fiche ;
+- avec, la visionneuse des pages (`features/pages/Lightbox.astro`, #205)
+  l'ouvre avec les autres photos du produit : la piste porte
+  `data-lightbox-group`, que le script reconnaît comme une rangée. Le
+  dialogue et son script ne viennent qu'avec une galerie qui le demande ;
+- le script de fondu de la fiche pose son voile après le lien de la dernière
+  photo, jamais dedans ;
+- `atelier` porte le témoin ; les autres thèmes ne changent pas.
+
+Tenu par `test/storefront/productDetail.test.ts` (le lien, le groupe, un
+seul dialogue, la photo prioritaire intacte, chaque thème) et
+`test/browser/product-lightbox.spec.mjs` sous `atelier` (ouverture, clavier,
+Échap, retour du focus, vignettes, sans JavaScript).
+
+### 13.53 Des polices embarquées, servies par la boutique (ticket #321)
+
+Treizième manque de la librairie de thèmes (#322), pour toutes les
+catégories : deux ambiances d'une même structure se distinguent d'abord par
+leur typographie, et un service de polices tiers verrait passer chaque
+visiteur. Décisions du ticket prises comme il les proposait : 150 Kio de
+woff2 par thème, licence OFL seulement, `atelier` pour témoin.
+
+- les fichiers vont dans le thème, `src/themes/<id>/fonts/*.woff2`, déclarés
+  par `@font-face` dans son `tokens.css` ; Vite les sert sous `/_astro/`, en
+  cache immuable ;
+- `fonts.ts` (facultatif) nomme par `?url` au plus deux fichiers à
+  précharger, que `Layout.astro` écrit en `<link rel="preload">`
+  (`features/themeFonts/`) ;
+- `theme:check` (`scripts/theme-fonts.mjs`) refuse un autre format que
+  woff2, une police sans `OFL.txt` à côté, plus de 150 Kio pour le thème, un
+  `@font-face` sans `font-display: swap`, et tout chargement depuis un autre
+  domaine (`url()`, `@import`, `<link>`). Une licence commerciale achetée par
+  une boutique est son contrat, qu'aucun fichier ne prouve : refusée ;
+- `check:deploy` mesure les polices que la construction livre contre le
+  même budget ;
+- le témoin : `atelier` écrit ses titres en Crimson Pro (OFL, sous-ensemble
+  latin en 400, 18 Kio), l'old style que sa pile système promettait et que
+  Linux et Android n'avaient pas.
+
+Tenu par `test/scripts/theme-fonts.test.mjs` (chaque règle mise en échec),
+`test/storefront/boundary.test.mjs` (le vérificateur refuse une police sans
+licence), `test/storefront/themeFonts.test.mjs` (chaque thème ne précharge
+que ce que sa feuille déclare) et `test/browser/theme-fonts.spec.mjs` sous
+chaque thème (rien d'un autre domaine, le fichier préchargé chargé une fois,
+la serif d'atelier en usage).

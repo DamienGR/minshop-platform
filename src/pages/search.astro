@@ -54,7 +54,11 @@ addCacheTags(
 // The providers' rows carry no variants; one read brings them for the whole
 // page, fillers included (ticket #161).
 const variants = await readCardVariants(env.DB, [...products, ...fillers].map((product) => product.id));
-const listed = <T extends { id: number }>(product: T) => ({ ...product, card_variants: variants.get(product.id) ?? null });
+const listed = <T extends { id: number }>(product: T) => ({
+  ...product,
+  card_variants: variants.get(product.id)?.card_variants ?? null,
+  card_second_image: variants.get(product.id)?.card_second_image ?? null,
+});
 // What the template draws (ticket #312): the active theme's SearchPage.astro,
 // else the core's, which is the page as it always was.
 const model = buildSearchPageModel({

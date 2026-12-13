@@ -4,6 +4,7 @@ import Catalog from '#theme/Catalog.astro';
 import { loadCatalogPage } from '../storefront/catalog';
 import { getConfig } from '../../config';
 import { requestThemeTexts } from '../themeTexts/request';
+import { activeHomeSelections } from '../homeSelections/active';
 import { t } from '../i18n';
 
 /**
@@ -34,6 +35,8 @@ const model = await loadCatalogPage(env.DB, {
   featuredProductId: Astro.locals.settings?.featuredProductId ?? null,
   // Read by middleware for the shell, in its batch (ticket #225).
   texts: requestThemeTexts(Astro.locals),
+  // Read on the home only (ticket #313): the loader drops them on /products.
+  selections: activeHomeSelections,
   eyebrow,
   heading,
 });

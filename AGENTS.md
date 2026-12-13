@@ -241,8 +241,11 @@ src/
     pageModels/  declaration (a theme's page models: rules; pure) · zones (stored, form, resolution; pure)
                active (the theme's pageModels.ts + pages/*.astro) · PageZoneFields (the editor's zones)
     titleMarks/  marks (a theme's title codes: rules, plainTitle; pure) · active (the theme's titles.ts)
+    themeFonts/  fonts (the fonts a theme preloads: rules; pure) · active (the theme's fonts.ts; ticket #321)
     productFields/  fields (a theme's technical-sheet fields: rules, stored JSON, form, resolution; pure)
                active (the theme's productFields.ts) · ProductFieldsSection (the product form's; ADR 0038)
+    homeSelections/  selections (a theme's home rows: rules, form, resolution; pure) · active (the theme's selections.ts)
+               db (the merchant's choices, each row's products in the home's batch; ticket #313)
     adminGuide/  guide (chapters → HTML, anchors, order; pure) · content (the build's chapters) · GuidePanel
                chapters/<section>.md (the core's; a shop's own in client/guide/*.md)
     adminShell/  footer (core version, support link)
@@ -464,12 +467,25 @@ today's config.
   page as it always was, and is that theme's design: change it as a design
   change. `test/storefront/listingPages.test.ts` holds every theme's and the
   core's to the contract; `atelier` carries the witness.
+- **A row of products on the home** (« Coffrets de Noël »): nothing in the
+  core — the theme declares it in its own `src/themes/<id>/selections.ts` and
+  draws `model.selections[key]` in `Catalog.astro` (ticket #313,
+  `CUSTOMIZING.md`); Admin → Textes du thème lets the merchant fill it with a
+  category or a tag. `test/storefront/homeSelections.test.ts` holds every
+  theme to the contract; `atelier` carries the witness.
 - **A page model** (a page whose layout the theme imposes): nothing in the
   core — the theme declares it in its own `src/themes/<id>/pageModels.ts` and
   draws it in `pages/<key>.astro` (ADR 0031, `CUSTOMIZING.md`); the page
   editor offers it beside « Basique ». `test/storefront/pageModels.test.ts`
   holds every theme's declarations and templates to the contract; the
   `atelier` theme carries the two witnesses.
+- **A font of the theme's own:** nothing in the core — the woff2 and its
+  `OFL.txt` go in `src/themes/<id>/fonts/`, an `@font-face` with
+  `font-display: swap` in the theme's `tokens.css`, and the face the first
+  screen needs in its `fonts.ts` (ticket #321, `CUSTOMIZING.md`).
+  `theme:check` refuses a font without its licence, past 150 KiB, or loaded
+  from another domain (`scripts/theme-fonts.mjs`); `atelier` carries the
+  witness.
 - **An ornament in a page's title** (`[feuille]`): nothing in the core — the
   theme declares its codes in its own `src/themes/<id>/titles.ts` and draws
   them from the title its template receives (ticket #251, `CUSTOMIZING.md`).

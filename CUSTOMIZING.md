@@ -55,6 +55,7 @@ interface ProductCardModel {
   name: string;
   href: string;            // root-relative product URL
   image: StorefrontImage;  // already resolved: src, srcset, sizes, alt, priority
+  secondaryImage: StorefrontImage | null; // the gallery's second photo, for a hover; never priority
   formattedPrice: string;  // already formatted in the store's currency;
                            // the lowest variant's when the product has variants
   priceVaries: boolean;    // variants at different prices: print "dès …"
@@ -85,6 +86,16 @@ page shows each one with its variant. `tags` mean nothing to the core: the
 merchant types them on the product form (or the import's `tags` column), and
 your theme decides that `non-cousu` hides a line or `nouveau` draws a badge.
 The product page model carries the same `tags`.
+
+`secondaryImage` (ticket #319) is the second photo of the product's gallery,
+in the gallery's order — the bag worn, the vase on a table — and null for a
+product with one photo. It is resolved like `image`, never as the LCP image,
+so it loads lazily; every list hands it over (home, catalogue, category,
+search, related products) in the statement that reads the cards. Show it on
+hover if you want: lay it over `image` and fade it in with CSS alone, under
+`hover:`, which Tailwind applies only to a pointer that hovers, so a tap still
+follows the link. Give it an empty alt (`{ ...card.secondaryImage, alt: '' }`)
+when the link already names the product. `atelier` carries the witness.
 
 A minimal card:
 
@@ -170,6 +181,8 @@ response for cache invalidation.
   while it is active, else the newest product in stock, else the newest — null
   only for an empty catalog. Its image is resolved as the page's LCP.
 - `texts` holds every key your `texts.ts` declares (below), `{}` without one.
+- `selections` holds the home's rows your `selections.ts` declares (below),
+  each `{ title, href, products }`; `{}` on `/products` and without one.
 - `route` says which of the two routes is rendering: `home` at `/`, `products`
   at `/products`. A home that is a showcase and a `/products` that stays a
   list read this — never the prefix of a sort or page link.
@@ -288,7 +301,14 @@ Buy now performs a real navigation to `/express`. Rebuild the form without it
 and nothing errors — Buy now just quietly stops working.
 
 Both controls take a `class`. `<ProductGallery>` also takes `soldOutLabel` if
-you want different wording.
+you want different wording, and `lightbox` (ticket #320) for a trade whose
+photos are looked at closely — a ring, a ceramic, a print. Each photo then
+links to itself, whole (`model.images[].full`): without a script, a click
+opens the photo and Back returns to the product; with one, the pages' dialog
+(`features/pages/Lightbox.astro`) opens it over the page with the product's
+other photos, keeps the focus, closes on Escape and gives the focus back. The
+dialog and its script come only with a gallery that asks; no zoom on hover.
+`atelier` carries the witness.
 
 The gallery's fade is the core's in `base.css`, at no specificity (`:where()`),
 so a rule of your theme on the same selectors wins as long as it is written
@@ -547,6 +567,57 @@ in the row and no longer shown. Only the product page receives the sheet —
 not the card, not the structured data — and a field is per product, not per
 variant. `atelier` carries the witness (dimensions, materials).
 
+## Rows of products on the home
+
+An épicerie shows « Coffrets de Noël » above its catalogue, a florist « Bouquets
+de saison », a maker « Pièces uniques ». A row is yours to declare (ticket
+#313), in `src/themes/<your-theme>/selections.ts`; the merchant chooses what
+fills it in Admin → Textes du thème, under « Sélections de l’accueil »: a
+category or a tag, an order, a title. No file, no section, nothing changes.
+
+```ts
+import type { ThemeHomeSelection } from '../../features/storefront/models';
+
+export const homeSelections = [
+  { key: 'coffrets', label: 'Coffrets', help: 'Une catégorie ou une étiquette.', limit: 8 },
+] satisfies ThemeHomeSelection[];
+```
+
+`Catalog.astro` receives `model.selections` on the home: every declared key,
+`{ title, href, products }`. `products` are cards like the list's, active only,
+at most `limit`, in the merchant's order, whatever page of the list they are on;
+an empty array is a row left unfilled, a hidden category, or nothing on sale —
+draw nothing for it. `title` is the merchant's, else the category's name, else
+your label. `href` is the category's page, for a « Tout voir » link, and null
+for a tag, which no page lists. `/products` receives `{}`.
+
+```astro
+---
+const rows = Object.entries(model.selections).filter(([, row]) => row.products.length > 0);
+---
+{rows.map(([key, row]) => (
+  <section aria-labelledby={`selection-${key}`}>
+    <h2 id={`selection-${key}`}>{row.title}</h2>
+    {row.href && (
+      <a href={row.href} aria-label={t('catalog.selection.seeAllNamed', { titre: row.title })}>
+        {t('catalog.selection.seeAll')}
+      </a>
+    )}
+    <ul>{row.products.map((card) => <ProductCard card={card} />)}</ul>
+  </section>
+))}
+```
+
+Four rows at most, twelve products a row. A key is a lowercase letter, then
+letters and digits (40 at most). The label names the row in the admin and
+titles it on the home until the merchant writes one, so write it in French.
+The rows ride the catalogue's batch, one statement each: the home stays one D1
+call, and a row reads in proportion to the catalogue, like a category's page.
+`test/storefront/homeSelections.test.ts` holds every theme on disk to the rules
+and checks that your home draws each filled row and nothing for an empty one.
+Keep a key once merchants have chosen for it. `atelier` carries the witness
+(nouveautés, pièces uniques).
+
 ## Page models
 
 A page the merchant writes is « Basique » by default: its body in your
@@ -715,6 +786,53 @@ Only your active theme's directory is scanned for utilities (inactive themes are
 excluded per build, and generated files under `src/styles/themes/` wire
 that up — never edit or commit them). Classes you add in your theme are
 generated without touching any config file.
+
+### Fonts of your own
+
+A theme may embed its fonts (ticket #321); the shop serves them, never a font
+service, which would see every visitor go by. Put the files in your theme,
+`src/themes/<your-theme>/fonts/*.woff2`, declare each in your `tokens.css`, and
+name the family first in the `--font-*` token it serves, the system faces
+after it:
+
+```css
+@font-face {
+  font-family: 'Display';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/display-latin-400-normal.woff2') format('woff2');
+}
+
+@theme {
+  --font-serif: 'Display', Georgia, 'Times New Roman', serif;
+}
+```
+
+Vite gives the file a hashed name under `/_astro/`, served with an immutable
+cache. The face the first screen sets its title in is worth fetching at once:
+your theme's `fonts.ts` names it, through `?url` so the address is the one the
+build gave the file, and `Layout.astro` writes a `<link rel="preload">` for
+each — two at most.
+
+```ts
+import display from './fonts/display-latin-400-normal.woff2?url';
+
+export const preloadFonts = [display];
+```
+
+`npm run theme:check` holds the files to five rules: woff2 only; the SIL Open
+Font License beside them, in an `OFL.txt` of the same directory
+(`OFL-<family>.txt` for a second family), since the OFL lets a shop embed a
+font only with it; 150 KiB of woff2 for the whole theme; `font-display: swap`
+in every `@font-face`, so the text shows at once in the fallback; and nothing
+loaded from another domain, no remote `url()` or `@import`, no `<link>` to
+another site. A font under a commercial licence is the shop's own contract,
+which no file here can prove: it is refused. `npm run check:deploy` measures
+the fonts the build ships against the same budget. A latin subset (Fontsource
+publishes one per weight) keeps a face near 20 KiB; the characters it lacks,
+such as the narrow no-break space French puts before `:`, come from the next
+face of the stack. `atelier` carries the witness: Crimson Pro for its titles.
 
 Admin is deliberately NOT part of any of this: it compiles its own stylesheet
 (`src/styles/admin.css`) with a frozen palette, so authenticated Admin pages

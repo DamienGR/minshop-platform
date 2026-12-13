@@ -25,11 +25,16 @@
  * reported error names the whole chain, because "this control is binding-aware"
  * is not actionable without knowing which hop introduced it.
  *
+ * A theme's embedded fonts are held here too (ticket #321): woff2, a licence
+ * beside them, a weight budget, `font-display: swap`, nothing from another
+ * domain. The rules are scripts/theme-fonts.mjs.
+ *
  * Usage: node scripts/check-themes.mjs [dir...]
  */
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { dirname, join, normalize, relative } from 'node:path';
 import { THEMES_DIR, discoverThemeIds } from './themes.mjs';
+import { themeFontProblems } from './theme-fonts.mjs';
 
 const CONTROLS_DIR = 'src/features/storefront/controls';
 const MODELS_MODULE = 'src/features/storefront/models.ts';
@@ -157,7 +162,8 @@ function importsOf(source) {
 /** Resolve a relative specifier to an actual file, repo-relative. */
 async function resolveLocal(specifier, fromFile) {
   if (!specifier.startsWith('.')) return null;
-  const base = normalize(join(dirname(fromFile), specifier));
+  // A Vite query (`./fonts/a.woff2?url`, ticket #321) names the same file.
+  const base = normalize(join(dirname(fromFile), specifier.replace(/\?.*$/, '')));
   const candidates = [
     base,
     ...SOURCE_EXTENSIONS.map((extension) => `${base}${extension}`),
@@ -287,8 +293,10 @@ async function checkEntry(entry, rootDir, policy) {
 
       // A type-only import contributes no runtime dependency, but its module is
       // still followed: a type re-exported from a binding-aware file signals the
-      // model boundary is being bypassed.
-      if (resolved && !seen.has(resolved)) {
+      // model boundary is being bypassed. An asset (a font's `?url`) has no
+      // imports to follow.
+      const isSource = resolved && SOURCE_EXTENSIONS.some((extension) => resolved.endsWith(extension));
+      if (isSource && !seen.has(resolved)) {
         queue.push({ file: resolved, chain: [...chain, resolved] });
       }
     }
@@ -305,6 +313,7 @@ for (const rawRoot of paths.length > 0 ? paths : defaultPaths()) {
   for await (const file of walk(root)) {
     await checkEntry(file, root, policy);
   }
+  if (policy === 'template') problems.push(...themeFontProblems(root));
 }
 
 if (problems.length > 0) {

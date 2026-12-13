@@ -255,6 +255,51 @@ describe('the net quantity and the price per kilo (ticket #310)', () => {
   });
 });
 
+describe('the second photo of the gallery (ticket #319)', () => {
+  const second = JSON.stringify(['products/porte.jpg', 'Le sac porté']);
+
+  it('is null for a product with one photo, or a listing that did not read it', () => {
+    expect(cardFor(product()).secondaryImage).toBeNull();
+    expect(cardFor(product({ card_second_image: null })).secondaryImage).toBeNull();
+  });
+
+  it('is resolved like the first, never as the LCP image', () => {
+    const card = cardFor(product({ card_second_image: second }), { priority: true, sizes: '50vw' });
+    expect(card.secondaryImage).toMatchObject({ src: '/images/products/porte.jpg', alt: 'Le sac porté', priority: false });
+    expect(card.image.priority).toBe(true);
+  });
+
+  it('takes the product’s name where the photo has no text of its own', () => {
+    const card = cardFor(product({ card_second_image: JSON.stringify(['products/porte.jpg', null]) }));
+    expect(card.secondaryImage?.alt).toBe('Sample Tee');
+  });
+
+  it('skips what it cannot read instead of failing the page', () => {
+    for (const raw of ['nope', '[]', '[3, "x"]', '{"image_key":"a"}', '[""]']) {
+      expect(cardFor(product({ card_second_image: raw })).secondaryImage, raw).toBeNull();
+    }
+  });
+
+  it('changes nothing in a card that does not draw it', async () => {
+    // The active theme's card, whichever it is: atelier draws it (below); a
+    // theme that does not read the field renders byte for byte as before.
+    const withSecond = await render(ProductCard, cardFor(product({ card_second_image: second })));
+    const without = await render(ProductCard, cardFor(product()));
+    if (resolveTheme().id === 'atelier') {
+      expect(withSecond).toContain('/images/products/porte.jpg');
+      // Decorative there: the link already names the product.
+      // Astro writes an empty alt as the bare attribute, which HTML reads as "".
+      expect(withSecond).toMatch(/<img[^>]*src="\/images\/products\/porte\.jpg" alt(="")? /);
+      expect(withSecond).toMatch(/<img[^>]*src="\/images\/products\/porte\.jpg"[^>]*loading="lazy"/);
+    } else {
+      expect(withSecond).toBe(without);
+    }
+    expect(await render(AltProductCard, cardFor(product({ card_second_image: second })))).toBe(
+      await render(AltProductCard, cardFor(product())),
+    );
+  });
+});
+
 describe('the store-owned product card', () => {
   it('renders from props alone', async () => {
     const html = await render(ProductCard, cardFor(product()));

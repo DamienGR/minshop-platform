@@ -53,6 +53,10 @@ export const fr = {
   'catalog.eyebrow': 'Boutique',
   'catalog.title.all': 'Tous les produits',
   'catalog.categories.label': 'Catégories',
+  // A home selection's link to its category (ticket #313): the visible words,
+  // then the accessible name that tells two rows' links apart.
+  'catalog.selection.seeAll': 'Tout voir',
+  'catalog.selection.seeAllNamed': 'Tout voir\u202f: {titre}',
   'catalog.sort.label': 'Trier',
   // The merchant's order of a category's products (ticket #239): no arrow, no reverse.
   'catalog.sort.default': 'Par défaut',
@@ -88,6 +92,8 @@ export const fr = {
   'product.backToShop': 'Retour à la boutique',
   'product.gallery': 'Images du produit',
   'product.gallery.image': 'Image {position} sur {total}',
+  // A photo of the gallery that opens large (ticket #320): what the link does.
+  'product.gallery.enlarge': 'Agrandir la photo\u202f: {photo}',
   'product.digitalDelivery': 'Téléchargement numérique',
   'product.error.chooseOption': 'Choisissez : {option}.',
   'product.customization': 'Personnalisation',

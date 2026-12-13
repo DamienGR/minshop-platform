@@ -59,6 +59,14 @@ export interface ProductCardModel {
   /** Root-relative product URL. */
   href: string;
   image: StorefrontImage;
+  /**
+   * The second photo of the product's gallery (ticket #319) — worn, in
+   * situation — for a theme that shows it on hover; null for a product with
+   * one photo. Resolved like `image` (its alt is the photo's, else the
+   * product's name), never a priority image, so it loads lazily. A theme that
+   * does not read it renders exactly as before.
+   */
+  secondaryImage: StorefrontImage | null;
   /** Server-formatted price in the store's currency: the lowest variant's when
    *  the product has variants, as on its page. Display only — money is never
    *  posted back from a template as authority. */
@@ -203,8 +211,29 @@ export interface CatalogPageModel {
    * shell and the product page receive the same record (ticket #225).
    */
   texts: Record<string, ThemeText>;
+  /**
+   * The home's rows of products the theme declares in its `selections.ts`
+   * (ticket #313), by key: each filled by the merchant in Admin → Textes du
+   * thème with a category or a tag, whatever page of the list its products
+   * are on. Every declared key is present on the home, a row left empty with
+   * no products; `/products`, and a theme that declares none, get `{}`.
+   */
+  selections: Record<string, HomeSelectionModel>;
   sort: StorefrontSortModel;
   pagination: StorefrontPaginationModel;
+}
+
+/** One row of the home (ticket #313), as `CatalogPageModel.selections` holds it. */
+export interface HomeSelectionModel {
+  /** The merchant's title, else the category's name, else the theme's label. */
+  title: string;
+  /** The category's page, for a « Tout voir » link; null for a tag, which no
+   *  page lists, and for a row the merchant left empty. */
+  href: string | null;
+  /** Active products only, at most the row's `limit`, in the order the
+   *  merchant chose: the category's own, or the newest first. Empty when the
+   *  row is unfilled, its category hidden, or nothing in it is on sale. */
+  products: ProductCardModel[];
 }
 
 /**
@@ -334,6 +363,32 @@ export interface ThemeProductField {
 }
 
 /**
+ * One row of products on the home (ticket #313), declared in the theme's
+ * optional `src/themes/<id>/selections.ts` — « Coffrets de Noël », « Pièces
+ * uniques », « Bouquets de saison ». The merchant chooses what fills it (a
+ * category or a tag, Admin → Textes du thème), and the home receives it in
+ * `model.selections[key]`:
+ *
+ *     import type { ThemeHomeSelection } from '../../features/storefront/models';
+ *     export const homeSelections = [
+ *       { key: 'coffrets', label: 'Coffrets', help: 'Une catégorie ou une étiquette.', limit: 8 },
+ *     ] satisfies ThemeHomeSelection[];
+ *
+ * Four rows at most. The label names the row in the admin and is its title on
+ * the home until the merchant writes one, so it is written for both, in French.
+ */
+export interface ThemeHomeSelection {
+  /** What the template reads, `model.selections.coffrets`: a lowercase letter,
+   *  then letters and digits — 40 characters at most. */
+  key: string;
+  label: string;
+  /** One sentence under the row in the admin, for what to put there. */
+  help?: string;
+  /** How many products the row shows, 1 to 12. */
+  limit: number;
+}
+
+/**
  * One gallery image. `anchor` is the in-page target the thumbnails link to and
  * the variant selector points at — a `pimg_` public ID (the object key only as
  * a pre-backfill fallback), never a row ID.
@@ -342,6 +397,9 @@ export interface StorefrontGalleryImage {
   anchor: string;
   hero: StorefrontImage;
   thumbnail: StorefrontImage;
+  /** The photo whole, as uploaded: what `<ProductGallery lightbox>` links
+   *  each frame to and opens large (ticket #320). */
+  full: string;
 }
 
 /** A selectable variant. `priceCents` is present because the live price script

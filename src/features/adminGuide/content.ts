@@ -1,4 +1,5 @@
 import { activeThemeTextSlots } from '../themeTexts/active';
+import { activeHomeSelections } from '../homeSelections/active';
 import { buildGuide, guideRevision, type ChapterSource, type GuideChapter } from './guide';
 
 /**
@@ -19,14 +20,21 @@ function fileName(path: string): string {
 
 /**
  * The chapters to show. « Textes du thème » only for a theme that declares
- * texts, as AdminLayout shows its menu entry (ticket #165): a chapter about a
- * screen the merchant cannot open is a question nobody can answer.
+ * texts or home selections, as AdminLayout shows its menu entry (tickets #165,
+ * #313): a chapter about a screen the merchant cannot open is a question
+ * nobody can answer.
  */
 function sources(): ChapterSource[] {
   return [
     ...Object.entries(core).map(([path, markdown]) => ({ name: fileName(path), markdown, origin: 'core' as const })),
     ...Object.entries(shop).map(([path, markdown]) => ({ name: fileName(path), markdown, origin: 'shop' as const })),
-  ].filter((source) => source.origin === 'shop' || source.name !== 'themeTexts' || activeThemeTextSlots.length > 0);
+  ].filter(
+    (source) =>
+      source.origin === 'shop' ||
+      source.name !== 'themeTexts' ||
+      activeThemeTextSlots.length > 0 ||
+      activeHomeSelections.length > 0,
+  );
 }
 
 // Fixed for the life of a Worker instance, like getConfig(): the sources are

@@ -23,6 +23,13 @@ import { t } from '../../features/i18n';
  *   - l'image passe par <StoreImage>, qui porte les attributs responsives et le
  *     comportement LCP ;
  *   - `card.inStock` est un booléen : le nombre d'unités reste privé.
+ *
+ * La deuxième photo de la galerie (ticket #319), quand il y en a une, se pose
+ * sur la première et apparaît au survol : l'objet seul, puis en situation. CSS
+ * seul, et seulement là où le survol existe (`hover:` ne s'applique qu'à un
+ * pointeur qui survole) : au toucher, le premier appui suit le lien. Son texte
+ * alternatif est vide, comme celui d'une vignette : le nom du lien dit déjà le
+ * produit, et une seconde description lue à chaque carte serait du bruit.
  */
 interface Props {
   card: ProductCardModel;
@@ -42,12 +49,20 @@ const Heading = headingLevel;
     {/* Le filet vit sur le bas du cadre de l'image : il sépare l'objet de sa
         ligne de tarif, ce qui est exactement ce qu'un filet fait sur un
         imprimé. */}
-    <div class="atelier-rule overflow-hidden bg-surface">
+    <div class="atelier-rule relative overflow-hidden bg-surface">
       <StoreImage
         image={card.image}
         fade
         class={`aspect-[4/5] w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]${card.inStock ? '' : ' opacity-55'}`}
       />
+      {
+        card.secondaryImage && (
+          <StoreImage
+            image={{ ...card.secondaryImage, alt: '' }}
+            class={`absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-500 ease-out motion-reduce:transition-none ${card.inStock ? 'group-hover:opacity-100' : 'group-hover:opacity-55'}`}
+          />
+        )
+      }
     </div>
 
     {/* `flex-wrap` est ce qui tient les titres très longs. Sur une colonne de

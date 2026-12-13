@@ -4,7 +4,7 @@ import { applyMigrations } from '../helpers/d1-schema.mjs';
 
 /**
  * What the core hands a theme, read from a real D1 with every migration
- * applied (tickets #158, #159, #161, #164, #165 — the home of the first real
+ * applied (tickets #158, #159, #161, #164, #165, #313, #319 — the home of the first real
  * shop). The unit suites pin the builders; this one pins the SQL they are fed:
  * that a listing still returns its page once it carries its variants, that a
  * category's image and sub-categories arrive from the list already read, and
@@ -256,7 +256,7 @@ try {
     const byId = await readCardVariants(db, [PRODUCTS, 3, 3]);
     const spent = take();
     assert.equal(byId.size, 2);
-    const listed = { ...(await raw.prepare(`SELECT * FROM products WHERE id = ${PRODUCTS}`).first()), card_variants: byId.get(PRODUCTS) };
+    const listed = { ...(await raw.prepare(`SELECT * FROM products WHERE id = ${PRODUCTS}`).first()), ...byId.get(PRODUCTS) };
     assert.equal(buildProductCard(listed, { currency: 'eur' }).variants.length, 3);
     assert.ok(spent < 20, `two products' variants read ${spent} rows`);
     assert.equal((await readCardVariants(db, [])).size, 0);
@@ -463,6 +463,169 @@ try {
     const homeRead = take();
     await catalog();
     assert.equal(homeRead - withTexts, take(), 'the home reads what /products reads, besides the middleware');
+  });
+
+  console.log('\nthe home’s selections (ticket #313)');
+
+  const { saveHomeSelections } = await import('../../src/features/homeSelections/db.ts');
+  const { deleteCategory } = await import('../../src/features/categories/db.ts');
+  const ROWS = [
+    { key: 'coffrets', label: 'Coffrets', limit: 3 },
+    { key: 'pieces', label: 'Pièces uniques', limit: 4 },
+  ];
+  const homeWith = async (selections = ROWS, base = '/') => {
+    const responseHeaders = new Headers();
+    const model = await loadCatalogPage(db, {
+      base,
+      searchParams: new URLSearchParams(),
+      responseHeaders,
+      imageBaseUrl: '',
+      delivery: undefined,
+      currency: 'eur',
+      eyebrow: 'Boutique',
+      heading: 'Tout',
+      selections,
+    });
+    return { model, tags: responseHeaders.get('cache-tag') ?? '' };
+  };
+  const names = (row) => row.products.map((card) => card.name);
+
+  await check('a tag lists its products newest first, whatever their page in the list', async () => {
+    // Products 3, 5 and 9 are on the last pages of the newest-first list.
+    await raw.prepare(`UPDATE products SET tags = 'coffret,papier' WHERE id IN (3, 9)`).run();
+    await raw.prepare(`UPDATE products SET tags = 'papier,coffret' WHERE id = 5`).run();
+    await raw.prepare(`UPDATE products SET tags = 'coffrets' WHERE id = 11`).run();
+    await saveHomeSelections(db, [
+      { key: 'coffrets', choice: { tag: 'coffret', categoryId: null, sort: 'newest', title: 'Coffrets de Noël' } },
+    ]);
+    const { model, tags } = await homeWith();
+    assert.deepEqual(names(model.selections.coffrets), ['Produit 9', 'Produit 5', 'Produit 3'], 'whole tags only');
+    assert.equal(model.selections.coffrets.title, 'Coffrets de Noël');
+    assert.equal(model.selections.coffrets.href, null);
+    assert.deepEqual(model.selections.pieces, { title: 'Pièces uniques', href: null, products: [] }, 'an unfilled row');
+    for (const id of [3, 5, 9]) assert.ok(tags.includes(`product:prod_t${String(id).padStart(9, '0')}`), `tag of ${id}`);
+    assert.ok(model.selections.coffrets.products[0].variants.length > 0, 'the cards carry their variants');
+  });
+
+  await check('a category lists its sub-categories’ products, in its own order, and links to its page', async () => {
+    // Category 1 holds nothing itself: its products are in 2 and 3, under it.
+    await raw.batch([
+      raw.prepare('INSERT INTO category_product_positions (category_id, product_id, position) VALUES (1, 4, 0), (1, 10, 1)'),
+      raw.prepare(`INSERT INTO product_categories (product_id, category_id) VALUES (4, 1), (10, 1)`),
+    ]);
+    await saveHomeSelections(db, [
+      { key: 'pieces', choice: { tag: null, categoryId: 1, sort: 'category', title: null } },
+    ]);
+    const { model } = await homeWith();
+    assert.deepEqual(names(model.selections.pieces), ['Produit 4', 'Produit 10', `Produit ${PRODUCTS}`, `Produit ${PRODUCTS - 1}`]);
+    assert.equal(model.selections.pieces.title, 'Partir', 'the category’s name');
+    assert.equal(model.selections.pieces.href, '/categories/partir');
+
+    await saveHomeSelections(db, [{ key: 'pieces', choice: { tag: null, categoryId: 1, sort: 'newest', title: null } }]);
+    assert.equal(names((await homeWith()).model.selections.pieces)[0], `Produit ${PRODUCTS}`, 'newest first');
+  });
+
+  await check('a retired product leaves its row; a hidden category empties its row and drops its link', async () => {
+    await raw.prepare('UPDATE products SET active = 0 WHERE id = 9').run();
+    assert.deepEqual(names((await homeWith()).model.selections.coffrets), ['Produit 5', 'Produit 3']);
+    await raw.prepare('UPDATE products SET active = 1 WHERE id = 9').run();
+
+    await raw.prepare('UPDATE categories SET hidden = 1 WHERE id = 1').run();
+    const hidden = (await homeWith()).model.selections.pieces;
+    assert.deepEqual(hidden, { title: 'Pièces uniques', href: null, products: [] });
+    await raw.prepare('UPDATE categories SET hidden = 0 WHERE id = 1').run();
+
+    // A hidden sub-category takes its products out of its parent's row.
+    await raw.prepare('UPDATE categories SET hidden = 1 WHERE id = 2').run();
+    const odd = names((await homeWith()).model.selections.pieces);
+    assert.ok(odd.length > 0 && odd.every((name) => Number(name.split(' ')[1]) % 2 === 1 || name === 'Produit 4' || name === 'Produit 10'), odd.join());
+    await raw.prepare('UPDATE categories SET hidden = 0 WHERE id = 2').run();
+  });
+
+  await check('/products and a theme without selections read none of it', async () => {
+    const products = await homeWith(ROWS, '/products');
+    assert.deepEqual(products.model.selections, {});
+    const none = await homeWith([]);
+    assert.deepEqual(none.model.selections, {});
+  });
+
+  await check('the home stays one D1 call, and its rows read a bounded number of rows', async () => {
+    take();
+    takeCalls();
+    await homeWith([]);
+    const without = take();
+    assert.equal(takeCalls(), 1, 'the catalogue alone');
+    await homeWith();
+    const withRows = take();
+    assert.equal(takeCalls(), 1, 'the selections ride the catalogue’s batch');
+    // Each row walks the catalogue once at most: a few hundred rows a row,
+    // on a page the edge caches.
+    assert.ok(withRows - without < ROWS.length * PRODUCTS * 4, `the rows read ${withRows - without} rows`);
+    console.log(`    (${without} rows without selections, ${withRows} with ${ROWS.length})`);
+  });
+
+  await check('a save is all the rows or none, and deleting a category clears the rows naming it', async () => {
+    const stored = async () =>
+      (await raw.prepare('SELECT key, tag, category_id, sort, title FROM home_selections ORDER BY key').all()).results;
+    await assert.rejects(
+      saveHomeSelections(db, [
+        { key: 'coffrets', choice: null },
+        // Both a tag and a category: the table's CHECK refuses the batch.
+        { key: 'pieces', choice: { tag: 'x', categoryId: 4, sort: 'newest', title: null } },
+      ]),
+    );
+    assert.equal((await stored()).length, 2, 'nothing of the refused save was written');
+
+    await saveHomeSelections(db, [{ key: 'coffrets', choice: { tag: null, categoryId: 4, sort: 'newest', title: null } }]);
+    await deleteCategory(db, 4);
+    assert.deepEqual(
+      (await stored()).map((row) => row.key),
+      ['pieces'],
+      'the row of the deleted category is gone, the other kept',
+    );
+  });
+  console.log('\nthe second photo on the cards (ticket #319)');
+
+  await check('a card carries its gallery’s second photo, in the gallery’s order, and none with one photo', async () => {
+    await raw.batch([
+      raw.prepare(`INSERT INTO product_images (id, product_id, image_key, position, alt, public_id)
+                   VALUES (910, ${PRODUCTS - 1}, 'media/seul.jpg', 0, NULL, 'pimg_tseul001'),
+                          (912, ${PRODUCTS - 1}, 'media/troisieme.jpg', 2, NULL, 'pimg_ttrois01'),
+                          (911, ${PRODUCTS - 1}, 'media/porte.jpg', 1, 'Porté', 'pimg_tporte01')`),
+      raw.prepare(`UPDATE products SET image_key = 'media/seul.jpg' WHERE id = ${PRODUCTS - 1}`),
+    ]);
+    const model = await catalog('sort=newest&dir=desc');
+    const card = model.products.find((p) => p.name === `Produit ${PRODUCTS - 1}`);
+    assert.deepEqual([card?.secondaryImage?.src, card?.secondaryImage?.alt, card?.secondaryImage?.priority], [
+      '/images/media/porte.jpg',
+      'Porté',
+      false,
+    ]);
+    // Product 500 has one photo in its gallery; product 2, none.
+    assert.equal(model.products.find((p) => p.name === `Produit ${PRODUCTS}`)?.secondaryImage, null);
+    assert.equal(model.products.find((p) => p.name === `Produit ${PRODUCTS - 2}`)?.secondaryImage, null);
+  });
+
+  await check('search results read it with their variants, in the same statement', async () => {
+    const columns = await readCardVariants(db, [PRODUCTS - 1, PRODUCTS]);
+    assert.equal(JSON.parse(columns.get(PRODUCTS - 1)?.card_second_image ?? 'null')?.[0], 'media/porte.jpg');
+    assert.equal(columns.get(PRODUCTS)?.card_second_image, null);
+    assert.ok(columns.get(PRODUCTS)?.card_variants, 'the variants are still there');
+  });
+
+  await check('a list stays one call, and the photo costs a step of the index per card', async () => {
+    const { catalogPageStatement } = await import('../../src/features/storefront/reads.ts');
+    take();
+    takeCalls();
+    await catalog();
+    assert.equal(takeCalls(), 1, 'the catalogue’s batch');
+    take();
+    await catalogPageStatement(db, { pageSize: 24, offset: 0, order: 'created_at DESC' }).all();
+    const page = take();
+    // 95 rows with the variants alone (cardVariants.ts, 2026-11-03): the photo
+    // adds about one row a card, not a statement.
+    assert.ok(page < 24 * 6, `the newest page of 24 read ${page} rows`);
+    console.log(`    (${page} rows for the newest page of 24)`);
   });
 } finally {
   await mf.dispose();

@@ -93,7 +93,11 @@ if (loaded.backfillRelated) {
         }
       };
       // A layer over a frame, inside the track so it scrolls with it, and
-      // before the sold-out label so the label stays on top.
+      // before the sold-out label so the label stays on top. A frame the
+      // lightbox opens sits in its link (ticket #320): the layer goes after
+      // the link, never inside it.
+      const last = frames[frames.length - 1];
+      const lastBox = last.closest('a[data-lightbox]') || last;
       const lay = (layer, frame) => {
         Object.assign(layer.style, {
           left: `${frame.offsetLeft}px`,
@@ -101,7 +105,7 @@ if (loaded.backfillRelated) {
           width: `${frame.offsetWidth}px`,
           height: `${frame.offsetHeight}px`,
         });
-        frames[frames.length - 1].after(layer);
+        lastBox.after(layer);
       };
       let turn = 0;
       show = async (img) => {
