@@ -5122,3 +5122,93 @@ Tenu par `postalCodes.test.ts`, `calculator.test.ts` et `settings.test.ts`
 version 7 sur un D1 réel) et `test/integration/shipping-local.mjs` sur le
 Worker construit (l'éditeur, les tarifs proposés, le choix forgé refusé sans
 réservation, le JSON, la carte jusqu'à la commande).
+
+### 13.56 Un catalogue d'exemple par catégorie, pour la galerie (ticket #323)
+
+Premier outil de la galerie des thèmes (#322) : une boutique fictive et
+complète par catégorie, chargée en une commande dans une base locale vide,
+pour que chaque thème soit photographié avec un catalogue de son métier.
+Décisions du ticket prises comme il les proposait : un jeu par catégorie,
+partagé par ses thèmes ; la première vague d'abord (catégories 1, 2, 5, 6
+et 8) ; la sauvegarde est une copie du dossier.
+
+- un jeu est un dossier hors du dépôt, sur le poste de Damien : un CSV au
+  contrat de `shopctl catalog` et ses photos, plus un `set.json` pour ce que
+  l'import ne porte pas (nom et logo de la boutique, nom, texte, rang et
+  photo des catégories, pages, menus, textes du thème, rangées de l'accueil,
+  produit mis en avant). Le socle ne connaît un jeu que par son chemin ;
+- `set.json` nomme l'outil qui a produit les photos, et refuse un jeu qui ne
+  le dit pas. Chaque problème du document est rapporté avec sa place ;
+- `scripts/gallery/set.mjs` est pur : il juge le document et en tire les
+  instructions, chaque ligne visée par son slug dans l'instruction même, et
+  les photos à envoyer, lues et nettoyées comme celles du catalogue ;
+- `scripts/gallery/load-set.mjs` (`npm run gallery:load`) applique les
+  migrations, le catalogue par le planificateur de `shopctl catalog`, puis le
+  complément, dans un état local à part (`persistTo`, ajouté à
+  `shopctl/src/catalog/store.mjs`), jamais celui de `npm run dev` ;
+- rejouer un jeu ne change rien.
+
+Tenu par `test/scripts/gallery-set.test.mjs` : les règles du document, et un
+jeu écrit à l'exécution appliqué deux fois aux vraies migrations par
+`node:sqlite` (`test/helpers/gallery-sqlite.mjs`). Le chargeur réel a été
+essayé sur le Worker construit : accueil, catégorie, page « La marque » et
+ses photos servis.
+
+### 13.57 Les captures de chaque thème, au bureau et au téléphone (ticket #324)
+
+Deuxième outil de la galerie (#322) : une commande refait toutes les images
+d'un thème, à l'identique. Décisions du ticket prises comme il les
+proposait : les vues et leurs dimensions de la proposition, l'outil dans le
+socle (`scripts/gallery/`, à côté du chargeur qu'il réutilise). Une série
+par thème : un thème n'a qu'un `tokens.css`, donc une ambiance, tant que le
+principe « deux ou trois ambiances par structure » n'existe pas.
+
+- un thème de la librairie porte une fiche, `gallery.json` dans son dossier :
+  nom affiché, catégorie, ambiance, une phrase, le jeu d'exemple. Les quatre
+  thèmes du socle en ont une ; `shopctl new --from-theme` ne la copie pas,
+  la copie étant le thème de la boutique ;
+- `npm run gallery:capture -- --theme <id>` (ou `--all`) construit le Worker
+  pour le thème, charge son jeu dans un état temporaire, le sert, et prend
+  six vues au bureau (1440 x 900) et au téléphone (390 x 844), à l'échelle 2 :
+  l'accueil (haut et page entière), une catégorie, la fiche du produit mis en
+  avant, « La marque », le panier ouvert ;
+- les fiches et les jeux sont tous jugés avant la première construction ;
+- mouvements réduits, animations terminées, images différées chargées,
+  polices prêtes, horloge du navigateur figée : deux passages écrivent les
+  mêmes octets ;
+- la sortie : des WebP `<thème>/<vue>-<largeur>.webp`, encodés par un canvas
+  du navigateur (sans nouvelle dépendance), leur vignette de 720 pixels de
+  large au plus (`-vignette.webp`, pour garder légère la page catalogue), et
+  un `manifest.json` que lira la page catalogue (#325). Lancée à la main,
+  jamais dans `verify`.
+
+Tenu par `test/scripts/gallery-capture.test.mjs` (les fiches livrées, les
+vues, la taille écrite, le manifeste) et par le test de `shopctl new`, dont
+la liste des fichiers ajoutés exclut la fiche. Essayé sur les quatre thèmes
+avec des jeux de démonstration.
+
+### 13.58 La page catalogue des thèmes (ticket #325)
+
+Dernier outil de la galerie (#322) : une page HTML statique, écrite depuis le
+manifeste des captures, avec ses images, dans un dossier à déposer dans le
+site de l'agence. Décisions du ticket prises comme il les proposait : un
+gabarit tiré du site (facultatif, la page sait se tenir seule), le script à
+côté de l'outil de captures. « Choisir ce thème » mène à une adresse donnée
+à la commande, qui doit transmettre le thème ; sa cible (contact, devis,
+commande) reste au choix de l'agence, comme la présentation de l'offre et
+de ses prix, à côté de la page.
+
+- `npm run gallery:page -- --captures <dossier> --out <dossier> --choose
+  <adresse avec {theme} ou {nom}>` écrit `index.html` et copie ses images ;
+- sans JavaScript : le filtre par catégorie est fait de boutons radio et de
+  CSS (`:has()`), chaque vue est un lien vers son image ; quelques lignes de
+  script l'ouvrent dans une boîte de dialogue ;
+- légère : des vignettes aux dimensions déclarées, les autres vues dans un
+  `<details>` fermé, le chargement différé sauf pour la première image, rien
+  d'un autre domaine ;
+- `--template` : une page du site qui porte `<!-- galerie-themes -->` à
+  l'endroit de la galerie, refusée sans lui.
+
+Tenu par `test/scripts/gallery-page.test.mjs` (le filtre, les liens, les
+vignettes, l'échappement, l'adresse du choix, le gabarit). Essayée sur les
+captures des quatre thèmes.
