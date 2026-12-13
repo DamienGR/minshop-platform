@@ -57,6 +57,8 @@ export function estimateShipping(cfg: ShippingConfig, input: ShippingEstimateInp
       country: input.country,
       itemWeightGrams: input.itemWeightGrams,
       ...(input.relayOffers && { relayOffers: input.relayOffers }),
+      // /checkout asks a day and a slot (ADR 0042): the cart counts those rates.
+      slots: true,
     });
   const quote = quoteAt(input.subtotalCents);
   // A rate hidden by an unknown weight would make « dès » a lie; the checkout

@@ -11,6 +11,7 @@ import type { RelayPoint } from '../shipping/relay.ts';
 import { customizationColumn, withCustomization } from '../products/customization.ts';
 import type { AppliedDiscount } from '../discounts/code.ts';
 import { USES_SQL as DISCOUNT_USES_SQL } from '../discounts/db.ts';
+import { SLOT_TAKEN_SQL, slotTakenBindings, type HeldSlot } from '../shipping/slotStore.ts';
 import {
   DIGITAL_DELIVERY_RELEASE,
   lifecycleActive,
@@ -373,6 +374,16 @@ export async function reserveInventory(
    * asked.
    */
   ageConfirmedAt: string | null = null,
+  /**
+   * The day and slot the buyer picked for a rate with a calendar (ADR 0042),
+   * already judged by `judgeSlot()`. Its places are judged AGAIN here, in the
+   * statement that takes the stock, like a code's limit: two buyers of the
+   * last place may both pass the first judgement, only one hold gets it. A
+   * false return then means the slot, the code or the stock —
+   * `slotStillFree()` tells the caller about the slot. Copied onto the order
+   * at settlement.
+   */
+  slot: HeldSlot | null = null,
 ): Promise<boolean> {
   if (items.length === 0 || !Number.isInteger(ttlSeconds) || ttlSeconds < 60) return false;
   await releaseExpiredReservations(db, 50, purger);
@@ -418,11 +429,13 @@ export async function reserveInventory(
              AND (d.max_uses IS NULL OR ${DISCOUNT_USES_SQL} < d.max_uses))`,
         ]
       : [];
+    // The slot's places, counted where they are (features/shipping/slotStore.ts).
+    const slotGuard = slot?.perSlot != null ? [`${SLOT_TAKEN_SQL} < ?`] : [];
     const insert = db
       .prepare(
-        `INSERT INTO checkout_reservations (public_id, items, payment_method, expires_at, terms_version, terms_accepted_at, vat_rate_bps, vat_exemption, relay_point, ship_address, customization, buyer_comment, discount_code_id, discount_code, bill_address, age_confirmed_at)
-         SELECT ?, ?, ?, datetime('now', ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-          WHERE ${[...checks, ...discountGuard].join(' AND ')}
+        `INSERT INTO checkout_reservations (public_id, items, payment_method, expires_at, terms_version, terms_accepted_at, vat_rate_bps, vat_exemption, relay_point, ship_address, customization, buyer_comment, discount_code_id, discount_code, bill_address, age_confirmed_at, fulfillment_rate, fulfillment_date, fulfillment_slot)
+         SELECT ?, ?, ?, datetime('now', ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+          WHERE ${[...checks, ...discountGuard, ...slotGuard].join(' AND ')}
          ON CONFLICT(public_id) DO NOTHING
          RETURNING public_id`,
       )
@@ -443,8 +456,12 @@ export async function reserveInventory(
         discount?.code ?? null,
         billAddress ? JSON.stringify(billAddress) : null,
         ageConfirmedAt,
+        slot?.rate ?? null,
+        slot?.day ?? null,
+        slot?.range ?? null,
         ...checkValues,
         ...(discount ? [discount.id, discount.id, discount.id] : []),
+        ...(slot?.perSlot != null ? [...slotTakenBindings(slot), slot.perSlot] : []),
       );
     // Release 1 writes no claims, so the decrement results sit at a different
     // offset there. Index off the statements actually batched, never off the

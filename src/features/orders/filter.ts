@@ -8,6 +8,7 @@
 // table shows 3 rows while the pager offers 12 pages of them.
 
 import { t } from '../i18n/index.ts';
+import { addDays } from '../shipping/slots.ts';
 
 export interface OrderFilters {
   status: OrderStatusFilter | null;
@@ -15,7 +16,17 @@ export interface OrderFilters {
   method: string | null;
   /** Only orders still needing refund reconciliation. */
   review: boolean;
+  /** Orders by the day the buyer picked (ADR 0042): « À préparer demain ». */
+  slot: OrderSlotFilter | null;
 }
+
+export type OrderSlotFilter = 'today' | 'tomorrow' | 'upcoming';
+
+export const ORDER_SLOT_OPTIONS: { value: OrderSlotFilter; label: string }[] = [
+  { value: 'today', label: t('admin.orders.slot.today') },
+  { value: 'tomorrow', label: t('admin.orders.slot.tomorrow') },
+  { value: 'upcoming', label: t('admin.orders.slot.upcoming') },
+];
 
 export type OrderStatusFilter = 'paid' | 'partially_refunded' | 'refunded' | 'pending';
 
@@ -63,12 +74,13 @@ export function parseOrderFilters(params: URLSearchParams): OrderFilters {
       fulfillment === 'fulfilled' || fulfillment === 'unfulfilled' ? fulfillment : null,
     method: ORDER_METHOD_OPTIONS.some((o) => o.value === method) ? method : null,
     review: params.get('review') === '1',
+    slot: ORDER_SLOT_OPTIONS.find((o) => o.value === params.get('slot'))?.value ?? null,
   };
 }
 
 /** True when any filter is narrowing the list (drives the "clear" affordance). */
 export function hasOrderFilters(f: OrderFilters): boolean {
-  return f.status !== null || f.fulfillment !== null || f.method !== null || f.review;
+  return f.status !== null || f.fulfillment !== null || f.method !== null || f.review || f.slot !== null;
 }
 
 /** The filters as query params, for building sort/pagination links that keep them. */
@@ -78,14 +90,16 @@ export function orderFilterParams(f: OrderFilters): Record<string, string | unde
     fulfillment: f.fulfillment ?? undefined,
     method: f.method ?? undefined,
     review: f.review ? '1' : undefined,
+    slot: f.slot ?? undefined,
   };
 }
 
 /**
  * `WHERE …` (or an empty string) plus its bound values. Pass the same result to
- * both the list and the count.
+ * both the list and the count. `today` is the shop's day ('YYYY-MM-DD', in its
+ * time zone), which the slot filter is read from.
  */
-export function orderFilterClause(f: OrderFilters): { where: string; params: string[] } {
+export function orderFilterClause(f: OrderFilters, today: string): { where: string; params: string[] } {
   const parts: string[] = [];
   const params: string[] = [];
 
@@ -101,6 +115,14 @@ export function orderFilterClause(f: OrderFilters): { where: string; params: str
     params.push(f.method);
   }
   if (f.review) parts.push('refund_review_reason IS NOT NULL AND refund_reviewed_at IS NULL');
+  // On the slot's index (migration 0076), never the whole history.
+  if (f.slot === 'upcoming') {
+    parts.push('fulfillment_date >= ?');
+    params.push(today);
+  } else if (f.slot) {
+    parts.push('fulfillment_date = ?');
+    params.push(f.slot === 'today' ? today : addDays(today, 1));
+  }
 
   return {
     where: parts.length ? `WHERE ${parts.join(' AND ')}` : '',

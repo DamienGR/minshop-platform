@@ -40,11 +40,14 @@ import {
   allowedCountries,
   createConfigRatesCalculator,
   deliveryMethodOf,
+  zoneHasCalendars,
   zoneHasInstructions,
   zoneHasLocalRates,
   zoneOffersRelay,
   type ShippingOption,
 } from '../../features/shipping/calculator';
+import { judgeSlot, slotDays, slotWindow } from '../../features/shipping/slots';
+import { slotStillFree, takenSlots, type HeldSlot } from '../../features/shipping/slotStore';
 import { shippingFor } from '../../features/shipping/effective';
 import { shipmentWeightFor } from '../../features/shipping/lines';
 import { asksRecipientPhone, plausiblePhone } from '../../features/shipping/recipient';
@@ -370,6 +373,8 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
   // before paying (ticket #237): Stripe's page shows a rate's name, nothing under it.
   // And for a zone with a rate limited to postal codes (ticket #317): Stripe's
   // list is fixed before the address is known, /checkout quotes the address's code.
+  // And for a zone with a rate that has a calendar (ADR 0042): Stripe's page
+  // cannot ask a day and a slot, /checkout does.
   const cartCountry =
     String(form.get('country') ?? '').trim().toUpperCase() || allowedCountries(effectiveShipping)[0] || '*';
   const cardThroughCheckout =
@@ -378,7 +383,8 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
       boxtalConfigured(settings.configuredSecrets, vaultReady()) &&
       zoneOffersRelay(effectiveShipping, cartCountry)) ||
       zoneHasInstructions(effectiveShipping, cartCountry) ||
-      zoneHasLocalRates(effectiveShipping, cartCountry));
+      zoneHasLocalRates(effectiveShipping, cartCountry) ||
+      zoneHasCalendars(effectiveShipping, cartCountry));
   // A basket that ships nothing goes there too while the shop issues invoices
   // (ADR 0036), on the rails whose own page asks no billing address: /checkout
   // asks it, and places the order from that step. Stripe's page asks its own,
@@ -926,13 +932,15 @@ async function handleJsonCheckout(request: Request, url: URL): Promise<Response>
   const shippingOn = effectiveShipping.enabled && shipment.shippingRequired;
   // Stripe's hosted quote has no address yet, so a rate limited to postal
   // codes stays out of it (ticket #317); an in-app rail quotes its ship_to's.
+  // A rate with a calendar (ADR 0042) likewise: an in-app rail passes the slot
+  // as `fulfillment_slot`, Stripe's page has nowhere to ask it.
   const quoteFor = (country: string, postalCode?: string) =>
     shipCalc.quoteFor({
       subtotalCents,
       country,
       itemWeightGrams: shipment.itemWeightGrams,
       missingWeight: shipment.missingWeight,
-      ...(postalCode && { postalCode }),
+      ...(postalCode && { postalCode, slots: true }),
     });
   /** 422 with a reason an agent can act on, from the same quote the browser uses. */
   const productByRowId = new Map(lines.map((l) => [l.product.id, l.product]));
@@ -967,6 +975,15 @@ async function handleJsonCheckout(request: Request, url: URL): Promise<Response>
           error: 'This order is too heavy for the available shipping services.',
           reason: 'overweight',
           shipment_weight_grams: quote.shipmentWeightGrams,
+        },
+        422,
+      );
+    }
+    if (!postalCode && quote.omitted.some((o) => o.reason === 'calendar')) {
+      return cjson(
+        {
+          error: `Delivery to ${country.toUpperCase()} is booked on a day and slot, which Stripe checkout cannot ask: use an in-app method with "ship_to" and "fulfillment_slot".`,
+          reason: 'calendar',
         },
         422,
       );
@@ -1079,12 +1096,57 @@ async function handleJsonCheckout(request: Request, url: URL): Promise<Response>
             label: o.label,
             amount_cents: o.amountCents,
             ...(o.instructions && { instructions: o.instructions }),
+            ...(o.calendar && { fulfillment_slot_required: true }),
           })),
         },
         400,
       );
     }
   }
+
+  // A rate with a calendar needs its day and slot (ADR 0042), judged here
+  // against the places taken now, before any stock is held; the reservation
+  // counts the places again in the statement that takes the stock.
+  let heldSlot: HeldSlot | null = null;
+  if (chosen?.calendar) {
+    const calendar = chosen.calendar;
+    const clock = { now: Date.now(), timeZone: jsonSettings.timeZone ?? cfg.timeZone };
+    const window = slotWindow(calendar, clock);
+    const taken =
+      calendar.perSlot === null ? new Map<string, number>() : await takenSlots(env.DB, chosen.label, window.first, window.last);
+    const freeSlots = () =>
+      slotDays(calendar, { ...clock, taken })
+        .flatMap((d) => d.slots)
+        .filter((s) => !s.full)
+        .slice(0, 50)
+        .map((s) => s.key);
+    const posted = (body as { fulfillment_slot?: unknown }).fulfillment_slot;
+    if (typeof posted !== 'string' || !posted.trim()) {
+      return cjson(
+        {
+          error: `The rate "${chosen.label}" is booked on a day and slot: pass "fulfillment_slot" as "YYYY-MM-DD HH:MM-HH:MM".`,
+          reason: 'fulfillment_slot',
+          fulfillment_slots: freeSlots(),
+        },
+        400,
+      );
+    }
+    const judged = judgeSlot(calendar, posted.trim(), { ...clock, taken });
+    if (!judged.ok) {
+      return cjson(
+        {
+          error: `This slot cannot be booked (${judged.reason}).`,
+          reason: 'fulfillment_slot',
+          slot_refusal: judged.reason,
+          fulfillment_slots: freeSlots(),
+        },
+        judged.reason === 'full' ? 409 : 400,
+      );
+    }
+    heldSlot = { rate: chosen.label, day: judged.slot.day, range: judged.slot.range, perSlot: calendar.perSlot };
+  }
+  /** A reservation refused because its slot filled meanwhile, not its stock. */
+  const slotGone = async (): Promise<boolean> => heldSlot != null && !(await slotStillFree(env.DB, heldSlot));
 
   // A basket the code pays in full, on a rail that cannot take nothing.
   if (discount && !settlesNothingDue(method) && subtotalCents - discountCents + (chosen?.amountCents ?? 0) <= 0) {
@@ -1109,10 +1171,12 @@ async function handleJsonCheckout(request: Request, url: URL): Promise<Response>
       discount,
       null,
       ageConfirmedAt(jsonAge, jsonAgeGiven),
+      heldSlot,
     );
     if (!lnReserved) {
       await deleteGuestAccessIfUnsettled(env.DB, lnPublicId);
       if (await codeRefused()) return cjson({ error: t('discount.error.gone'), reason: 'discount_code' }, 409);
+      if (await slotGone()) return cjson({ error: 'This slot just filled up.', reason: 'fulfillment_slot', slot_refusal: 'full' }, 409);
       return cjson({ error: 'Some inventory just sold out. Refresh the catalog and retry.' }, 409);
     }
     try {
@@ -1218,10 +1282,12 @@ async function handleJsonCheckout(request: Request, url: URL): Promise<Response>
     discount,
     null,
     ageConfirmedAt(jsonAge, jsonAgeGiven),
+    heldSlot,
   );
   if (!reserved) {
     await deleteGuestAccessIfUnsettled(env.DB, publicId);
     if (await codeRefused()) return cjson({ error: t('discount.error.gone'), reason: 'discount_code' }, 409);
+    if (await slotGone()) return cjson({ error: 'This slot just filled up.', reason: 'fulfillment_slot', slot_refusal: 'full' }, 409);
     return cjson({ error: 'Some inventory just sold out. Refresh the catalog and retry.' }, 409);
   }
 

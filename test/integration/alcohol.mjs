@@ -217,8 +217,10 @@ try {
     const csv = await (await fetch('/admin/orders/export.csv', { headers: { cookie: session } })).text();
     const [header, row] = csv.trim().split('\r\n');
     const columns = header.split(',');
-    assert.equal(columns.at(-1), 'Age confirmed at');
-    assert.match(row.split(',').at(-1), MOMENT);
+    const at = columns.indexOf('Age confirmed at');
+    assert.ok(at > 0, 'no « Age confirmed at » column');
+    // Counted from the end: a quoted address earlier in the row may hold commas.
+    assert.match(row.split(',').at(at - columns.length), MOMENT);
   });
 
   await check('a home pointed at a product still carries the banner, and the product’s own address does not', async () => {

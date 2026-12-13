@@ -28,6 +28,17 @@ import {
   shippingInstructionsProblem,
 } from './instructions.ts';
 import { POSTAL_CODES_MAX, parsePostalCodeList, postalCodesText, validPostalCodes } from './postalCodes.ts';
+import {
+  CALENDAR_LIMITS,
+  WEEKDAYS,
+  calendarProblem,
+  closedDaysText,
+  dayHoursText,
+  parseClosedDays,
+  parseDayHours,
+  type CalendarProblem,
+  type RateCalendar,
+} from './calendar.ts';
 import { toMinorUnits } from '../../money.ts';
 import { currencyDecimals } from '../../money.ts';
 import { t } from '../i18n/index.ts';
@@ -38,11 +49,13 @@ export const SHIPPING_CONFIG_KEY = 'shipping_config';
  *  3 adds the pickup pricing mode. 4 adds the relay mode (ADR 0020). 5 adds a
  *  rate's own free-over threshold (ticket #220). 6 adds a rate's instructions
  *  for the buyer (ticket #237). 7 adds a rate's postal codes (ticket #317).
+ *  8 adds a rate's calendar (ADR 0042).
  *  Bumped so a rollback fails CLOSED on a document it cannot fully understand
  *  instead of silently dropping rates — or charging for one the merchant
  *  offered, or selling a pickup without saying where, or a local delivery to
- *  the whole country. The newest this core reads. */
-export const SHIPPING_SCHEMA_VERSION = 7;
+ *  the whole country, or a pickup on a day the shop is closed. The newest
+ *  this core reads. */
+export const SHIPPING_SCHEMA_VERSION = 8;
 
 /**
  * The version a save writes: the lowest that holds the document, from 4 up.
@@ -53,9 +66,12 @@ export const SHIPPING_SCHEMA_VERSION = 7;
  * stops at 5 (socle v0.9.2 and before), which would sell the rate without them.
  * And only a rate's postal codes close it to a core that stops at 6 (socle
  * v0.17.0 and before), which would offer the rate to every address of its zone.
+ * And only a rate's calendar closes it to a core that stops at 7 (socle
+ * v0.19.0 and before), which would sell the rate with no day and no slot.
  */
 export function shippingSchemaFor(config: Pick<RuntimeShippingConfig, 'zones'>): number {
   const rates = config.zones.flatMap((zone) => zone.rates);
+  if (rates.some((rate) => rate.calendar != null)) return 8;
   if (rates.some((rate) => (rate.postalCodes?.length ?? 0) > 0)) return 7;
   if (rates.some((rate) => Boolean(rate.instructions))) return 6;
   return rates.some((rate) => rate.freeOverCents != null) ? 5 : 4;
@@ -94,6 +110,9 @@ export interface RuntimeShippingRate {
   /** The codes or prefixes a home rate serves (schema 7). Written only when
    *  some are set. */
   postalCodes?: string[] | null;
+  /** The days and slots a pickup or a local delivery is had on (schema 8,
+   *  ADR 0042). Written only when set. */
+  calendar?: RateCalendar | null;
 }
 
 export interface RuntimeShippingZone {
@@ -137,8 +156,35 @@ export interface ShippingValidationError {
     | 'upTo'
     | 'offer'
     | 'instructions'
-    | 'postalCodes';
+    | 'postalCodes'
+    | 'calendar';
   message: string;
+}
+
+/** What the editor says about a calendar the validator refused. */
+export function calendarMessage(problem: CalendarProblem): string {
+  switch (problem) {
+    case 'lead':
+      return t('admin.shipping.error.calendarLead', { max: CALENDAR_LIMITS.leadHours });
+    case 'slot':
+      return t('admin.shipping.error.calendarSlot');
+    case 'hours':
+      return t('admin.shipping.error.calendarHours');
+    case 'noHours':
+      return t('admin.shipping.error.calendarNoHours');
+    case 'tooManySlots':
+      return t('admin.shipping.error.calendarTooManySlots', { max: CALENDAR_LIMITS.slotsPerDay });
+    case 'closed':
+      return t('admin.shipping.error.calendarClosed', { max: CALENDAR_LIMITS.closed });
+    case 'horizon':
+      return t('admin.shipping.error.calendarHorizon', { max: CALENDAR_LIMITS.horizonDays });
+    case 'leadPastHorizon':
+      return t('admin.shipping.error.calendarLeadPastHorizon');
+    case 'perSlot':
+      return t('admin.shipping.error.calendarPerSlot', { max: CALENDAR_LIMITS.perSlot });
+    default:
+      return t('admin.shipping.stored.rate');
+  }
 }
 
 // ── Validation ───────────────────────────────────────────────────────────────
@@ -435,6 +481,22 @@ export function validateShippingDocument(doc: RuntimeShippingConfig): ShippingVa
         }
       }
 
+      const calendar = rate?.calendar;
+      if (calendar != null) {
+        const problem = calendarProblem(calendar);
+        const local =
+          rate?.pricing?.type === 'pickup' ||
+          ((rate?.pricing?.type === 'flat' || rate?.pricing?.type === 'weight') &&
+            Array.isArray(rate?.postalCodes) && rate.postalCodes.length > 0);
+        if (problem) {
+          errors.push({ zoneIndex, rateIndex, field: 'calendar', message: calendarMessage(problem) });
+        } else if (!local) {
+          // A day and a slot are a pickup's or a local delivery's (ADR 0042):
+          // a carrier does not come when the buyer asks.
+          errors.push({ zoneIndex, rateIndex, field: 'calendar', message: t('admin.shipping.error.calendarMode') });
+        }
+      }
+
       let pricing: RatePricing | undefined = rate?.pricing;
       if (pricing?.type === 'relay') {
         if (typeof pricing.offer !== 'string' || !RELAY_OFFER_CODE.test(pricing.offer)) {
@@ -559,6 +621,12 @@ export function parseRuntimeShippingConfig(
         if (postalCodes != null && (doc.schema < 7 || !Array.isArray(postalCodes))) {
           return { status: 'invalid', raw, error: t('admin.shipping.stored.rate') };
         }
+        // A calendar is version 8's: a core that ignored it would sell the
+        // rate with no day and no slot.
+        const calendar = (rate as RuntimeShippingRate).calendar;
+        if (calendar != null && (doc.schema < 8 || typeof calendar !== 'object')) {
+          return { status: 'invalid', raw, error: t('admin.shipping.stored.rate') };
+        }
       }
     }
   } else if (typeof doc.enabled !== 'boolean') {
@@ -591,6 +659,8 @@ export function parseRuntimeShippingConfig(
           // Kept as stored, for the validator below to judge each code.
           ...((doc.schema as number) >= 7 &&
             Array.isArray(rate?.postalCodes) && { postalCodes: rate.postalCodes }),
+          ...((doc.schema as number) >= 8 &&
+            rate?.calendar != null && typeof rate.calendar === 'object' && { calendar: rate.calendar }),
         };
       }),
       freeOverCents: typeof zone?.freeOverCents === 'number' ? zone.freeOverCents : null,
@@ -641,6 +711,7 @@ export function validateBuildTimeShipping(cfg: ShippingConfig): string | null {
               ...(rate.freeOverCents != null && { freeOverCents: rate.freeOverCents }),
               ...(rate.instructions != null && { instructions: rate.instructions }),
               ...(rate.postalCodes != null && { postalCodes: [...rate.postalCodes] }),
+              ...(rate.calendar != null && { calendar: rate.calendar }),
             }
           : { label: rate.label, pricing: { type: 'flat' as const, amountCents: rate.amountCents } },
       ),
@@ -858,6 +929,44 @@ export interface ShippingFormRate {
   /** « Codes postaux desservis » (ticket #317), as typed; blank = the whole
    *  zone. Only on a home rate, flat or by weight. */
   postalCodesValue: string;
+  /** « Faire choisir un jour et un créneau » (ADR 0042), and its fields as
+   *  typed. Kept while unticked, so the merchant can switch it back on. */
+  calendarOn: boolean;
+  calendar: ShippingFormCalendar;
+}
+
+export interface ShippingFormCalendar {
+  leadValue: string;
+  slotValue: string;
+  /** Monday first, one text per day: « 8h-12h30, 14h-19h ». */
+  weekValues: string[];
+  closedValue: string;
+  horizonValue: string;
+  perSlotValue: string;
+}
+
+/** The fields a rate's calendar starts from. */
+export function blankFormCalendar(): ShippingFormCalendar {
+  return {
+    leadValue: '24',
+    slotValue: '60',
+    weekValues: Array.from({ length: WEEKDAYS }, () => ''),
+    closedValue: '',
+    horizonValue: '14',
+    perSlotValue: '',
+  };
+}
+
+function calendarToForm(calendar: RateCalendar | null | undefined): ShippingFormCalendar {
+  if (!calendar) return blankFormCalendar();
+  return {
+    leadValue: String(calendar.leadHours),
+    slotValue: String(calendar.slotMinutes),
+    weekValues: Array.from({ length: WEEKDAYS }, (_, day) => dayHoursText(calendar.week[day] ?? [])),
+    closedValue: closedDaysText(calendar.closed),
+    horizonValue: String(calendar.horizonDays),
+    perSlotValue: calendar.perSlot == null ? '' : String(calendar.perSlot),
+  };
 }
 
 /** Whether a form rate is priced by weight bands, a relay rate's own included. */
@@ -920,6 +1029,8 @@ function rateToForm(
     freeOverValue: rate.freeOverCents == null ? '' : amountToValue(rate.freeOverCents, currency),
     instructionsValue: rate.instructions ?? '',
     postalCodesValue: postalCodesText(rate.postalCodes),
+    calendarOn: rate.calendar != null,
+    calendar: calendarToForm(rate.calendar),
     bands:
       price.type === 'weight'
         ? price.bands.map((band) => ({
@@ -1172,6 +1283,16 @@ export function parseShippingForm(
       }
       const postalCodes = 'codes' in postal ? postal.codes : [];
 
+      // A relay rate shows no calendar: its point keeps its own hours.
+      const calendarForm = readFormCalendar(form, `${ratePrefix}[calendar]`);
+      const calendarOn = mode !== 'relay' && form.get(`${ratePrefix}[calendar][on]`) != null;
+      let calendar: RateCalendar | null = null;
+      if (calendarOn) {
+        const read = formCalendar(calendarForm);
+        if ('error' in read) errors.push({ zoneIndex, rateIndex, field: 'calendar', message: read.error });
+        else calendar = read.calendar;
+      }
+
       rates.push({
         token: rateToken,
         label,
@@ -1183,6 +1304,8 @@ export function parseShippingForm(
         freeOverValue,
         instructionsValue,
         postalCodesValue,
+        calendarOn,
+        calendar: calendarForm,
       });
       const price = byWeight
         ? ({ type: 'weight', bands: documentBands } as const)
@@ -1198,6 +1321,7 @@ export function parseShippingForm(
         ...(rateFreeOverCents != null && { freeOverCents: rateFreeOverCents }),
         ...(instructions && { instructions }),
         ...(postalCodes.length > 0 && { postalCodes }),
+        ...(calendar && { calendar }),
       });
     });
 
@@ -1229,6 +1353,57 @@ export function parseShippingForm(
     document,
     revision: Number.isSafeInteger(revision) ? revision : 0,
     errors,
+  };
+}
+
+function readFormCalendar(form: FormLike, prefix: string): ShippingFormCalendar {
+  return {
+    leadValue: str(form, `${prefix}[lead]`),
+    slotValue: str(form, `${prefix}[slot]`),
+    weekValues: Array.from({ length: WEEKDAYS }, (_, day) => str(form, `${prefix}[day${day}]`)),
+    closedValue: str(form, `${prefix}[closed]`),
+    horizonValue: str(form, `${prefix}[horizon]`),
+    perSlotValue: str(form, `${prefix}[per_slot]`),
+  };
+}
+
+const WEEKDAY_KEYS = [
+  'admin.shipping.calendar.day0',
+  'admin.shipping.calendar.day1',
+  'admin.shipping.calendar.day2',
+  'admin.shipping.calendar.day3',
+  'admin.shipping.calendar.day4',
+  'admin.shipping.calendar.day5',
+  'admin.shipping.calendar.day6',
+] as const;
+
+/** A weekday's name in the editor, Monday first. */
+export function weekdayName(day: number): string {
+  return t(WEEKDAY_KEYS[day] ?? WEEKDAY_KEYS[0]);
+}
+
+/** The calendar the editor's fields describe; the limits are the validator's. */
+function formCalendar(value: ShippingFormCalendar): { calendar: RateCalendar } | { error: string } {
+  const whole = (text: string) => (/^\d+$/.test(text) ? Number(text) : Number.NaN);
+  const week: string[][] = [];
+  for (let day = 0; day < WEEKDAYS; day += 1) {
+    const hours = parseDayHours(value.weekValues[day] ?? '');
+    if ('error' in hours) {
+      return { error: t('admin.shipping.error.calendarDay', { jour: weekdayName(day), texte: hours.error }) };
+    }
+    week.push(hours.ranges);
+  }
+  const closed = parseClosedDays(value.closedValue);
+  if ('error' in closed) return { error: t('admin.shipping.error.calendarClosedDay', { texte: closed.error }) };
+  return {
+    calendar: {
+      leadHours: whole(value.leadValue),
+      slotMinutes: whole(value.slotValue),
+      week,
+      closed: closed.days,
+      horizonDays: whole(value.horizonValue),
+      perSlot: value.perSlotValue === '' ? null : whole(value.perSlotValue),
+    },
   };
 }
 

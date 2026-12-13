@@ -6,6 +6,7 @@ import { getConfig, toMajorUnits, currencyDecimals } from '../../../config';
 import { orderReference } from '../../../features/orders/number';
 import { orderRelayPoint, relayPointLines } from '../../../features/shipping/relay.ts';
 import { orderVatExemption } from '../../../features/legal/vat.ts';
+import { calendarDate } from '../../../features/i18n/format.ts';
 
 export const prerender = false;
 
@@ -25,10 +26,11 @@ const deliveryCells = (o: Order): string[] => {
 };
 
 // GET /admin/orders/export.csv — download all orders as CSV.
-export const GET: APIRoute = async ({ url }) => {
+export const GET: APIRoute = async ({ url, locals }) => {
   // Parsed with the same helpers the list page uses, so "Export these" returns
   // exactly the rows the merchant was looking at.
-  const filter = orderFilterClause(parseOrderFilters(url.searchParams));
+  const timeZone = locals.settings?.timeZone ?? getConfig().timeZone;
+  const filter = orderFilterClause(parseOrderFilters(url.searchParams), calendarDate(new Date(), timeZone));
   const orders = await listOrders(env.DB, 100_000, 'created_at DESC', 0, filter);
   const onCfg = getConfig().orderNumber;
 
@@ -63,6 +65,9 @@ export const GET: APIRoute = async ({ url }) => {
     // When the buyer certified being of age, on a shop that sells alcohol
     // (ADR 0039): the proof the order was asked for it. Empty otherwise.
     'Age confirmed at',
+    // The day and slot the buyer picked for a pickup or a local delivery
+    // (ADR 0042), in the shop's time zone: 'YYYY-MM-DD', 'HH:MM-HH:MM'.
+    'Fulfillment date', 'Fulfillment slot',
   ];
   const invoiced = new Map(
     ((
@@ -110,6 +115,8 @@ export const GET: APIRoute = async ({ url }) => {
     orderVatExemption(o) ?? '',
     invoiced.get(o.id) ?? '',
     o.age_confirmed_at ?? '',
+    o.fulfillment_date ?? '',
+    o.fulfillment_slot ?? '',
   ]);
 
   const csv = [header, ...rows].map((r) => r.map(esc).join(',')).join('\r\n') + '\r\n';

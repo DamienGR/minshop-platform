@@ -39,6 +39,9 @@ const order = (over: Partial<Order> = {}): Order =>
     buyer_comment: null,
     vat_exemption: null,
     age_confirmed_at: null,
+    fulfillment_date: null,
+    fulfillment_slot: null,
+    fulfillment_rate: null,
     created_at: '2026-11-16',
     ...over,
   }) as Order;

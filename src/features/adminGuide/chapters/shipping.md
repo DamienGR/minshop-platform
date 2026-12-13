@@ -63,6 +63,24 @@ Gardez un autre tarif dans la zone pour les adresses plus lointaines. Sinon, une
 
 Une zone dont un tarif se limite à des codes postaux fait passer le paiement par carte par votre boutique, comme un point relais : l’acheteur saisit son adresse avant de payer, et elle arrive telle quelle sur la commande.
 
+### Faire choisir un jour et un créneau
+
+Un retrait ou une livraison locale peut demander à l’acheteur quand il veut sa commande : « jeudi 24 décembre, de 10 h à 11 h ». Il choisit un créneau libre avant de payer, et la commande le garde.
+
+1. Sous un tarif **Retrait sur place**, ou un tarif à domicile limité à des **Codes postaux desservis**, cochez **Faire choisir un jour et un créneau**.
+2. Indiquez le **Délai de préparation (heures)** : 24 laisse une journée entre la commande et le premier créneau.
+3. Choisissez la **Durée d’un créneau** : une heure, une demi-heure…
+4. Tapez vos horaires jour par jour, une ou plusieurs plages séparées par des virgules : « 8h-12h30, 14h-19h ». Un jour laissé vide est fermé. Chaque plage est découpée en créneaux entiers de la durée choisie.
+5. Ajoutez vos **Jours de fermeture** si besoin (« 25/12/2026, 01/01/2027 »), et jusqu’à combien de jours à l’avance on peut commander.
+6. Pour limiter le nombre de commandes par créneau, indiquez-le. Laissé vide, un créneau n’est jamais complet.
+7. Cliquez sur **Enregistrer la livraison**.
+
+Les heures sont celles de la boutique, à son fuseau horaire (**Réglages**). Un créneau complet reste affiché, marqué « complet », sans pouvoir être choisi ; une commande remboursée rend sa place. Un virement pas encore reçu garde la sienne, le temps de son délai.
+
+Un transporteur ou un point relais ne passe pas à l’heure choisie : seuls un retrait et une livraison locale font choisir un créneau.
+
+Une zone dont un tarif fait choisir un créneau fait passer le paiement par carte par votre boutique : l’acheteur choisit son créneau avant Stripe.
+
 ### Le poids de l’emballage
 
 **Poids de l’emballage** : le carton et le calage. Il s’ajoute une fois par commande au poids des articles.

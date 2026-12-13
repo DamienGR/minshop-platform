@@ -19,6 +19,7 @@ import {
   listOrderDocuments,
 } from '../../src/features/invoices/db.ts';
 import { archivePendingInvoices, orderInvoiceAttachment } from '../../src/features/invoices/files.ts';
+import { slotStillFree, takenSlots } from '../../src/features/shipping/slotStore.ts';
 import { parseCsvRecords } from '../../shopctl/src/catalog/csv.mjs';
 import { buildCatalogue } from '../../shopctl/src/catalog/contract.mjs';
 import { resolveCatalogueImages } from '../../shopctl/src/catalog/media.mjs';
@@ -214,6 +215,29 @@ try {
   }
   console.log(`  ✓ discount uses: ${counted} / ${held} / ${checked} / ${codesListed} rows (a scan would be ${2 * ORDERS})`);
 
+  // ── A slot's places (ADR 0042): its own orders and holds, not the history ──
+  await raw
+    .prepare(
+      `UPDATE orders SET fulfillment_rate = 'Retrait', fulfillment_date = '2026-12-24', fulfillment_slot = '10:00-11:00'
+        WHERE id IN (5, 50, 500)`,
+    )
+    .run();
+  await raw
+    .prepare(
+      `UPDATE checkout_reservations SET fulfillment_rate = 'Retrait', fulfillment_date = '2026-12-24', fulfillment_slot = '10:00-11:00', status = 'active'
+        WHERE public_id = 'ord_h000000009'`,
+    )
+    .run();
+  const slot = { rate: 'Retrait', day: '2026-12-24', range: '10:00-11:00', perSlot: 4 };
+  assert.equal(await slotStillFree(db, slot), false);
+  const slotHeld = take();
+  const week = await takenSlots(db, 'Retrait', '2026-12-20', '2027-01-03');
+  const weekRead = take();
+  assert.deepEqual([...week], [['2026-12-24 10:00-11:00', 4]]);
+  for (const [what, n] of [['places', slotHeld], ['window', weekRead]]) {
+    assert.ok(n < 20, `a slot's ${what} reads ${n} rows, not every order and reservation (${2 * ORDERS})`);
+  }
+  console.log(`  ✓ slot places: ${slotHeld} / ${weekRead} rows (a scan would be ${2 * ORDERS})`);
   // ── Invoices (ADR 0036): one per order, all archived but the last two ──
   await raw
     .prepare(

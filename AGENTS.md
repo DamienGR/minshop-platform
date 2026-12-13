@@ -218,6 +218,8 @@ src/
                lightning/  backend (port) · phoenixd · lnbits · index · rate · pending
     shipping/  calculator (zones + ShippingCalculator port) · provider (label, relay-point, quote ports)
                postalCodes (a rate's codes or prefixes, local delivery; pure; ticket #317)
+               calendar (a rate's hours, lead, quota; pure) · slots (the days and slots, a slot judged; pure)
+               slotStore (a slot's places counted in D1; ADR 0042)
                recipient (the phone checkout asks once Boxtal buys the labels)
                relay (the point /checkout lists: cached search, served-code check, snapshot)
                labels (Shippo, disabled: ADR 0020) · labelStore (label state machine)
@@ -541,7 +543,11 @@ today's config.
   reservation (`ship_address`). A home rate limited to postal codes
   (`postalCodes`, ticket #317) is quoted only to a caller that passes the
   address's `postalCode`, and takes the card through /checkout the same way
-  (`zoneHasLocalRates`).
+  (`zoneHasLocalRates`). A pickup or local rate with a `calendar` (ADR 0042)
+  is quoted only to a caller that passes `slots`, which then asks a day and
+  slot (`fulfillment_slot`) and hands `reserveInventory` a `HeldSlot`: the
+  places are counted in the statement that takes the stock, never kept in a
+  counter (`zoneHasCalendars` sends the card through /checkout).
 - **A migration:** `npx wrangler d1 migrations create minshop-db <name>` → edit →
   `npm run db:migrate` (local). A deployed environment is migrated by
   `shopctl deploy`, which backs production up first — never migrate it by hand.

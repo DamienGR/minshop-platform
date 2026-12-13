@@ -42,6 +42,17 @@ import {
   servedPoint,
   type RelayPoint,
 } from '../features/shipping/relay';
+import {
+  dayLabel,
+  hasFreeSlot,
+  judgeSlot,
+  rangeLabel,
+  slotDays,
+  slotWindow,
+  type SlotDay,
+  type SlotRefusal,
+} from '../features/shipping/slots';
+import { slotStillFree, takenSlots, type HeldSlot } from '../features/shipping/slotStore';
 import { boxtalConfigured } from '../features/settings/availability';
 import { vaultReady } from '../features/secrets/store';
 import { getLightningBackend } from '../features/payments/lightning';
@@ -63,7 +74,7 @@ import { reservationItems } from '../features/orders/reservationItems.ts';
 import { purgeStockProductCache } from '../features/cache/purge';
 import { paymentRailAction } from '../features/payments/labels';
 import { holdSeconds } from '../features/payments/bankTransfer';
-import { t, tn, formatNumber } from '../features/i18n';
+import { t, tn, formatNumber, type MessageKey } from '../features/i18n';
 import Rich from '../features/i18n/Rich.astro';
 import { consentFor, isAcceptance, readTermsGate } from '../features/legal/terms';
 import { vatTerms } from '../features/legal/vat';
@@ -350,7 +361,7 @@ const addr = {
   phone: askPhone ? fld('phone') || (prefill?.phone ?? '') : '',
 };
 
-let stage: 'address' | 'shipping' | 'relay' = 'address';
+let stage: 'address' | 'shipping' | 'relay' | 'slot' = 'address';
 let options: ShippingOption[] = [];
 const errors: string[] = [];
 // The points each relay option can be delivered to, by option label: the list
@@ -358,6 +369,27 @@ const errors: string[] = [];
 const relayPoints = new Map<string, PickupPoint[]>();
 // The relay option awaiting its point, while stage is 'relay'.
 let relayOption: ShippingOption | null = null;
+// The option with a calendar awaiting its day and slot, while stage is 'slot'
+// (ADR 0042), and the days it offers, the places taken counted now.
+let slotOption: ShippingOption | null = null;
+let slotChoices: SlotDay[] = [];
+const shopTimeZone = Astro.locals.settings.timeZone ?? cfg.timeZone;
+const SLOT_ERRORS: Record<SlotRefusal, MessageKey> = {
+  unknown: 'checkout.error.slot.unknown',
+  past: 'checkout.error.slot.past',
+  closed: 'checkout.error.slot.closed',
+  full: 'checkout.error.slot.full',
+};
+/** The slots an option's calendar offers now, the places taken read from D1. */
+async function slotsNow(option: ShippingOption): Promise<{ days: SlotDay[]; taken: Map<string, number> }> {
+  const calendar = option.calendar!;
+  const clock = { now: Date.now(), timeZone: shopTimeZone };
+  const window = slotWindow(calendar, clock);
+  // Without a limit nothing is counted: a slot is never full.
+  const taken =
+    calendar.perSlot === null ? new Map<string, number>() : await takenSlots(env.DB, option.label, window.first, window.last);
+  return { days: slotDays(calendar, { ...clock, taken }), taken };
+}
 // Back from the point step to the rates: the rate is chosen again.
 const changingRate = isSubmit && fld('change_rate') !== '';
 
@@ -371,6 +403,7 @@ async function placeOrder(
   chosen: ShippingOption | null,
   relayPoint: RelayPoint | null,
   weightGrams: number | null,
+  slot: HeldSlot | null = null,
 ): Promise<string | null> {
   // Finalize: mint the invoice for subtotal + the chosen shipping (none for a
   // basket billed here that ships nothing). Claim the order's public identity + guest credential BEFORE the
@@ -418,11 +451,22 @@ async function placeOrder(
     discount,
     billAddress,
     ageConfirmedAt(age, ageGiven),
+    slot,
   );
   if (!reserved) {
     await deleteGuestAccessIfUnsettled(env.DB, publicId);
     const codeGone = discount != null && !(await discountStillHolds(env.DB, discount.id));
-    errors.push(t(codeGone ? 'discount.error.gone' : 'checkout.error.stockGone'));
+    // The last place of the slot went to another buyer meanwhile: the slots
+    // are listed again, counted afresh (ADR 0042).
+    const slotGone = !codeGone && slot != null && !(await slotStillFree(env.DB, slot));
+    if (slotGone && chosen?.calendar) {
+      errors.push(t('checkout.error.slot.full'));
+      stage = 'slot';
+      slotOption = chosen;
+      slotChoices = (await slotsNow(chosen)).days;
+    } else {
+      errors.push(t(codeGone ? 'discount.error.gone' : 'checkout.error.stockGone'));
+    }
   } else {
     const itemsJson = JSON.stringify(
       lines.map((l) => ({ id: l.product.id, v: l.variantId, q: l.qty, n: l.name, p: l.unitPriceCents })),
@@ -556,8 +600,19 @@ if (submitted) {
       // A rate limited to postal codes is quoted to this address alone, and
       // the final post quotes it again: a forged choice is not in `options`.
       postalCode: addr.postal,
+      // The one surface that asks a day and a slot (ADR 0042).
+      slots: true,
     });
     options = quote.options;
+    // A rate with a calendar stays on offer only while one of its slots is
+    // free: a full week takes it out of the choice instead of a dead end.
+    const fullCalendars = new Set<string>();
+    for (const o of options) {
+      if (!o.calendar) continue;
+      const { taken } = await slotsNow(o);
+      if (!hasFreeSlot(o.calendar, { now: Date.now(), timeZone: shopTimeZone, taken })) fullCalendars.add(o.label);
+    }
+    options = options.filter((o) => !fullCalendars.has(o.label));
     // A relay rate stays on offer only where its search returns a point: a
     // Boxtal outage or a postcode no network serves takes the rate out of the
     // choice instead of blocking the order (ADR 0020). Cached per offer and
@@ -592,6 +647,8 @@ if (submitted) {
     options = options.filter((o) => o.relayOffer === undefined || relayPoints.has(o.label));
     if (options.length === 0 && relayDropped) {
       errors.push(t('checkout.error.noRelayPoint'));
+    } else if (options.length === 0 && fullCalendars.size > 0) {
+      errors.push(t('checkout.error.slot.none'));
     } else if (options.length === 0) {
       // Distinguish "we don't ship there" from "we can't price this basket", so the
       // shopper is told something they can act on.
@@ -660,12 +717,33 @@ if (submitted) {
             if (posted) errors.push(t('checkout.error.relayPointGone'));
           }
         }
+        // A rate with a calendar needs its day and slot (ADR 0042), judged
+        // here against the places taken now; the reservation judges the
+        // places again in the statement that takes the stock.
+        let heldSlot: HeldSlot | null = null;
+        if (chosen?.calendar) {
+          const now = await slotsNow(chosen);
+          const firstFree = now.days.flatMap((d) => d.slots).find((s) => !s.full)?.key ?? '';
+          const posted = fld('fulfillment_slot') || (rail === 'demo' ? firstFree : '');
+          const judged = posted
+            ? judgeSlot(chosen.calendar, posted, { now: Date.now(), timeZone: shopTimeZone, taken: now.taken })
+            : null;
+          if (judged?.ok) {
+            heldSlot = { rate: chosen.label, day: judged.slot.day, range: judged.slot.range, perSlot: chosen.calendar.perSlot };
+          } else {
+            stage = 'slot';
+            slotOption = chosen;
+            slotChoices = now.days;
+            if (judged) errors.push(t(SLOT_ERRORS[judged.reason]));
+            else if (fld('slot_step')) errors.push(t('checkout.error.slot.unknown'));
+          }
+        }
         if (!chosen) {
           errors.push(t('checkout.error.noShippingOption'));
-        } else if (stage === 'relay') {
-          // The point step renders below; nothing is reserved yet.
+        } else if (stage === 'relay' || stage === 'slot') {
+          // The point or slot step renders below; nothing is reserved yet.
         } else {
-          const url = await placeOrder(chosen, relayPoint, quote.shipmentWeightGrams ?? null);
+          const url = await placeOrder(chosen, relayPoint, quote.shipmentWeightGrams ?? null, heldSlot);
           if (url) return Astro.redirect(url, 303);
         }
       }
@@ -675,6 +753,14 @@ if (submitted) {
 
 const showShipping = stage === 'shipping';
 const showRelay = stage === 'relay' && relayOption !== null;
+const showSlot = stage === 'slot' && slotOption !== null;
+// The option a point or slot step continues with.
+const stepOption = showRelay ? relayOption : showSlot ? slotOption : null;
+// The slot a return to the step keeps picked, while it is still offered.
+const postedSlot = fld('fulfillment_slot');
+const checkedSlot = slotChoices.some((d) => d.slots.some((s) => s.key === postedSlot && !s.full)) ? postedSlot : '';
+// The first days are open; the rest fold, so a long horizon stays short.
+const SLOT_DAYS_OPEN = 3;
 const hasErrors = errors.length > 0;
 // The rate a return from the point step keeps selected.
 const preferredLabel = fld('shipping_label');
@@ -747,7 +833,7 @@ const distanceLabel = (meters: number | null): string | null =>
     }
 
     {
-      showRelay && relayOption ? (
+      stepOption ? (
         <form method="POST" action="/checkout" class="space-y-4">
           <input type="hidden" name="method" value={rail} />
           <input type="hidden" name="product_id" value={carry} />
@@ -772,7 +858,8 @@ const distanceLabel = (meters: number | null): string | null =>
           {carriedBill.map((f) => (
             <input type="hidden" name={f.name} value={f.value} />
           ))}
-          <input type="hidden" name="shipping_label" value={relayOption.label} />
+          <input type="hidden" name="shipping_label" value={stepOption.label} />
+          {showSlot && <input type="hidden" name="slot_step" value="1" />}
 
           <div class="rounded-lg border border-line bg-surface p-4 text-sm">
             <div class="mb-1 font-medium">{t('checkout.shipTo')}</div>
@@ -791,11 +878,11 @@ const distanceLabel = (meters: number | null): string | null =>
               )}
               <div>
                 {t('checkout.relay.rateChosen', {
-                  tarif: relayOption.label,
+                  tarif: stepOption.label,
                   montant:
-                    relayOption.amountCents === 0
+                    stepOption.amountCents === 0
                       ? t('checkout.shippingFree')
-                      : formatPrice(relayOption.amountCents, currency),
+                      : formatPrice(stepOption.amountCents, currency),
                 })}
               </div>
             </div>
@@ -821,6 +908,31 @@ const distanceLabel = (meters: number | null): string | null =>
             )}
           </div>
 
+          {showSlot && (
+            <fieldset class="space-y-2" data-slot-step>
+              <legend class="mb-1 text-sm font-medium">
+                {stepOption.pickup ? t('checkout.slot.choosePickup') : t('checkout.slot.chooseDelivery')}
+              </legend>
+              <p class="text-xs text-faint">{t('checkout.slot.intro')}</p>
+              {slotChoices.map((day, d) => (
+                <details class="rounded-lg border border-line bg-surface p-3 text-sm" open={d < SLOT_DAYS_OPEN || day.slots.some((s) => s.key === checkedSlot)}>
+                  <summary class="cursor-pointer font-medium first-letter:uppercase">{dayLabel(day.day, false)}</summary>
+                  <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {day.slots.map((slot) => (
+                      <label class={`flex items-center gap-2 rounded-md border border-line px-2 py-1.5 has-[:checked]:border-brand ${slot.full ? 'text-faint' : 'cursor-pointer'}`}>
+                        <input type="radio" name="fulfillment_slot" value={slot.key} disabled={slot.full} checked={slot.key === checkedSlot} required />
+                        <span>
+                          {rangeLabel(slot.range)}
+                          {slot.full && <span class="ml-1 text-xs">({t('checkout.slot.full')})</span>}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </details>
+              ))}
+            </fieldset>
+          )}
+          {showRelay && (
           <fieldset class="space-y-2">
             <legend class="mb-1 text-sm font-medium">{t('checkout.relay.choose')}</legend>
             <p class="text-xs text-faint">{t('checkout.relay.near', { lieu: `${addr.postal} ${addr.city}` })}</p>
@@ -859,6 +971,7 @@ const distanceLabel = (meters: number | null): string | null =>
               </label>
             ))}
           </fieldset>
+          )}
 
           {
             terms.required && (
@@ -981,6 +1094,7 @@ const distanceLabel = (meters: number | null): string | null =>
                         {o.relayOffer !== undefined && (
                           <span class="block text-xs text-faint">{t('checkout.relay.rateHint')}</span>
                         )}
+                        {o.calendar && <span class="block text-xs text-faint">{t('checkout.slot.rateHint')}</span>}
                       </span>
                     </span>
                     <span class="text-muted">
@@ -1004,6 +1118,7 @@ const distanceLabel = (meters: number | null): string | null =>
                       {o.relayOffer !== undefined && (
                         <span class="block text-xs text-faint">{t('checkout.relay.rateHint')}</span>
                       )}
+                      {o.calendar && <span class="block text-xs text-faint">{t('checkout.slot.rateHint')}</span>}
                     </span>
                   </span>
                   <span class="text-muted">
@@ -1042,9 +1157,12 @@ const distanceLabel = (meters: number | null): string | null =>
             type="submit"
             class="w-full rounded-md bg-brand px-4 py-2.5 font-medium text-on-brand hover:bg-brand-hover"
           >
-            {/* A relay rate leads to the point step, not to the payment: without
-                JavaScript the button cannot follow the radio, so it names neither. */}
-            {options.some((o) => o.relayOffer !== undefined) ? t('checkout.relay.next') : paymentRailAction(rail)} →
+            {/* A relay rate leads to the point step, a rate with a calendar to
+                the slot step, not to the payment: without JavaScript the button
+                cannot follow the radio, so it names neither. */}
+            {options.some((o) => o.relayOffer !== undefined || o.calendar)
+              ? t('checkout.relay.next')
+              : paymentRailAction(rail)} →
           </button>
         </form>
       ) : (

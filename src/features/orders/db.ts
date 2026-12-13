@@ -1,4 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types';
+import { orderSlotSentence } from '../shipping/slots.ts';
 import {
   visibleStockChanged,
   type StockTransitionPurger,
@@ -90,6 +91,12 @@ export interface Order {
   /** When the buyer certified being of age, UTC "YYYY-MM-DD HH:MM:SS", on a
    *  shop that sells alcohol (ADR 0039); null when nothing was asked. */
   age_confirmed_at: string | null;
+  /** The day and slot the buyer picked (ADR 0042, migration 0076):
+   *  'YYYY-MM-DD' and 'HH:MM-HH:MM' in the shop's time zone, and the label of
+   *  the rate whose calendar they are. Null for an order without. */
+  fulfillment_date: string | null;
+  fulfillment_slot: string | null;
+  fulfillment_rate: string | null;
   created_at: string;
 }
 
@@ -569,11 +576,12 @@ export async function recordPaidOrder(
   // settles from the pending row's own item list, which never carries it. And
   // so does the comment they left on the order (ADR 0028), for every rail,
   // and the discount code they applied (ADR 0033), whose uses the order then
-  // counts in place of the reservation.
+  // counts in place of the reservation, and the day and slot they picked
+  // (ADR 0042), whose place the order counts the same way.
   const carried = o.reservationId
     ? await db
         .prepare(
-          'SELECT terms_version, terms_accepted_at, vat_rate_bps, vat_exemption, relay_point, ship_address, bill_address, customization, buyer_comment, discount_code_id, discount_code, age_confirmed_at FROM checkout_reservations WHERE public_id = ?',
+          'SELECT terms_version, terms_accepted_at, vat_rate_bps, vat_exemption, relay_point, ship_address, bill_address, customization, buyer_comment, discount_code_id, discount_code, age_confirmed_at, fulfillment_rate, fulfillment_date, fulfillment_slot FROM checkout_reservations WHERE public_id = ?',
         )
         .bind(o.reservationId)
         .first<{
@@ -589,6 +597,9 @@ export async function recordPaidOrder(
           buyer_comment: string | null;
           discount_code_id: number | null;
           discount_code: string | null;
+          fulfillment_rate: string | null;
+          fulfillment_date: string | null;
+          fulfillment_slot: string | null;
         }>()
     : null;
   const orderValues = [
@@ -628,18 +639,21 @@ export async function recordPaidOrder(
     carried?.discount_code ?? null,
     // The buyer certified being of age (ADR 0039), on a shop that sells alcohol.
     carried?.age_confirmed_at ?? null,
+    carried?.fulfillment_rate ?? null,
+    carried?.fulfillment_date ?? null,
+    carried?.fulfillment_slot ?? null,
   ] as const;
   // The billing address: the one the buyer typed at /checkout, carried by the
   // reservation, or the one Stripe's page collected. Neither, and the invoice
   // takes the delivery address.
   const billAddress = carried?.bill_address ?? (o.billingAddress ? JSON.stringify(o.billingAddress) : null);
   const orderColumns =
-    'provider_session_id, public_id, email, amount_total_cents, shipping_cents, shipping_label, shipping_instructions, shipping_weight_grams, delivery_method, discount_cents, tax_cents, currency, ship_address, status, payment_method, settlement_token, provider_payment_id, terms_version, terms_accepted_at, vat_rate_bps, vat_amount_cents, vat_exemption, relay_point, buyer_comment, discount_code_id, discount_code, age_confirmed_at, bill_address';
+    'provider_session_id, public_id, email, amount_total_cents, shipping_cents, shipping_label, shipping_instructions, shipping_weight_grams, delivery_method, discount_cents, tax_cents, currency, ship_address, status, payment_method, settlement_token, provider_payment_id, terms_version, terms_accepted_at, vat_rate_bps, vat_amount_cents, vat_exemption, relay_point, buyer_comment, discount_code_id, discount_code, age_confirmed_at, fulfillment_rate, fulfillment_date, fulfillment_slot, bill_address';
   const insertOrder = o.reservationId
     ? db
         .prepare(
           `INSERT INTO orders (${orderColumns})
-           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
             WHERE EXISTS (
               SELECT 1 FROM checkout_reservations
                WHERE public_id = ? AND status IN ${settlementStatuses}
@@ -651,7 +665,7 @@ export async function recordPaidOrder(
     : db
         .prepare(
           `INSERT INTO orders (${orderColumns})
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, NULL, ?, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ?)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, NULL, ?, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ?)
            ON CONFLICT(provider_session_id) DO NOTHING
            RETURNING id`,
         )
@@ -883,6 +897,11 @@ export async function recordPaidOrder(
       totalCents: o.amountTotalCents,
       vat,
       exemptionMention: o.invoicing.exemptionMention,
+      slotSentence: orderSlotSentence({
+        delivery_method: o.deliveryMethod ?? null,
+        fulfillment_date: carried.fulfillment_date,
+        fulfillment_slot: carried.fulfillment_slot,
+      }),
     });
     const text = serializeDocument(document);
     stmts.push(

@@ -17,6 +17,7 @@ import {
 import { getBoxtalLabelContext } from '../../../features/shipping/boxtal/index.ts';
 import { relayOffer } from '../../../features/shipping/boxtal/offers.ts';
 import { orderRelayPoint, relayPointLines } from '../../../features/shipping/relay.ts';
+import { paidAfterSlot, slotLabel } from '../../../features/shipping/slots.ts';
 import {
   parseQuotedOffers,
   parseSender,
@@ -186,6 +187,12 @@ const ship = order.ship_address
       phone?: string | null;
     })
   : null;
+// The day and slot the buyer picked (ADR 0042), and whether the money came
+// after it began: a late transfer is cashed, and the merchant rearranges.
+const chosenSlot = slotLabel(order.fulfillment_date, order.fulfillment_slot);
+const slotPassed =
+  chosenSlot !== null &&
+  paidAfterSlot(order.created_at, order.fulfillment_date!, order.fulfillment_slot!, timeZone);
 // Where the buyer collects a relay order, as the checkout served it.
 const relayPoint = orderRelayPoint(order);
 const relayPointOffer = relayPoint ? relayOffer(relayPoint.offer) : null;
@@ -335,6 +342,17 @@ const willEmailCustomer =
                 offre: relayPointOffer ? `${relayPointOffer.carrier} ${relayPointOffer.service}` : relayPoint.offer,
               })}
             </span>
+          </dd>
+        </div>
+      )
+    }
+    {
+      chosenSlot && (
+        <div class="col-span-2">
+          <dt class="text-xs uppercase tracking-widest text-gray-400">{t('admin.orders.detail.slot')}</dt>
+          <dd data-fulfillment-slot>
+            {chosenSlot}
+            {slotPassed && <span class="mt-1 block text-amber-800">{t('admin.orders.detail.slotPassed')}</span>}
           </dd>
         </div>
       )

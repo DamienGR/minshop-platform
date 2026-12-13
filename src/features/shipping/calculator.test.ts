@@ -11,6 +11,7 @@ import {
   zoneOffersRelay,
   zoneHasInstructions,
   zoneHasLocalRates,
+  zoneHasCalendars,
   deliveryMethodOf,
   parseDeliveryMethod,
   FREE_SHIPPING_LABEL,
@@ -796,5 +797,85 @@ describe('a rate limited to postal codes (ticket #317)', () => {
     expect(zoneHasLocalRates(local, 'US')).toBe(false);
     expect(zoneHasLocalRates({ ...local, enabled: false }, 'FR')).toBe(false);
     expect(zoneHasLocalRates(cfg, 'US')).toBe(false);
+  });
+});
+
+describe('a rate with a calendar (ADR 0042)', () => {
+  const calendar = {
+    leadHours: 24,
+    slotMinutes: 60,
+    week: [['09:00-12:00'], [], [], [], [], ['09:00-12:00'], []],
+    closed: [],
+    horizonDays: 14,
+    perSlot: 4,
+  };
+  const booked: ShippingConfig = {
+    enabled: true,
+    zones: [
+      {
+        countries: ['FR'],
+        rates: [
+          { label: 'Colissimo', pricing: { type: 'flat', amountCents: 690 } },
+          { label: 'Retrait à l’atelier', pricing: { type: 'pickup', amountCents: 0 }, calendar },
+          { label: 'Livraison à Figeac', pricing: { type: 'flat', amountCents: 500 }, postalCodes: ['46'], calendar },
+        ],
+        freeOverCents: 8000,
+      },
+      {
+        countries: ['BE'],
+        rates: [{ label: 'Bruxelles', pricing: { type: 'flat', amountCents: 400 }, postalCodes: ['1000'], calendar }],
+        freeOverCents: 3000,
+      },
+    ],
+  };
+  const quote = (over: { slots?: boolean; postalCode?: string; subtotalCents?: number; country?: string } = {}) =>
+    quoteShipping(booked, {
+      subtotalCents: over.subtotalCents ?? 3000,
+      country: over.country ?? 'FR',
+      itemWeightGrams: 1000,
+      postalCode: over.postalCode ?? '46100',
+      ...(over.slots !== undefined && { slots: over.slots }),
+    });
+
+  it('is quoted with its calendar to a caller that asks the slot', () => {
+    expect(quote({ slots: true }).options).toEqual([
+      { label: 'Colissimo', amountCents: 690 },
+      { label: 'Retrait à l’atelier', amountCents: 0, pickup: true, calendar },
+      { label: 'Livraison à Figeac', amountCents: 500, calendar },
+    ]);
+  });
+
+  it('is left out, and said so, where nothing can ask the slot: Stripe’s page, an agent', () => {
+    const q = quote();
+    expect(q.options.map((o) => o.label)).toEqual(['Colissimo']);
+    expect(q.omitted).toEqual([
+      { label: 'Retrait à l’atelier', reason: 'calendar' },
+      { label: 'Livraison à Figeac', reason: 'calendar' },
+    ]);
+  });
+
+  it('keeps the postal code first: an address outside it is told so, not about a slot', () => {
+    expect(quote({ slots: true, postalCode: '31000' }).omitted).toEqual([{ label: 'Livraison à Figeac', reason: 'postal_code' }]);
+  });
+
+  it('never opens the zone’s free option, which has no calendar', () => {
+    const brussels = quoteShipping(booked, {
+      subtotalCents: 9000,
+      country: 'BE',
+      itemWeightGrams: 1000,
+      postalCode: '1000',
+      slots: true,
+    });
+    expect(brussels.options).toEqual([{ label: 'Bruxelles', amountCents: 400, calendar }]);
+    // Beside a carrier, the free option stands as before.
+    expect(quote({ slots: true, subtotalCents: 9000 }).options[0]).toEqual({ label: FREE_SHIPPING_LABEL, amountCents: 0 });
+  });
+
+  it('sends the card of the zone through /checkout, and only that zone’s', () => {
+    expect(zoneHasCalendars(booked, 'FR')).toBe(true);
+    expect(zoneHasCalendars(booked, 'be')).toBe(true);
+    expect(zoneHasCalendars(booked, 'US')).toBe(false);
+    expect(zoneHasCalendars({ ...booked, enabled: false }, 'FR')).toBe(false);
+    expect(zoneHasCalendars(cfg, 'US')).toBe(false);
   });
 });

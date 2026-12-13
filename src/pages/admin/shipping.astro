@@ -13,6 +13,7 @@ import { t, tn } from '../../features/i18n';
 import {
   SHIPPING_LIMITS,
   SHIPPING_SCHEMA_VERSION,
+  blankFormCalendar,
   documentToForm,
   errorsFor,
   fingerprintRawConfig,
@@ -25,7 +26,9 @@ import {
   type ShippingFormModel,
   type ShippingFormRate,
   type ShippingValidationError,
+  weekdayName,
 } from '../../features/shipping/settings';
+import { CALENDAR_LIMITS, SLOT_LENGTHS, WEEKDAYS, slotLengthLabel } from '../../features/shipping/calendar';
 import type { RatePricing } from '../../features/shipping/calculator';
 import { normalizeShippingInstructions } from '../../features/shipping/instructions';
 import { parsePostalCodeList } from '../../features/shipping/postalCodes';
@@ -66,6 +69,8 @@ function blankRate(token: string): ShippingFormRate {
     freeOverValue: '',
     instructionsValue: '',
     postalCodesValue: '',
+    calendarOn: false,
+    calendar: blankFormCalendar(),
   };
 }
 function blankZone(token: string) {
@@ -538,6 +543,111 @@ const label = (path: string) => `text-xs uppercase tracking-widest text-gray-500
               </label>
               {rate.mode === 'relay' && !boxtalReady && (
                 <p class="mt-2 text-sm text-amber-800">{t('admin.shipping.rate.relayNoKeys')}</p>
+              )}
+              {/* ADR 0042: the day and slot of a pickup or a local delivery.
+                  The fields stay posted while unticked, so switching the box
+                  back on finds them as they were. */}
+              {rate.mode !== 'relay' && (
+                <details class="mt-3 border-t border-line pt-3" open={rate.calendarOn}>
+                  <summary class="cursor-pointer text-sm">
+                    <label class="inline-flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        name={`zone[${zone.token}][rate][${rate.token}][calendar][on]`}
+                        value="1"
+                        checked={rate.calendarOn}
+                        class="size-4"
+                      />
+                      {t('admin.shipping.calendar.on')}
+                    </label>
+                  </summary>
+                  <p class="mt-2 text-xs text-gray-500">{t('admin.shipping.calendar.hint')}</p>
+                  <div class="mt-3 flex flex-wrap items-end gap-3">
+                    <label class="block">
+                      <span class={label('')}>{t('admin.shipping.calendar.lead')}</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max={CALENDAR_LIMITS.leadHours}
+                        name={`zone[${zone.token}][rate][${rate.token}][calendar][lead]`}
+                        value={rate.calendar.leadValue}
+                        class="mt-1 w-24 rounded border border-line px-2 py-1 text-sm"
+                      />
+                    </label>
+                    <label class="block">
+                      <span class={label('')}>{t('admin.shipping.calendar.slot')}</span>
+                      <select
+                        name={`zone[${zone.token}][rate][${rate.token}][calendar][slot]`}
+                        class="mt-1 rounded border border-line px-2 py-1 text-sm"
+                      >
+                        {SLOT_LENGTHS.map((minutes) => (
+                          <option value={String(minutes)} selected={rate.calendar.slotValue === String(minutes)}>
+                            {slotLengthLabel(minutes)}
+                          </option>
+                        ))}
+                        {/* A stored length the editor does not list stays visible. */}
+                        {!SLOT_LENGTHS.some((minutes) => String(minutes) === rate.calendar.slotValue) && (
+                          <option value={rate.calendar.slotValue} selected>
+                            {rate.calendar.slotValue}
+                          </option>
+                        )}
+                      </select>
+                    </label>
+                    <label class="block">
+                      <span class={label('')}>{t('admin.shipping.calendar.horizon')}</span>
+                      <input
+                        type="number"
+                        min="1"
+                        max={CALENDAR_LIMITS.horizonDays}
+                        name={`zone[${zone.token}][rate][${rate.token}][calendar][horizon]`}
+                        value={rate.calendar.horizonValue}
+                        class="mt-1 w-24 rounded border border-line px-2 py-1 text-sm"
+                      />
+                    </label>
+                    <label class="block">
+                      <span class={label('')}>{t('admin.shipping.calendar.perSlot')}</span>
+                      <input
+                        type="number"
+                        min="1"
+                        max={CALENDAR_LIMITS.perSlot}
+                        name={`zone[${zone.token}][rate][${rate.token}][calendar][per_slot]`}
+                        value={rate.calendar.perSlotValue}
+                        class="mt-1 w-24 rounded border border-line px-2 py-1 text-sm"
+                      />
+                    </label>
+                  </div>
+                  <fieldset class="mt-3">
+                    <legend class={label('')}>{t('admin.shipping.calendar.hours')}</legend>
+                    <div class="mt-1 grid gap-2 sm:grid-cols-2">
+                      {Array.from({ length: WEEKDAYS }, (_, day) => (
+                        <label class="flex items-center gap-2 text-sm">
+                          <span class="w-20 shrink-0 text-gray-600">{weekdayName(day)}</span>
+                          <input
+                            type="text"
+                            name={`zone[${zone.token}][rate][${rate.token}][calendar][day${day}]`}
+                            value={rate.calendar.weekValues[day] ?? ''}
+                            autocomplete="off"
+                            spellcheck="false"
+                            class="w-full rounded border border-line px-2 py-1 text-sm"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    <p class="mt-1 text-xs text-gray-500">{t('admin.shipping.calendar.hoursHint')}</p>
+                  </fieldset>
+                  <label class="mt-3 block">
+                    <span class={label('')}>{t('admin.shipping.calendar.closed')}</span>
+                    <input
+                      type="text"
+                      name={`zone[${zone.token}][rate][${rate.token}][calendar][closed]`}
+                      value={rate.calendar.closedValue}
+                      autocomplete="off"
+                      spellcheck="false"
+                      class="mt-1 w-full rounded border border-line px-2 py-1 text-sm"
+                    />
+                    <span class="mt-1 block text-xs text-gray-500">{t('admin.shipping.calendar.closedHint')}</span>
+                  </label>
+                </details>
               )}
 
               {rateUsesBands(rate) && (
