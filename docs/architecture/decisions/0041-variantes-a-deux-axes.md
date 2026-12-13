@@ -76,6 +76,42 @@ Accepté par Damien le 2026-12-13, avec les propositions ci-dessous.
 - **La photo par combinaison** avec un raccourci, plutôt que par valeur
   d'axe (point 5).
 
+## Mise en oeuvre (v0.21.0, plan §13.60)
+
+Trois écarts au texte ci-dessus :
+
+- **l'axe du nuancier n'est pas désigné par le thème** : aucun thème ne
+  dessine encore de nuancier sur ses cartes, et une désignation sans
+  lecteur serait un réglage mort. La carte prend le premier axe dont
+  chaque valeur porte une photo, sinon le premier
+  (`swatchAxis()`, `features/products/options.ts`). Le jour où un thème en
+  dessine un, une désignation s'ajoutera sans rien casser ;
+- **retirer une variante ne la désactive que si elle a été vendue** :
+  jamais vendue, elle est supprimée comme avant (`removeVariant()`, une
+  instruction gardée par l'autre). Rajoutée plus tard, à la main ou par le
+  générateur, une variante désactivée revient telle quelle, avec son
+  identité ; l'éditeur ne liste plus que les variantes en vente ;
+- **le CSV n'a pas d'export** : « l'aller-retour » est un réimport sans
+  effet, et `variant_group`/`variant` restent lues comme alias d'
+  `option1_name`/`option1` (le témoin `pilot-fr` les garde).
+
+Précisions prises en codant : deux valeurs sont la même si elles ne
+diffèrent que par la casse ou les espaces (« Écru » et « Ecru » restent
+deux) ; 60 caractères au plus par nom ou valeur et 120 variantes par
+produit, dans l'admin comme dans le CSV ; le générateur crée les
+combinaisons manquantes en un seul lot, au prix et au stock du produit ;
+« Appliquer la photo à » est un raccourci appliqué à l'enregistrement, pas
+un réglage gardé ; effacer le second axe est refusé si deux variantes
+devenaient identiques. Sur la fiche, les combinaisons sont des boutons
+radio `variant_id` désactivés et cachés, jamais envoyés : le script les
+coche pour que le prix, la réduction, le prix au kilo et la photo suivent
+comme sur une fiche à un axe, et le serveur lit les deux groupes. Sans
+script, une valeur n'est désactivée que si aucune de ses combinaisons ne se
+vend ; avec, le second axe suit le premier, et le premier garde toutes ses
+valeurs en vente, pour qu'aucune combinaison ne devienne inatteignable. Le
+JSON (`/api/checkout`, `/api/products`) garde `variant_id` et le libellé
+composé.
+
 ## Conséquences
 
 - une version mineure : une table et deux colonnes, une migration qui

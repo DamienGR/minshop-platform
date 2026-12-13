@@ -209,6 +209,8 @@ src/
   features/
     products/  db · form · image · ProductForm.astro · sort · search · stock · slug
                customization (the buyer's free text, pure) · customFields (its fields, admin editor)
+               options (two variant axes: values, label, generator, swatch axis; pure; ADR 0041)
+               variantForm (the variant editor's axes, judged; pure) · variants · cardVariants
                netQuantity (net quantity, price per kilo or litre; pure, twin in the catalogue)
                sale (a reduction, its 30-day reference; pure) · saleForm · saleDb · saleContext (today) · ProductSaleSection
     orders/    db · number · reservations (atomic checkout stock holds)
