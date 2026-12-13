@@ -95,6 +95,23 @@ function planRun(themes, setsDir) {
   return runs;
 }
 
+/**
+ * Run `fn` with THEME naming the theme photographed: the catalogue's
+ * `field.<key>` columns are judged by the active theme's technical sheet
+ * (shopctl/src/catalog/themeFields.mjs), and the active theme of this
+ * process is otherwise the shop's configured one.
+ */
+function withTheme(theme, fn) {
+  const previous = process.env.THEME;
+  process.env.THEME = theme;
+  try {
+    return fn();
+  } finally {
+    if (previous === undefined) delete process.env.THEME;
+    else process.env.THEME = previous;
+  }
+}
+
 function build(theme) {
   const result = spawnSync(bin('astro'), ['build'], { env: { ...process.env, THEME: theme }, stdio: ['ignore', 'ignore', 'inherit'] });
   if (result.status !== 0) throw new CaptureError(`la construction du thème ${theme} a échoué.`, 5);
@@ -276,7 +293,7 @@ export async function capture({ themes, setsDir, out, skipBuild = false, log = (
       const state = mkdtempSync(join(tmpdir(), 'minshop-gallery-'));
       try {
         log('  chargement du jeu…');
-        loadSet({ setDir: run.setDir, persistTo: state, bucket: builtBucket() });
+        withTheme(run.theme, () => loadSet({ setDir: run.setDir, persistTo: state, bucket: builtBucket() }));
         const server = await serve(state);
         try {
           const shots = await photograph({ browser, converter, base: server.base, theme: run.theme, targets: run.targets, out, log });
