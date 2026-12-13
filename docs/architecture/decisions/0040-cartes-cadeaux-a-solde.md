@@ -1,6 +1,6 @@
 # ADR 0040 — Les cartes cadeaux à solde, vendues par la boutique
 
-- **Statut** : Proposé (à accepter avant le code, après l'avis de l'expert-comptable)
+- **Statut** : Accepté (Damien, le 2026-12-13 ; l'écriture comptable des cartes reste à faire valider par l'expert-comptable, voir « À valider avant le code »)
 - **Date** : 2026-12-13
 - **Jalon** : après le pilote (ticket #318) ; aucun des jalons 0 à 10
 - **Amende** : ADR 0033 (codes promo)
@@ -72,6 +72,11 @@ sur trois points :
     codes de l'ADR 0033 ne changent pas.
 
 ## À valider avant le code
+
+Accepté par Damien le 2026-12-13, sur l'ensemble, la durée de validité et
+le cumul tels que proposés ci-dessus. Reste ouvert, sans changer le code :
+l'avis de l'expert-comptable sur l'écriture des cartes vendues et du solde
+expiré.
 
 - **L'expert-comptable**, sur la TVA (points 1 et 6) et sur l'écriture des
   cartes vendues : l'encaissement d'une carte est-il un produit constaté

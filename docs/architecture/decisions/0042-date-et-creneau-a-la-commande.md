@@ -1,6 +1,6 @@
 # ADR 0042 — Choisir une date et un créneau de retrait ou de livraison locale
 
-- **Statut** : Proposé (à accepter avant le code)
+- **Statut** : Accepté (Damien, le 2026-12-13)
 - **Date** : 2026-12-13
 - **Jalon** : après le pilote (ticket #315) ; aucun des jalons 0 à 10
 
@@ -59,6 +59,8 @@ avant Stripe.
    un virement tient sa place le temps de sa réservation, comme son stock.
 
 ## À valider avant le code
+
+Accepté par Damien le 2026-12-13, avec les trois propositions ci-dessous.
 
 - **Damien**, sur l'ensemble : c'est un nouveau parcours de commande.
 - **Le délai par tarif d'abord** (point 2) et **le quota par créneau
