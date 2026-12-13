@@ -164,6 +164,28 @@ try {
     assert.equal(await checkGiftCard(db, 'NOEL10', { timeZone: 'Europe/Paris' }), null);
   });
 
+  await check('one field, two slots: a code and a card add up, a second card is refused', async () => {
+    const { judgeCodeFields } = await import('../../src/features/giftCards/codeField.ts');
+    await db
+      .prepare("INSERT INTO discount_codes (public_id, code, kind, value, active) VALUES ('dsc_0000000001', 'NOEL10', 'percent', 10, 1)")
+      .run();
+    const base = { fieldPosted: true, discountableCents: 3000, currency: 'eur', timeZone: 'Europe/Paris' };
+    const on = { discountsEnabled: true };
+    const typedCard = await judgeCodeFields(db, on, { ...base, typed: sold.code.replaceAll('-', ''), carriedCard: '' });
+    assert.deepEqual([typedCard.typedCard, typedCard.giftCard?.id, typedCard.discount, typedCard.error], [true, sold.id, null, null]);
+    const both = await judgeCodeFields(db, on, { ...base, typed: 'noel10', carriedCard: sold.code });
+    assert.deepEqual([both.discount?.amountCents, both.giftCard?.id, both.error], [300, sold.id, null]);
+    // « Codes promo » off: the code is ignored, the card still pays.
+    const off = await judgeCodeFields(db, { discountsEnabled: false }, { ...base, typed: 'NOEL10', carriedCard: sold.code });
+    assert.deepEqual([off.discount, off.giftCard?.id], [null, sold.id]);
+    const { publicId } = await reserve([[card, 1]]);
+    const other = await findCard((await settle(publicId, { paidCents: 5000 })).id);
+    const second = await judgeCodeFields(db, on, { ...base, typed: other.code, carriedCard: sold.code });
+    assert.equal(second.giftCard, null);
+    assert.match(second.error, /Une seule carte/);
+    await db.prepare('UPDATE gift_cards SET active = 0 WHERE id = ?').bind(other.id).run();
+  });
+
   let firstSpend;
   await check('spent 30 €, it pays a whole order and keeps 20 €; the VAT is on the full price', async () => {
     const { publicId, held } = await reserve([[article, 1]], { id: sold.id, cents: 3000, today: TODAY });

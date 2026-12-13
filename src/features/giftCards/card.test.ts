@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canonicalGiftCardCode,
   giftCardEndsOn,
   giftCardSpend,
   judgeGiftCard,
@@ -137,6 +138,18 @@ describe('giftCardEndsOn', () => {
   });
 });
 
+describe('canonicalGiftCardCode', () => {
+  it('puts the dashes back, and reads the letters a code leaves out as digits', () => {
+    expect(canonicalGiftCardCode('7KQ2M9XA3PZT')).toBe('7KQ2-M9XA-3PZT');
+    expect(canonicalGiftCardCode('7KQ2-M9XA-3PZT')).toBe('7KQ2-M9XA-3PZT');
+    expect(canonicalGiftCardCode('7KQ2M9XA3PZO')).toBe('7KQ2-M9XA-3PZ0');
+    expect(canonicalGiftCardCode('IKQ2M9XA3PZL')).toBe('1KQ2-M9XA-3PZ1');
+  });
+  it('leaves alone what cannot be a card', () => {
+    expect(canonicalGiftCardCode('NOEL10')).toBe('NOEL10');
+    expect(canonicalGiftCardCode('7KQ2M9XA3PZTU')).toBe('7KQ2M9XA3PZTU');
+  });
+});
 describe('maskGiftCardCode', () => {
   it('shows the last group alone', () => {
     expect(maskGiftCardCode('7KQ2-M9XA-3PZT')).toBe('…3PZT');

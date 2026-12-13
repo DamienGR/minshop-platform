@@ -132,6 +132,18 @@ export function giftCardEndsOn(today: string, months: number): string | null {
 }
 
 /**
+ * A card's code as it is stored, from what the buyer typed (already through
+ * `normalizeDiscountCode()`): the groups' dashes are optional, and the
+ * letters Crockford's alphabet leaves out read as the digits they look like
+ * (O as 0, I and L as 1), since a code is read off a card or an e-mail. Text
+ * that cannot be a card's code comes back as it was.
+ */
+export function canonicalGiftCardCode(typed: string): string {
+  const bare = typed.replace(/-/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+  if (!/^[0-9A-HJKMNP-TV-Z]{12}$/.test(bare)) return typed;
+  return `${bare.slice(0, 4)}-${bare.slice(4, 8)}-${bare.slice(8)}`;
+}
+/**
  * A card's code as a page may print it beside the buyer's order: its last
  * group only. The code is money; the buyer has it, the summary needs no more
  * than to tell two cards apart.

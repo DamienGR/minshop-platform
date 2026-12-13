@@ -313,7 +313,8 @@ export async function reserveInventory(
   publicId: string,
   items: ReservationItem[],
   ttlSeconds: number,
-  paymentMethod: 'stripe' | 'opennode' | 'lightning' | 'bank_transfer' | 'demo',
+  /** 'gift_card' for an order a gift card pays in full (ADR 0040): no rail. */
+  paymentMethod: 'stripe' | 'opennode' | 'lightning' | 'bank_transfer' | 'demo' | 'gift_card',
   purger?: StockTransitionPurger,
   release: DigitalDeliveryRelease = DIGITAL_DELIVERY_RELEASE,
   /**

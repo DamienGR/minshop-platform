@@ -1,7 +1,13 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import { calendarDate } from '../i18n/format.ts';
 import { normalizeDiscountCode } from '../discounts/code.ts';
-import { judgeGiftCard, type GiftCard, type GiftCardJudgement, type HeldGiftCard } from './card.ts';
+import {
+  canonicalGiftCardCode,
+  judgeGiftCard,
+  type GiftCard,
+  type GiftCardJudgement,
+  type HeldGiftCard,
+} from './card.ts';
 
 /**
  * Gift cards in D1 (migration 0078, ADR 0040). The rule is `./card.ts`; this
@@ -21,8 +27,9 @@ const HOLDING_STATUSES = "('active', 'payment_pending')";
 export const GIFT_CARD_BALANCE_SQL = `((SELECT COALESCE(SUM(amount_cents), 0) FROM gift_card_ledger WHERE gift_card_id = ?)
   - (SELECT COALESCE(SUM(gift_card_cents), 0) FROM checkout_reservations WHERE gift_card_id = ? AND status IN ${HOLDING_STATUSES}))`;
 
+/** The card a typed code names (`canonicalGiftCardCode()`), or null. */
 export async function findGiftCard(db: D1Database, code: string): Promise<GiftCard | null> {
-  return db.prepare('SELECT * FROM gift_cards WHERE code = ?').bind(code).first<GiftCard>();
+  return db.prepare('SELECT * FROM gift_cards WHERE code = ?').bind(canonicalGiftCardCode(code)).first<GiftCard>();
 }
 
 export async function getGiftCardByPublicId(db: D1Database, publicId: string): Promise<GiftCard | null> {

@@ -85,6 +85,10 @@ import {
 import { checkDiscountCode, discountStillHolds } from '../../features/discounts/db.ts';
 import { writeAppliedCode } from '../../features/discounts/cookie.ts';
 import { discountsOn } from '../../features/discounts/enabled';
+import { GIFT_CARD_FIELD, type AppliedGiftCard } from '../../features/giftCards/card.ts';
+import { discountableCents, judgeCodeFields } from '../../features/giftCards/codeField.ts';
+import { writeAppliedCard } from '../../features/giftCards/cookie.ts';
+import { checkGiftCard } from '../../features/giftCards/db.ts';
 import { invoicingState } from '../../features/invoices/context';
 
 export const prerender = false;
@@ -334,16 +338,28 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
   // held. The field is the cart's and Buy now's, prefilled with the code the
   // buyer applied: what it holds when the button is pressed is what applies,
   // an emptied one included. A refusal comes back like a stock refusal.
+  // The field takes a gift card's code too (ADR 0040), and a card applied in
+  // the cart rides apart: judged here like the code, whatever « Codes promo »
+  // says, against the articles alone for a code (never the cards sold).
   let discount: AppliedDiscount | null = null;
-  if (discountsOn(settings) && form.has(DISCOUNT_CODE_FIELD)) {
-    const judged = await checkDiscountCode(env.DB, form.get(DISCOUNT_CODE_FIELD), {
-      subtotalCents: lines.reduce((s, l) => s + l.unitPriceCents * l.qty, 0),
+  let giftCard: AppliedGiftCard | null = null;
+  if (form.has(DISCOUNT_CODE_FIELD) || form.has(GIFT_CARD_FIELD)) {
+    const codes = await judgeCodeFields(env.DB, settings, {
+      typed: form.get(DISCOUNT_CODE_FIELD),
+      fieldPosted: form.has(DISCOUNT_CODE_FIELD),
+      carriedCard: form.get(GIFT_CARD_FIELD),
+      discountableCents: discountableCents(lines),
       currency: getConfig().currency,
       timeZone: settings.timeZone ?? getConfig().timeZone,
     });
-    if (judged && !judged.ok) return redirect(`${errorPath}?error=${encodeURIComponent(judged.message)}`, 303);
-    discount = judged?.discount ?? null;
-    if (!productPublicId) writeAppliedCode(cookies, discount?.code ?? '', url.protocol === 'https:');
+    if (codes.error) return redirect(`${errorPath}?error=${encodeURIComponent(codes.error)}`, 303);
+    discount = codes.discount;
+    giftCard = codes.giftCard;
+    if (!productPublicId) {
+      const secure = url.protocol === 'https:';
+      if (form.has(DISCOUNT_CODE_FIELD) && discountsOn(settings)) writeAppliedCode(cookies, discount?.code ?? '', secure);
+      if (giftCard) writeAppliedCard(cookies, giftCard.code, secure);
+    }
   }
   // Cart checkout passes an explicit method (the picker buttons). Express buy-now
   // passes none → use the store's default (available[0] — the default rail first).
@@ -397,9 +413,13 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
     !shippingApplies &&
     ['lightning', 'opennode', 'bank_transfer'].includes(selected) &&
     invoicingState(settings) === 'in_service';
+  // And a basket a gift card pays (ADR 0040): what it pays depends on the
+  // delivery, which /checkout knows before any rail is called, and an order
+  // the card pays in full is placed there without one.
   if (
     ((IN_APP_SHIPPING_RAILS.includes(selected) || cardThroughCheckout) && shippingApplies) ||
-    billedThroughCheckout
+    billedThroughCheckout ||
+    giftCard
   ) {
     const params = new URLSearchParams({ method: selected });
     if (cardThroughCheckout && cartCountry !== '*') params.set('country', cartCountry);
@@ -426,7 +446,7 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
     // tells /checkout it is the first view of the address step, not an address
     // being submitted.
     // A discount code rides the same way: a gift card's code is money.
-    if (Object.keys(buyNowCustomValues).length > 0 || comment.value || discount) {
+    if (Object.keys(buyNowCustomValues).length > 0 || comment.value || discount || giftCard) {
       params.set('hop', 'start');
       return new Response(null, { status: 307, headers: { location: `/checkout?${params}` } });
     }
@@ -912,11 +932,21 @@ async function handleJsonCheckout(request: Request, url: URL): Promise<Response>
   }
   let discount: AppliedDiscount | null = null;
   if (typeof rawCode === 'string' && rawCode.trim() !== '') {
+    // A gift card (ADR 0040) is spent on the shop's own /checkout, which
+    // knows the delivery before it splits the payment: this API says so
+    // rather than read the card as an unknown code.
+    if (await checkGiftCard(env.DB, rawCode, { timeZone: jsonSettings.timeZone ?? cfg.timeZone })) {
+      return cjson(
+        { error: "Gift cards are spent on the store's own checkout page, not through this API.", reason: 'gift_card' },
+        400,
+      );
+    }
     if (!discountsOn(jsonSettings)) {
       return cjson({ error: 'This store does not take discount codes.', reason: 'discount_code' }, 400);
     }
     const judged = await checkDiscountCode(env.DB, rawCode, {
-      subtotalCents,
+      // The articles alone: a code never applies to the gift cards sold.
+      subtotalCents: discountableCents(lines),
       currency: storeCurrency,
       timeZone: jsonSettings.timeZone ?? cfg.timeZone,
     });
