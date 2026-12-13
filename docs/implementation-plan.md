@@ -5036,6 +5036,8 @@ que ce que sa feuille déclare) et `test/browser/theme-fonts.spec.mjs` sous
 chaque thème (rien d'un autre domaine, le fichier préchargé chargé une fois,
 la serif d'atelier en usage).
 
+### 13.54 Le prix barré, la règle des 30 jours (ticket #316)
+
 Premier manque « moyen » de la librairie de thèmes (#322), pour toutes les
 catégories : une boutique annonce des soldes, et le droit français
 (L112-1-1 du code de la consommation) veut que le prix barré soit le plus bas
@@ -5043,6 +5045,7 @@ pratiqué dans les 30 jours avant la réduction. Décisions du ticket prises
 comme il les proposait : le prix de référence est calculé, jamais saisi ; pas
 de réduction en masse ici ; la règle des 30 jours partout ; le JSON-LD au
 seul prix payé.
+
 - la réduction est un pourcentage du produit (1 à 90), qui s'applique à son
   prix et à toutes ses variantes, les options à leur prix, du premier au
   dernier jour compris, dans le calendrier de la boutique comme un code
@@ -5073,6 +5076,7 @@ seul prix payé.
   `s-maxage` raccourci jusqu'à minuit, aucune écriture ne la purgeant alors
   (`saleCacheControl()`) ;
 - le tri par prix reste sur le prix normal.
+
 Tenu par `sale.test.ts` (la règle, dont le cas du ticket : 40 € puis 35 €,
 −20 % annoncé sur 35 €), `saleForm.test.ts`, `test/storefront/salePrice.test.ts`
 (carte et fiche de chaque thème, cache à minuit) et
