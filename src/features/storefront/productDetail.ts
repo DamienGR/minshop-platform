@@ -192,6 +192,9 @@ export async function loadProductDetail(
       // attributes and the fade decision from drifting apart.
       hero: { ...hero, alt: image.alt || product.name, priority: index === 0 },
       thumbnail: { ...thumbnail, alt: '', priority: false },
+      // The original, as a page's photo links to it (ticket #320): the
+      // ladder stops at the hero's width, and a lightbox is for looking closer.
+      full: productImageUrl(image.image_key, options.imageBaseUrl),
     };
   });
 

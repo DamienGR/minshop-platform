@@ -301,7 +301,14 @@ Buy now performs a real navigation to `/express`. Rebuild the form without it
 and nothing errors — Buy now just quietly stops working.
 
 Both controls take a `class`. `<ProductGallery>` also takes `soldOutLabel` if
-you want different wording.
+you want different wording, and `lightbox` (ticket #320) for a trade whose
+photos are looked at closely — a ring, a ceramic, a print. Each photo then
+links to itself, whole (`model.images[].full`): without a script, a click
+opens the photo and Back returns to the product; with one, the pages' dialog
+(`features/pages/Lightbox.astro`) opens it over the page with the product's
+other photos, keeps the focus, closes on Escape and gives the focus back. The
+dialog and its script come only with a gallery that asks; no zoom on hover.
+`atelier` carries the witness.
 
 The gallery's fade is the core's in `base.css`, at no specificity (`:where()`),
 so a rule of your theme on the same selectors wins as long as it is written

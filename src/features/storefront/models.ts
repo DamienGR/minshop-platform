@@ -397,6 +397,9 @@ export interface StorefrontGalleryImage {
   anchor: string;
   hero: StorefrontImage;
   thumbnail: StorefrontImage;
+  /** The photo whole, as uploaded: what `<ProductGallery lightbox>` links
+   *  each frame to and opens large (ticket #320). */
+  full: string;
 }
 
 /** A selectable variant. `priceCents` is present because the live price script

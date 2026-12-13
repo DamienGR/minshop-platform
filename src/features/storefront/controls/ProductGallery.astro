@@ -1,6 +1,7 @@
 ---
 import type { StorefrontGalleryImage, StorefrontImage } from '../models';
 import StoreImage from './StoreImage.astro';
+import Lightbox from '../../pages/Lightbox.astro';
 import { t } from '../../i18n';
 
 /**
@@ -28,6 +29,14 @@ import { t } from '../../i18n';
  * The priority frame is never faded, for the same reason StoreImage refuses the
  * combination: an opacity:0 element is not a valid LCP candidate, so fading it
  * holds the paint back until load and undoes the head start `priority` bought.
+ *
+ * `lightbox` (ticket #320) makes each photo a link to itself, whole: without a
+ * script, a click opens the photo and Back returns to the product; with one,
+ * the pages' lightbox (features/pages/Lightbox.astro, ticket #205) opens it
+ * over the page with the product's other photos, at the keyboard, closed by
+ * Escape, the focus given back to the photo. Off by default, so a theme that
+ * does not ask is unchanged, and the dialog and its script come only with a
+ * gallery that asks.
  */
 interface Props {
   images: StorefrontGalleryImage[];
@@ -35,6 +44,8 @@ interface Props {
   soldOut: boolean;
   soldOutLabel?: string;
   class?: string;
+  /** Open the photos large (ticket #320). */
+  lightbox?: boolean;
 }
 
 const {
@@ -43,8 +54,13 @@ const {
   soldOut,
   soldOutLabel = t('product.soldOut'),
   class: className = '',
+  lightbox = false,
 } = Astro.props;
 const hasGallery = images.length > 1;
+// A product without a photo shows the placeholder: nothing to look closer at.
+const zoom = lightbox && images.length > 0;
+const frameClass = `aspect-square w-full shrink-0 snap-center bg-surface object-cover${soldOut ? ' opacity-60' : ''}`;
+const enlarge = (alt: string) => t('product.gallery.enlarge', { photo: alt });
 ---
 
 {
@@ -60,24 +76,41 @@ const hasGallery = images.length > 1;
         tabindex="0"
         role="group"
         aria-label={t('product.gallery')}
+        data-lightbox-group={zoom ? '' : undefined}
         class="no-scrollbar relative flex snap-x snap-mandatory overflow-x-auto rounded-lg bg-surface"
       >
-        {images.map((image) => (
-          <img
-            id={`pi-${image.anchor}`}
-            src={image.hero.src}
-            srcset={image.hero.srcset}
-            sizes={image.hero.sizes}
-            alt={image.hero.alt}
-            width="800"
-            height="800"
-            loading={image.hero.priority ? 'eager' : 'lazy'}
-            fetchpriority={image.hero.priority ? 'high' : 'auto'}
-            decoding="async"
-            {...(image.hero.priority ? {} : { 'data-image-fade': '' })}
-            class={`aspect-square w-full shrink-0 snap-center bg-surface object-cover${soldOut ? ' opacity-60' : ''}`}
-          />
-        ))}
+        {images.map((image) => {
+          const frame = (
+            <img
+              id={`pi-${image.anchor}`}
+              src={image.hero.src}
+              srcset={image.hero.srcset}
+              sizes={image.hero.sizes}
+              alt={image.hero.alt}
+              width="800"
+              height="800"
+              loading={image.hero.priority ? 'eager' : 'lazy'}
+              fetchpriority={image.hero.priority ? 'high' : 'auto'}
+              decoding="async"
+              {...(image.hero.priority ? {} : { 'data-image-fade': '' })}
+              class={frameClass}
+            />
+          );
+          // The link takes the frame's place in the track, so it snaps; the
+          // photo keeps its id, which the thumbnails and the variants name.
+          return zoom ? (
+            <a
+              href={image.full}
+              data-lightbox
+              aria-label={enlarge(image.hero.alt)}
+              class="block w-full shrink-0 snap-center"
+            >
+              {frame}
+            </a>
+          ) : (
+            frame
+          );
+        })}
         {soldOut && (
           <span class="absolute left-4 top-4 rounded-full bg-surface/90 px-3 py-1 text-xs uppercase tracking-widest text-muted ring-1 ring-line">
             {soldOutLabel}
@@ -117,11 +150,21 @@ const hasGallery = images.length > 1;
     </div>
   ) : (
     <div class={`${className} relative overflow-hidden rounded-lg bg-surface`.trim()} data-product-hero>
-      <StoreImage
-        image={hero}
-        fade
-        class={`aspect-square w-full bg-surface object-cover${soldOut ? ' opacity-60' : ''}`}
-      />
+      {zoom ? (
+        <a href={images[0].full} data-lightbox aria-label={enlarge(hero.alt)} class="block">
+          <StoreImage
+            image={hero}
+            fade
+            class={`aspect-square w-full bg-surface object-cover${soldOut ? ' opacity-60' : ''}`}
+          />
+        </a>
+      ) : (
+        <StoreImage
+          image={hero}
+          fade
+          class={`aspect-square w-full bg-surface object-cover${soldOut ? ' opacity-60' : ''}`}
+        />
+      )}
       {soldOut && (
         <span class="absolute left-4 top-4 rounded-full bg-surface/90 px-3 py-1 text-xs uppercase tracking-widest text-muted ring-1 ring-line">
           {soldOutLabel}
@@ -130,3 +173,5 @@ const hasGallery = images.length > 1;
     </div>
   )
 }
+
+{zoom && <Lightbox />}

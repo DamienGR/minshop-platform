@@ -92,6 +92,8 @@ export const fr = {
   'product.backToShop': 'Retour à la boutique',
   'product.gallery': 'Images du produit',
   'product.gallery.image': 'Image {position} sur {total}',
+  // A photo of the gallery that opens large (ticket #320): what the link does.
+  'product.gallery.enlarge': 'Agrandir la photo\u202f: {photo}',
   'product.digitalDelivery': 'Téléchargement numérique',
   'product.error.chooseOption': 'Choisissez : {option}.',
   'product.customization': 'Personnalisation',

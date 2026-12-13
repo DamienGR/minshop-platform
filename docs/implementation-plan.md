@@ -4979,3 +4979,27 @@ qui porte déjà ceux des autres contrats.
 Tenu par `test/storefront/productCard.test.ts` (sous chaque thème : rien ne
 change pour un thème qui ne la lit pas) et `test/integration/theme-data.mjs`
 (l'ordre de la galerie, la recherche, un appel par liste).
+
+### 13.52 Agrandir la photo de la fiche (ticket #320)
+
+Douzième manque de la librairie de thèmes (#322), pour l'art et les bijoux
+(catégories 2 et 4) : l'acheteur veut voir la matière, le poinçon, la touche.
+Décisions du ticket prises comme il les proposait : un composant partagé par
+les pages et la fiche, pas de loupe au survol.
+
+- `<ProductGallery lightbox>` : chaque photo devient un lien vers elle-même,
+  entière (`StorefrontGalleryImage.full`, l'original, comme une photo de
+  page) ; la photo garde son `id`, que les vignettes et les variantes
+  nomment. Sans script, la photo s'ouvre et Retour ramène à la fiche ;
+- avec, la visionneuse des pages (`features/pages/Lightbox.astro`, #205)
+  l'ouvre avec les autres photos du produit : la piste porte
+  `data-lightbox-group`, que le script reconnaît comme une rangée. Le
+  dialogue et son script ne viennent qu'avec une galerie qui le demande ;
+- le script de fondu de la fiche pose son voile après le lien de la dernière
+  photo, jamais dedans ;
+- `atelier` porte le témoin ; les autres thèmes ne changent pas.
+
+Tenu par `test/storefront/productDetail.test.ts` (le lien, le groupe, un
+seul dialogue, la photo prioritaire intacte, chaque thème) et
+`test/browser/product-lightbox.spec.mjs` sous `atelier` (ouverture, clavier,
+Échap, retour du focus, vignettes, sans JavaScript).
