@@ -67,6 +67,7 @@ const model = (overrides: Partial<CatalogPageModel> = {}): CatalogPageModel => (
   products: [product(1), product(2)].map((p, i) => buildProductCard(p, { currency: 'eur', priority: i === 0 })),
   featured: null,
   texts: {},
+  selections: {},
   sort: buildSortModel('/products', 'newest', 'desc'),
   pagination: buildPaginationModel('/products', 1, 3, 'newest', 'desc'),
   ...overrides,

@@ -40,6 +40,7 @@ const model = (texts: CatalogPageModel['texts']): CatalogPageModel => ({
   products: [],
   featured: null,
   texts,
+  selections: {},
   sort: buildSortModel('/', 'newest', 'desc'),
   pagination: buildPaginationModel('/', 1, 1, 'newest', 'desc'),
 });

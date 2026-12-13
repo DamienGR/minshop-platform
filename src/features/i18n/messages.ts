@@ -53,6 +53,10 @@ export const fr = {
   'catalog.eyebrow': 'Boutique',
   'catalog.title.all': 'Tous les produits',
   'catalog.categories.label': 'Catégories',
+  // A home selection's link to its category (ticket #313): the visible words,
+  // then the accessible name that tells two rows' links apart.
+  'catalog.selection.seeAll': 'Tout voir',
+  'catalog.selection.seeAllNamed': 'Tout voir\u202f: {titre}',
   'catalog.sort.label': 'Trier',
   // The merchant's order of a category's products (ticket #239): no arrow, no reverse.
   'catalog.sort.default': 'Par défaut',

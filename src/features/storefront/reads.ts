@@ -24,6 +24,9 @@ import {
 } from '../products/variants';
 import { listCustomFieldsStatement } from '../products/customFields';
 import { themeTextMap, themeTextsStatement } from '../themeTexts/db';
+import { homeSelectionProductsStatement, homeSelectionRowsStatement } from '../homeSelections/db';
+import type { HomeSelectionRow } from '../homeSelections/selections';
+import type { ThemeHomeSelection } from './models';
 import type { ProductCustomField } from '../products/customization';
 import { parseStoreSettings, STORE_SETTINGS_SQL, type StoreSettings } from '../settings/db';
 import { groupMenus, MENU_ITEMS_SQL, type MenuItemRow, type Menus } from '../navigation/db';
@@ -179,27 +182,47 @@ export interface CatalogRows {
   products: ListedProduct[];
   /** The product put forward, or null for an empty catalogue. */
   featured: ListedProduct | null;
+  /** What the merchant chose for the home's rows (ticket #313), and each
+   *  row's products by key; empty unless the query named rows. */
+  selectionRows: HomeSelectionRow[];
+  selectionProducts: Map<string, ListedProduct[]>;
 }
 
 /** The catalogue: its size, the category list, one page of products, and the
  *  product it puts forward. */
 export async function readCatalogRows(
   db: D1Database,
-  query: ListingQuery & { featuredProductId?: number | null },
+  query: ListingQuery & {
+    featuredProductId?: number | null;
+    /** The home's rows to read (ticket #313): the active theme's, on the home
+     *  only. One statement for the choices and one per row, in this batch. */
+    selections?: readonly ThemeHomeSelection[];
+  },
 ): Promise<CatalogRows> {
+  const selections = query.selections ?? [];
   // The theme's texts are not read here any more: the middleware's batch
   // already holds them for the shell (readDocumentRows, ticket #225).
-  const [total, categories, products, featured] = await db.batch([
+  const [total, categories, products, featured, chosen, ...rowProducts] = await db.batch([
     countProductsStatement(db),
     listVisibleCategoriesStatement(db),
     catalogPageStatement(db, query),
     featuredProductStatement(db, query.featuredProductId ?? null),
+    ...(selections.length > 0
+      ? [
+          homeSelectionRowsStatement(db),
+          ...selections.map((selection) => homeSelectionProductsStatement(db, selection.key, selection.limit)),
+        ]
+      : []),
   ]);
   return {
     total: count(total),
     categories: rows<Category>(categories),
     products: rows<ListedProduct>(products),
     featured: rows<ListedProduct>(featured)[0] ?? null,
+    selectionRows: chosen ? rows<HomeSelectionRow>(chosen) : [],
+    selectionProducts: new Map(
+      selections.map((selection, index) => [selection.key, rowProducts[index] ? rows<ListedProduct>(rowProducts[index]) : []]),
+    ),
   };
 }
 

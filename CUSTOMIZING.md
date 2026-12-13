@@ -170,6 +170,8 @@ response for cache invalidation.
   while it is active, else the newest product in stock, else the newest — null
   only for an empty catalog. Its image is resolved as the page's LCP.
 - `texts` holds every key your `texts.ts` declares (below), `{}` without one.
+- `selections` holds the home's rows your `selections.ts` declares (below),
+  each `{ title, href, products }`; `{}` on `/products` and without one.
 - `route` says which of the two routes is rendering: `home` at `/`, `products`
   at `/products`. A home that is a showcase and a `/products` that stays a
   list read this — never the prefix of a sort or page link.
@@ -546,6 +548,57 @@ Keep a key once merchants have written to it: a renamed key is a value kept
 in the row and no longer shown. Only the product page receives the sheet —
 not the card, not the structured data — and a field is per product, not per
 variant. `atelier` carries the witness (dimensions, materials).
+
+## Rows of products on the home
+
+An épicerie shows « Coffrets de Noël » above its catalogue, a florist « Bouquets
+de saison », a maker « Pièces uniques ». A row is yours to declare (ticket
+#313), in `src/themes/<your-theme>/selections.ts`; the merchant chooses what
+fills it in Admin → Textes du thème, under « Sélections de l’accueil »: a
+category or a tag, an order, a title. No file, no section, nothing changes.
+
+```ts
+import type { ThemeHomeSelection } from '../../features/storefront/models';
+
+export const homeSelections = [
+  { key: 'coffrets', label: 'Coffrets', help: 'Une catégorie ou une étiquette.', limit: 8 },
+] satisfies ThemeHomeSelection[];
+```
+
+`Catalog.astro` receives `model.selections` on the home: every declared key,
+`{ title, href, products }`. `products` are cards like the list's, active only,
+at most `limit`, in the merchant's order, whatever page of the list they are on;
+an empty array is a row left unfilled, a hidden category, or nothing on sale —
+draw nothing for it. `title` is the merchant's, else the category's name, else
+your label. `href` is the category's page, for a « Tout voir » link, and null
+for a tag, which no page lists. `/products` receives `{}`.
+
+```astro
+---
+const rows = Object.entries(model.selections).filter(([, row]) => row.products.length > 0);
+---
+{rows.map(([key, row]) => (
+  <section aria-labelledby={`selection-${key}`}>
+    <h2 id={`selection-${key}`}>{row.title}</h2>
+    {row.href && (
+      <a href={row.href} aria-label={t('catalog.selection.seeAllNamed', { titre: row.title })}>
+        {t('catalog.selection.seeAll')}
+      </a>
+    )}
+    <ul>{row.products.map((card) => <ProductCard card={card} />)}</ul>
+  </section>
+))}
+```
+
+Four rows at most, twelve products a row. A key is a lowercase letter, then
+letters and digits (40 at most). The label names the row in the admin and
+titles it on the home until the merchant writes one, so write it in French.
+The rows ride the catalogue's batch, one statement each: the home stays one D1
+call, and a row reads in proportion to the catalogue, like a category's page.
+`test/storefront/homeSelections.test.ts` holds every theme on disk to the rules
+and checks that your home draws each filled row and nothing for an empty one.
+Keep a key once merchants have chosen for it. `atelier` carries the witness
+(nouveautés, pièces uniques).
 
 ## Page models
 

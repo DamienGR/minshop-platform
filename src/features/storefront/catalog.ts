@@ -19,8 +19,10 @@ import type {
   StorefrontCategory,
   StorefrontPaginationModel,
   StorefrontSortModel,
+  ThemeHomeSelection,
   ThemeText,
 } from './models';
+import { resolveHomeSelections } from '../homeSelections/selections';
 
 /**
  * The catalog loader.
@@ -213,6 +215,9 @@ export interface CatalogPageOptions {
    *  shell (`requestThemeTexts()`, ticket #225): the catalogue reads none of
    *  its own. `{}` when the theme declares none. */
   texts?: Record<string, ThemeText>;
+  /** The rows the active theme declares for the home (ticket #313), read on
+   *  the home only, in the catalogue's batch; `/products` reads none. */
+  selections?: readonly ThemeHomeSelection[];
 }
 
 export async function loadCatalogPage(
@@ -228,11 +233,14 @@ export async function loadCatalogPage(
   // One batch for the count, the categories and the page ASKED for; only a
   // page past the end, clamped to the last one, costs a second read.
   const asked = requestedPage(options.searchParams, MAX_PUBLIC_PAGE);
+  const route = catalogRoute(options.base);
+  const selections = route === 'home' ? (options.selections ?? []) : [];
   const read = await readCatalogRows(db, {
     pageSize: PAGE_SIZE,
     offset: (asked - 1) * PAGE_SIZE,
     order,
     featuredProductId: options.featuredProductId ?? null,
+    selections,
   });
   const { total, categories } = read;
   const { page, offset, totalPages } = paginate(
@@ -246,13 +254,24 @@ export async function loadCatalogPage(
       ? read.products
       : ((await catalogPageStatement(db, { pageSize: PAGE_SIZE, offset, order }).all<ListedProduct>()).results ?? []);
 
+  // A row's product sold out or retired purges the home with it.
+  const selected = [...read.selectionProducts.values()].flat();
   addCacheTags(
     options.responseHeaders,
-    productCacheTags([...products, ...(read.featured ? [read.featured] : [])].map((product) => product.public_id)),
+    productCacheTags(
+      [...products, ...(read.featured ? [read.featured] : []), ...selected].map((product) => product.public_id),
+    ),
   );
+  const card = (product: ListedProduct) =>
+    buildProductCard(product, {
+      baseUrl: options.imageBaseUrl,
+      delivery: options.delivery,
+      currency: options.currency,
+      sizes: CARD_SIZES,
+    });
 
   return {
-    route: catalogRoute(options.base),
+    route,
     eyebrow: options.eyebrow,
     heading: options.heading,
     categories: buildCatalogCategories(categories, {
@@ -282,6 +301,11 @@ export async function loadCatalogPage(
         })
       : null,
     texts: options.texts ?? {},
+    selections: resolveHomeSelections(
+      selections,
+      read.selectionRows,
+      new Map([...read.selectionProducts].map(([key, rows]) => [key, rows.map(card)])),
+    ),
     sort: buildSortModel(options.base, sort, dir),
     pagination: buildPaginationModel(options.base, page, totalPages, sort, dir),
   };

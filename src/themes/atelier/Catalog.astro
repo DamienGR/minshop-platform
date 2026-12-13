@@ -18,6 +18,11 @@ import { t } from '../../features/i18n';
  * asymétriques : l'irrégularité est le sujet de `studio`, pas d'un tarif, où
  * l'alignement des prix d'une ligne sur l'autre est justement ce qui se lit.
  *
+ * Sur l'accueil, les sélections (ticket #313) passent avant le tarif : une
+ * rangée de quatre, fermée par le même filet que la bande du titre, et le lien
+ * vers sa catégorie aligné à droite comme le tri. Une rangée vide n'est pas
+ * dessinée ; `/products` n'en reçoit aucune.
+ *
  * <CatalogSort> et <CatalogPagination> sont restylés par `class` uniquement.
  * Leurs `href` portent la sémantique de requête dont dépendent l'URL canonique
  * et le cache du catalogue, et leurs points de repère sont ce qui rend une
@@ -28,6 +33,7 @@ interface Props {
 }
 
 const { model } = Astro.props;
+const selections = Object.entries(model.selections).filter(([, row]) => row.products.length > 0);
 ---
 
 <header class="pt-6">
@@ -36,6 +42,36 @@ const { model } = Astro.props;
     {model.heading}
   </h1>
 </header>
+
+{
+  selections.length > 0 && (
+    <div class="space-y-16 pt-12">
+      {selections.map(([key, row]) => (
+        <section aria-labelledby={`selection-${key}`} data-home-selection={key}>
+          <div class="atelier-rule flex items-baseline justify-between gap-6 pb-3">
+            <h2 id={`selection-${key}`} class="font-serif text-2xl tracking-[-0.015em]">
+              {row.title}
+            </h2>
+            {row.href && (
+              <a
+                href={row.href}
+                aria-label={t('catalog.selection.seeAllNamed', { titre: row.title })}
+                class="shrink-0 text-[11px] uppercase tracking-[0.18em] text-muted hover:text-brand"
+              >
+                {t('catalog.selection.seeAll')}
+              </a>
+            )}
+          </div>
+          <ul class="grid grid-cols-2 gap-x-5 gap-y-12 pt-8 sm:gap-x-8 lg:grid-cols-4">
+            {row.products.map((card, i) => (
+              <ProductCard card={card} index={i} headingLevel="h3" />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+}
 
 <div class="atelier-rule mt-8 flex flex-wrap items-baseline gap-x-8 gap-y-4 pb-4">
   {

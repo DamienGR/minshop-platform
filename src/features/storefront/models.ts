@@ -203,8 +203,29 @@ export interface CatalogPageModel {
    * shell and the product page receive the same record (ticket #225).
    */
   texts: Record<string, ThemeText>;
+  /**
+   * The home's rows of products the theme declares in its `selections.ts`
+   * (ticket #313), by key: each filled by the merchant in Admin → Textes du
+   * thème with a category or a tag, whatever page of the list its products
+   * are on. Every declared key is present on the home, a row left empty with
+   * no products; `/products`, and a theme that declares none, get `{}`.
+   */
+  selections: Record<string, HomeSelectionModel>;
   sort: StorefrontSortModel;
   pagination: StorefrontPaginationModel;
+}
+
+/** One row of the home (ticket #313), as `CatalogPageModel.selections` holds it. */
+export interface HomeSelectionModel {
+  /** The merchant's title, else the category's name, else the theme's label. */
+  title: string;
+  /** The category's page, for a « Tout voir » link; null for a tag, which no
+   *  page lists, and for a row the merchant left empty. */
+  href: string | null;
+  /** Active products only, at most the row's `limit`, in the order the
+   *  merchant chose: the category's own, or the newest first. Empty when the
+   *  row is unfilled, its category hidden, or nothing in it is on sale. */
+  products: ProductCardModel[];
 }
 
 /**
@@ -331,6 +352,32 @@ export interface ThemeProductField {
   format: 'text' | 'markdown';
   /** In characters, 5 000 at most. A longer value is refused at saving. */
   maxLength: number;
+}
+
+/**
+ * One row of products on the home (ticket #313), declared in the theme's
+ * optional `src/themes/<id>/selections.ts` — « Coffrets de Noël », « Pièces
+ * uniques », « Bouquets de saison ». The merchant chooses what fills it (a
+ * category or a tag, Admin → Textes du thème), and the home receives it in
+ * `model.selections[key]`:
+ *
+ *     import type { ThemeHomeSelection } from '../../features/storefront/models';
+ *     export const homeSelections = [
+ *       { key: 'coffrets', label: 'Coffrets', help: 'Une catégorie ou une étiquette.', limit: 8 },
+ *     ] satisfies ThemeHomeSelection[];
+ *
+ * Four rows at most. The label names the row in the admin and is its title on
+ * the home until the merchant writes one, so it is written for both, in French.
+ */
+export interface ThemeHomeSelection {
+  /** What the template reads, `model.selections.coffrets`: a lowercase letter,
+   *  then letters and digits — 40 characters at most. */
+  key: string;
+  label: string;
+  /** One sentence under the row in the admin, for what to put there. */
+  help?: string;
+  /** How many products the row shows, 1 to 12. */
+  limit: number;
 }
 
 /**

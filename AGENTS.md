@@ -243,6 +243,8 @@ src/
     titleMarks/  marks (a theme's title codes: rules, plainTitle; pure) · active (the theme's titles.ts)
     productFields/  fields (a theme's technical-sheet fields: rules, stored JSON, form, resolution; pure)
                active (the theme's productFields.ts) · ProductFieldsSection (the product form's; ADR 0038)
+    homeSelections/  selections (a theme's home rows: rules, form, resolution; pure) · active (the theme's selections.ts)
+               db (the merchant's choices, each row's products in the home's batch; ticket #313)
     adminGuide/  guide (chapters → HTML, anchors, order; pure) · content (the build's chapters) · GuidePanel
                chapters/<section>.md (the core's; a shop's own in client/guide/*.md)
     adminShell/  footer (core version, support link)
@@ -464,6 +466,12 @@ today's config.
   page as it always was, and is that theme's design: change it as a design
   change. `test/storefront/listingPages.test.ts` holds every theme's and the
   core's to the contract; `atelier` carries the witness.
+- **A row of products on the home** (« Coffrets de Noël »): nothing in the
+  core — the theme declares it in its own `src/themes/<id>/selections.ts` and
+  draws `model.selections[key]` in `Catalog.astro` (ticket #313,
+  `CUSTOMIZING.md`); Admin → Textes du thème lets the merchant fill it with a
+  category or a tag. `test/storefront/homeSelections.test.ts` holds every
+  theme to the contract; `atelier` carries the witness.
 - **A page model** (a page whose layout the theme imposes): nothing in the
   core — the theme declares it in its own `src/themes/<id>/pageModels.ts` and
   draws it in `pages/<key>.astro` (ADR 0031, `CUSTOMIZING.md`); the page

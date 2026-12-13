@@ -4918,3 +4918,41 @@ est celui de l'ancien `Pagination` à l'identique.
 Tenu par `test/storefront/listingPages.test.ts` (chaque gabarit de chaque
 thème et ceux du socle, pleins puis vides) et par les suites d'intégration des
 catégories et de l'indexation, inchangées.
+
+### 13.50 Les sélections de l'accueil (ticket #313)
+
+Cinquième manque de la librairie de thèmes (#322), commun à toutes les
+catégories : l'accueil d'un commerce montre plusieurs rangées (« Coffrets de
+Noël », « Nouveautés »), et un thème ne pouvait filtrer que la page du
+catalogue affichée. Décisions du ticket prises comme il les proposait : le
+commerçant choisit la source, dans Textes du thème, sur l'accueil seulement.
+
+- un thème déclare ses rangées dans `selections.ts` (`ThemeHomeSelection` :
+  clé, libellé, aide, nombre de produits ; quatre rangées, douze produits au
+  plus), lu au build par un glob sur `#theme` (`features/homeSelections/`) ;
+- migration 0074 : `home_selections`, une ligne par rangée remplie, une
+  catégorie ou une étiquette (jamais les deux, contrainte CHECK), l'ordre
+  (celui de la catégorie ou les plus récents) et un titre ; supprimer une
+  catégorie supprime les rangées qui la nomment, dans le même lot ;
+- le chargeur du catalogue lit, sur l'accueil seulement, les choix et une
+  instruction par rangée dans son lot : l'accueil reste un appel D1. Une
+  rangée suit la règle de la page catégorie (sous-catégories visibles, rien
+  pour une catégorie cachée, produits actifs seulement) et pose les
+  étiquettes de cache de ses produits ;
+- `CatalogPageModel.selections` : chaque clé déclarée, `{ title, href,
+  products }` ; `{}` sur `/products` et pour un thème sans déclaration ;
+- l'écran Textes du thème gagne la section « Sélections de l'accueil », et
+  s'affiche aussi pour un thème qui ne déclare que des rangées ;
+- `atelier` porte le témoin : nouveautés et pièces uniques au-dessus du
+  tarif, un lien « Tout voir » vers la catégorie.
+
+Ce que lit une rangée : en proportion du catalogue, comme une page
+catégorie, puisqu'il faut trier avant de garder les premiers (pas d'index sur
+`created_at`). `test/integration/theme-data.mjs` le mesure (un appel, et
+moins de quatre lignes par produit et par rangée sur 500 produits) ; la page
+est servie par le cache de bord et purgée par l'étiquette `catalog`.
+
+Tenu par `src/features/homeSelections/selections.test.ts`,
+`test/storefront/homeSelections.test.ts` (chaque déclaration, chaque accueil
+rempli, vide et sur `/products`) et `test/integration/theme-data.mjs` (le SQL
+sur un vrai D1).

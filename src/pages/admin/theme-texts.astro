@@ -4,15 +4,29 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 import { activeThemeTextSlots } from '../../features/themeTexts/active';
 import { readThemeTexts } from '../../features/themeTexts/db';
 import { storedThemeText, storedThemeTextTooLong, themeTextField } from '../../features/themeTexts/slots';
-import { t } from '../../features/i18n';
+import { t, tn } from '../../features/i18n';
+import { activeHomeSelections } from '../../features/homeSelections/active';
+import { homeSelectionRowsStatement, tagsInUse } from '../../features/homeSelections/db';
+import {
+  HOME_SELECTION_TITLE_MAX,
+  homeSelectionChoice,
+  homeSelectionInput,
+  homeSelectionSourceValue,
+  type HomeSelectionRow,
+} from '../../features/homeSelections/selections';
+import { buildTree, flattenTree, listCategories } from '../../features/categories/db';
 
 /**
  * Admin → Textes du thème (ticket #165): one field per slot the active theme
  * declares in its `texts.ts`. The labels and help are the theme's, written for
  * the merchant; the core supplies the limits, the default and the notices.
+ *
+ * Below them, the home's selections the theme declares in its `selections.ts`
+ * (ticket #313): for each row, a category or a tag, an order and a title.
  */
 const error = Astro.url.searchParams.get('error');
 const saved = Astro.url.searchParams.get('saved');
+const selectionsSaved = Astro.url.searchParams.get('selections') === 'saved';
 
 const slots = activeThemeTextSlots;
 const stored = slots.length > 0 ? await readThemeTexts(env.DB) : new Map<string, string>();
@@ -35,6 +49,34 @@ const fields = slots.map((slot) => {
 });
 const inputClass =
   'mt-1 w-full rounded-md border border-line px-3 py-2 focus:border-brand focus:outline-none';
+
+// The selections read what they offer only when the theme declares some.
+const declared = activeHomeSelections;
+const [categoryOptions, tags, storedRows] =
+  declared.length > 0
+    ? await Promise.all([
+        listCategories(env.DB).then((categories) => flattenTree(buildTree(categories))),
+        tagsInUse(env.DB),
+        homeSelectionRowsStatement(env.DB)
+          .all<HomeSelectionRow>()
+          .then(({ results }) => results ?? []),
+      ])
+    : [[], [], []];
+const selections = declared.map((selection) => {
+  const row = storedRows.find((stored) => stored.key === selection.key);
+  const choice = homeSelectionChoice(row);
+  // A tag no product carries any more stays offered while a row names it.
+  const offeredTags = choice?.tag && !tags.includes(choice.tag) ? [...tags, choice.tag].sort() : tags;
+  const id = (part: string) => `selection-${selection.key}-${part}`;
+  return {
+    selection,
+    choice,
+    offeredTags,
+    source: homeSelectionSourceValue(choice),
+    hiddenNow: choice?.categoryId != null && categoryOptions.some((c) => c.id === choice.categoryId && c.concealed),
+    ids: { source: id('source'), sort: id('sort'), title: id('title') },
+  };
+});
 ---
 
 <AdminLayout title={t('admin.themeTexts.title')} active="themeTexts">
@@ -122,6 +164,108 @@ const inputClass =
           {t('admin.themeTexts.save')}
         </button>
       </form>
+    )
+  }
+
+  {
+    selections.length > 0 && (
+      <section id="selections" class="mt-12 max-w-2xl border-t border-line pt-8" data-home-selections>
+        <h2 class="font-serif text-2xl tracking-tight">{t('admin.homeSelections.title')}</h2>
+        <p class="mt-2 text-sm text-gray-500">{t('admin.homeSelections.intro')}</p>
+        {selectionsSaved && !error && (
+          <p
+            role="status"
+            class="mt-4 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700"
+          >
+            {t('admin.homeSelections.saved')}
+          </p>
+        )}
+        <form method="POST" action="/api/admin/home-selections" class="mt-6 space-y-8">
+          {selections.map((row) => (
+            <fieldset class="space-y-3" data-home-selection={row.selection.key}>
+              <legend class="text-sm font-medium">
+                {row.selection.label}
+                <span class="ml-2 text-xs font-normal text-gray-500">
+                  {tn('admin.homeSelections.limit.one', 'admin.homeSelections.limit.other', row.selection.limit)}
+                </span>
+              </legend>
+              {row.selection.help && <p class="text-sm text-gray-500">{row.selection.help}</p>}
+              <div>
+                <label class="block text-sm" for={row.ids.source}>
+                  {t('admin.homeSelections.source')}
+                </label>
+                <select id={row.ids.source} name={homeSelectionInput(row.selection.key, 'source')} class={inputClass}>
+                  <option value="" selected={row.source === ''}>
+                    {t('admin.homeSelections.source.none')}
+                  </option>
+                  {categoryOptions.length > 0 && (
+                    <optgroup label={t('admin.homeSelections.source.categories')}>
+                      {categoryOptions.map((category) => (
+                        <option value={`category:${category.id}`} selected={row.source === `category:${category.id}`}>
+                          {'\u00a0\u00a0'.repeat(category.depth)}
+                          {category.concealed
+                            ? t('admin.homeSelections.source.hidden', { nom: category.name })
+                            : category.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {row.offeredTags.length > 0 && (
+                    <optgroup label={t('admin.homeSelections.source.tags')}>
+                      {row.offeredTags.map((tag) => (
+                        <option value={`tag:${tag}`} selected={row.source === `tag:${tag}`}>
+                          {tag}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+                {row.hiddenNow && (
+                  <p class="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                    {t('admin.homeSelections.hiddenNow')}
+                  </p>
+                )}
+              </div>
+              <div>
+                <label class="block text-sm" for={row.ids.sort}>
+                  {t('admin.homeSelections.sort')}
+                </label>
+                <select id={row.ids.sort} name={homeSelectionInput(row.selection.key, 'sort')} class={inputClass}>
+                  <option value="newest" selected={row.choice?.sort !== 'category'}>
+                    {t('admin.homeSelections.sort.newest')}
+                  </option>
+                  <option value="category" selected={row.choice?.sort === 'category'}>
+                    {t('admin.homeSelections.sort.category')}
+                  </option>
+                </select>
+                <p class="mt-1 text-xs text-gray-500">{t('admin.homeSelections.sort.help')}</p>
+              </div>
+              <div>
+                <label class="block text-sm" for={row.ids.title}>
+                  {t('admin.homeSelections.titleField')}
+                </label>
+                <input
+                  id={row.ids.title}
+                  name={homeSelectionInput(row.selection.key, 'title')}
+                  type="text"
+                  maxlength={HOME_SELECTION_TITLE_MAX}
+                  value={row.choice?.title ?? ''}
+                  class={inputClass}
+                />
+                <p class="mt-1 text-xs text-gray-500">
+                  {t('admin.homeSelections.titleField.help', { libelle: row.selection.label })}
+                </p>
+              </div>
+            </fieldset>
+          ))}
+          <button
+            type="submit"
+            class="rounded-md bg-brand px-5 py-2 font-medium text-on-brand hover:bg-brand-hover"
+          >
+            {t('admin.homeSelections.save')}
+          </button>
+        </form>
+      </section>
     )
   }
 </AdminLayout>
