@@ -31,6 +31,15 @@ import CustomFieldInput from './CustomFieldInput.astro';
  * (`?variant=`, ticket #278), marked `data-from-address` so the page's script
  * opens the gallery on its photo, or else the first in stock.
  *
+ * A product on two axes (ADR 0041) draws a group of radios per axis,
+ * `option1` and `option2`, which the server resolves to the variant: the page
+ * works without a script. Each combination is there too, as a `variant_id`
+ * radio disabled and hidden (never sent, so a stale one cannot outvote the
+ * groups), which the page's script checks to show its price and photo, and
+ * reads to disable a value of the second axis that the first's makes absent
+ * or sold out. Without the script, a value is disabled only when none of its
+ * combinations can be bought.
+ *
  * A personalisation field that goes with an extra (migration 0064) is drawn
  * under that extra's box, in a `[data-extra-choice]` group: base.css shows it
  * only while the box is ticked, with or without a script, and the product
@@ -44,6 +53,18 @@ const { model } = Astro.props;
 const showAny = model.showAddToCart || model.showBuyNow;
 const alwaysAsked = model.customFields.filter((field) => field.extraId === null);
 const askedWith = (extra: StorefrontExtra) => model.customFields.filter((field) => field.extraId === extra.id);
+const twoAxes = model.options.length === 2;
+// The data each combination carries for the page's script, one-axis or two.
+const variantData = (variant: ProductPurchaseModel['variants'][number]) => ({
+  'data-from-address': variant.fromAddress ? '' : undefined,
+  'data-price': variant.priceCents,
+  'data-unit-price': variant.unitPrice ?? '',
+  'data-compare-at': variant.compareAtPrice ?? '',
+  'data-discount':
+    variant.discountPercent === null ? '' : t('product.price.discount', { pourcentage: String(variant.discountPercent) }),
+  'data-net-quantity': variant.netQuantity ?? '',
+  'data-image-id': variant.imageAnchor,
+});
 ---
 
 {
@@ -53,7 +74,53 @@ const askedWith = (extra: StorefrontExtra) => model.customFields.filter((field) 
         <input type="hidden" name="_action" value="add" />
         <input type="hidden" name="product_id" value={model.productId} />
 
-        {model.variants.length > 0 && (
+        {twoAxes && (
+          <>
+            {model.options.map((axis) => (
+              <fieldset class="mb-6" data-option-axis={axis.position}>
+                <legend class="mb-2 text-xs uppercase tracking-widest text-muted">
+                  {axis.name || t('product.option')}
+                </legend>
+                <div class="flex flex-wrap gap-2">
+                  {axis.values.map((choice) => (
+                    <label class="flex cursor-pointer items-center gap-2 rounded-md border border-line px-4 py-2.5 text-sm transition hover:border-brand has-[:checked]:border-brand has-[:disabled]:cursor-not-allowed has-[:disabled]:text-faint has-[:disabled]:hover:border-line">
+                      <input
+                        type="radio"
+                        name={`option${axis.position}`}
+                        value={choice.value}
+                        required
+                        disabled={choice.soldOut}
+                        checked={choice.selected}
+                        class="accent-brand"
+                      />
+                      <span>
+                        {choice.value}
+                        {choice.soldOut && t('product.option.soldOut')}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ))}
+            <div hidden data-combinations>
+              {model.variants.map((variant) => (
+                <input
+                  type="radio"
+                  name="variant_id"
+                  value={variant.id}
+                  disabled
+                  checked={variant.defaultSelected}
+                  data-option1={variant.option1}
+                  data-option2={variant.option2 ?? ''}
+                  data-sold-out={variant.soldOut ? '' : undefined}
+                  {...variantData(variant)}
+                />
+              ))}
+            </div>
+          </>
+        )}
+
+        {!twoAxes && model.variants.length > 0 && (
           <fieldset class="mb-6">
             <legend class="mb-2 text-xs uppercase tracking-widest text-muted">
               {model.variantLabel || t('product.option')}
@@ -75,13 +142,7 @@ const askedWith = (extra: StorefrontExtra) => model.customFields.filter((field) 
                       required
                       disabled={variant.soldOut}
                       checked={variant.defaultSelected}
-                      data-from-address={variant.fromAddress ? '' : undefined}
-                      data-price={variant.priceCents}
-                      data-unit-price={variant.unitPrice ?? ''}
-                      data-compare-at={variant.compareAtPrice ?? ''}
-                      data-discount={variant.discountPercent === null ? '' : t('product.price.discount', { pourcentage: String(variant.discountPercent) })}
-                      data-net-quantity={variant.netQuantity ?? ''}
-                      data-image-id={variant.imageAnchor}
+                      {...variantData(variant)}
                       class="accent-brand"
                     />
                     <span>

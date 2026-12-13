@@ -76,7 +76,10 @@ where the store's settings are known.
 
 A card's `variants` are its active ones (fabrics, sizes), each with its own
 photo when the merchant gave it one, so a card can show swatches; a variant
-carries no price or quantity of its own.
+carries no price or quantity of its own. A product on two axes (ADR 0041:
+sizes and colours) gives one entry per value of the axis whose values carry
+photos, else of the first, and `variantLabel` is that axis's name: a t-shirt
+in four colours and three sizes shows four swatches, not twelve.
 
 `unitPrice` and `netQuantity` (ticket #310) come from the net quantity the
 merchant gives a product or a variant (190 g, 75 cl). A prepacked product
@@ -292,6 +295,14 @@ card and on the page alike, and survives a rename in the admin.
 already fold in the store's cart and buy-now toggles and whether any payment
 rail can actually take money.
 
+`purchase.options` (ADR 0041) holds the product's axes: none without
+variants, one (« Taille ») as before, two (« Taille », « Couleur ») for a
+product sold in combinations. Each axis gives its name and its values, each
+value with `soldOut` (none of its combinations can be bought) and `selected`
+(the default variant's). `purchase.variants` stays the list of combinations,
+each with its `option1` and `option2`. `<ProductPurchaseForm>` draws a group
+of choices per axis on its own; read `options` only to say something about
+them elsewhere on the page.
 `model.unitPrice` and `model.netQuantity` follow the card's rule, and each of
 `purchase.variants` carries its own. The product page's script keeps
 `[data-unit-price-display]` and `[data-net-quantity-display]` on the chosen
@@ -318,7 +329,7 @@ presentation, and getting them subtly wrong is invisible on the page.
 | Control | What it owns |
 | --- | --- |
 | `<ProductGallery>` | Frame anchors the thumbnails and the variant selector bring up, and LCP treatment on the first frame only. The product page's script changes the photo by a fade: `[data-hero-veil]` (the photo leaving, `='out'` once it goes), `[data-hero-wait]` (the mark over a photo still loading) and the current thumbnail's `[aria-current]` are yours to restyle. |
-| `<ProductPurchaseForm>` | Form actions and methods, `product_id`/`variant_id`/`extra` field names, sold-out and required states, and `data-fullpage`. |
+| `<ProductPurchaseForm>` | Form actions and methods, `product_id`/`variant_id`/`option1`/`option2`/`extra` field names, sold-out and required states, and `data-fullpage`. On two axes, the combinations as disabled `variant_id` radios in `[data-combinations]`, which the page's script checks and the server never receives. |
 
 `data-fullpage` deserves a specific warning. The shell's cart script intercepts
 submits to open the drawer; that attribute is what tells it to stand back so

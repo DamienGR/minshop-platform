@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  chosenVariant,
   axisValues,
   composeVariantLabel,
   findVariantByValues,
@@ -122,5 +123,26 @@ describe('a card’s swatches (ADR 0041, point 7)', () => {
       { label: 'S', inStock: true, image: null },
       { label: 'M', inStock: true, image: 'm.jpg' },
     ]);
+  });
+});
+
+describe('chosenVariant', () => {
+  const rows = [
+    { public_id: 'var_a', label: 'S · Bleu', option1: 'S', option2: 'Bleu' },
+    { public_id: 'var_b', label: 'M · Bleu', option1: 'M', option2: 'Bleu' },
+  ];
+
+  it('reads the two values a two-axis page posts, case aside', () => {
+    expect(chosenVariant(rows, { variantId: null, option1: 'm', option2: 'BLEU' })?.public_id).toBe('var_b');
+  });
+
+  it('lets the values win over a variant id they cannot have moved', () => {
+    expect(chosenVariant(rows, { variantId: 'var_a', option1: 'M', option2: 'Bleu' })?.public_id).toBe('var_b');
+  });
+
+  it('reads the variant id of a one-axis page, and nothing absent', () => {
+    expect(chosenVariant(rows, { variantId: 'var_a' })?.public_id).toBe('var_a');
+    expect(chosenVariant(rows, { variantId: null, option1: 'XL', option2: 'Bleu' })).toBeNull();
+    expect(chosenVariant(rows, { variantId: 'var_z' })).toBeNull();
   });
 });

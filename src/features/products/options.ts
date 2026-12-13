@@ -102,6 +102,19 @@ export function findVariantByValues<T extends VariantValuesSource>(
   );
 }
 
+/**
+ * The variant a product form names (ADR 0041): its two values when it posts
+ * them, the radios of a two-axis page, which win over a `variant_id` they
+ * cannot have moved; else its `variant_id`, already parsed.
+ */
+export function chosenVariant<T extends VariantValuesSource & { public_id: string | null }>(
+  variants: readonly T[],
+  posted: { variantId: string | null; option1?: string | null; option2?: string | null },
+): T | null {
+  if (posted.option1?.trim()) return findVariantByValues(variants, posted.option1, posted.option2);
+  return posted.variantId ? (variants.find((variant) => variant.public_id === posted.variantId) ?? null) : null;
+}
+
 export type OptionValuesProblem = 'too_long' | 'too_many';
 
 /**

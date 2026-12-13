@@ -6,6 +6,7 @@ import { formatPrice, getConfig } from '../config';
 import { readTermsGate } from '../features/legal/terms';
 import { getProductByPublicId } from '../features/products/db';
 import { listVariants, getExtrasByPublicIds } from '../features/products/variants';
+import { chosenVariant } from '../features/products/options';
 import { parsePublicId } from '../features/ids/publicId.ts';
 import { listCustomFields } from '../features/products/customFields';
 import {
@@ -73,10 +74,8 @@ if (isBuyNow && productPublicId) {
     .filter((x): x is string => x !== null);
 
   const variants = await listVariants(env.DB, product.id);
-  const variant =
-    variants.length > 0 && variantPublicId
-      ? (variants.find((v) => v.public_id === variantPublicId) ?? null)
-      : null;
+  // A two-axis page sends its values (ADR 0041); what is carried on is the variant.
+  const variant = chosenVariant(variants, { variantId: variantPublicId, option1: fld('option1'), option2: fld('option2') });
   if (variants.length > 0 && !variant) {
     return Astro.redirect(
       `/products/${product.slug}?error=${encodeURIComponent(

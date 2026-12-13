@@ -434,6 +434,21 @@ export interface StorefrontVariant {
   fromAddress: boolean;
   /** Gallery anchor to scroll to when this variant is chosen; '' when none. */
   imageAnchor: string;
+  /** Its value on each axis (ADR 0041); `label` is composed of them. */
+  option1: string;
+  option2: string | null;
+}
+
+/**
+ * One axis of a product's variants (ADR 0041): « Taille » and its values, in
+ * the merchant's order. `soldOut` is a value none of whose combinations can be
+ * bought; `selected`, the default variant's.
+ */
+export interface StorefrontOptionAxis {
+  position: 1 | 2;
+  /** The merchant's name, « Taille »; '' when none was given. */
+  name: string;
+  values: Array<{ value: string; soldOut: boolean; selected: boolean }>;
 }
 
 /** A checkbox add-on layered on the line price. */
@@ -485,8 +500,15 @@ export interface ProductPurchaseModel {
   soldOut: boolean;
   showAddToCart: boolean;
   showBuyNow: boolean;
-  /** Merchant's name for the variant group, e.g. "Size". */
+  /** Merchant's name for the variant group, e.g. "Size": the first axis's. */
   variantLabel: string | null;
+  /**
+   * The axes (ADR 0041): none without variants, one as before, two for a
+   * product sold in « M · Bleu ». With two, `ProductPurchaseForm` draws a
+   * group of choices per axis and the server resolves the variant; `variants`
+   * stays the list of combinations, each with its values.
+   */
+  options: StorefrontOptionAxis[];
   variants: StorefrontVariant[];
   extras: StorefrontExtra[];
   customFields: StorefrontCustomField[];

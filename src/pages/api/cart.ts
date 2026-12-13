@@ -4,6 +4,7 @@ import { applySubmittedQuantities, cartFits, readCart, writeCart, CART_QTY_MAX }
 import { cartKey, parseCartKey } from '../../features/cart/key';
 import { getProductByPublicId } from '../../features/products/db';
 import { listVariants, getExtrasByPublicIds } from '../../features/products/variants';
+import { chosenVariant } from '../../features/products/options';
 import { listCustomFields } from '../../features/products/customFields';
 import { checkCustomization, readCustomValues } from '../../features/products/customization';
 import { parsePublicId } from '../../features/ids/publicId.ts';
@@ -73,8 +74,12 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
   const variants = await listVariants(env.DB, product.id);
   let variantPublicId: string | null = null;
   if (variants.length > 0) {
-    const wanted = parsePublicId(form.get('variant_id'), 'variant');
-    const chosen = wanted ? variants.find((v) => v.public_id === wanted) : undefined;
+    // A two-axis page posts its values (ADR 0041), a one-axis page the variant.
+    const chosen = chosenVariant(variants, {
+      variantId: parsePublicId(form.get('variant_id'), 'variant'),
+      option1: form.get('option1')?.toString(),
+      option2: form.get('option2')?.toString(),
+    });
     if (!chosen) {
       if (partial) return new Response(null, { status: 204 });
       const label = product.variant_label || t('product.option');

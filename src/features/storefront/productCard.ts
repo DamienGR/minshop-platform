@@ -8,6 +8,7 @@ import { displayPrice } from '../products/displayPrice';
 import { sharedUnitTexts } from '../products/netQuantity';
 import { parsePriceHistory, soldProduct, type SaleContext } from '../products/sale';
 import type { ProductCardModel, StorefrontImage } from './models';
+import { swatchAxis, swatches, variantValues } from '../products/options';
 
 /**
  * Builders that turn authoritative product data into the presentation models
@@ -105,6 +106,37 @@ function secondaryImage(product: ListedProduct, options: StorefrontImageOptions)
   return second ? buildStorefrontImage(second.image_key, second.alt ?? product.name, options) : null;
 }
 
+/**
+ * A card's variants (ADR 0041, point 7): one per value of the axis its
+ * swatches stand for, in stock while one of its combinations is, with its
+ * first photo. A one-axis product reads exactly as before.
+ */
+function cardSwatches(
+  product: ListedProduct,
+  variants: ReturnType<typeof parseCardVariants>,
+  options: StorefrontImageOptions,
+): Pick<ProductCardModel, 'variantLabel' | 'variants'> {
+  if (variants.length === 0) return { variantLabel: null, variants: [] };
+  const image = (key: string | null, alt: string | null, label: string) =>
+    key ? buildStorefrontImage(key, alt ?? `${product.name}, ${label}`, options) : null;
+  const sources = variants.map((variant) => ({ ...variant, image: variant.image_key, inStock: variant.stock > 0 }));
+  if (!sources.some((variant) => variantValues(variant)[1] !== null)) {
+    return {
+      variantLabel: product.variant_label,
+      variants: variants.map((v) => ({ label: v.label, inStock: v.stock > 0, image: image(v.image_key, v.image_alt, v.label) })),
+    };
+  }
+  const position = swatchAxis(sources);
+  return {
+    variantLabel: position === 2 ? (product.card_option2_name ?? null) : product.variant_label,
+    variants: swatches(sources, position).map((swatch) => ({
+      label: swatch.label,
+      inStock: swatch.inStock,
+      image: image(swatch.image, variants.find((v) => v.image_key === swatch.image)?.image_alt ?? null, swatch.label),
+    })),
+  };
+}
+
 export function buildProductCard(
   product: ListedProduct,
   options: ProductCardOptions,
@@ -148,18 +180,7 @@ export function buildProductCard(
     inStock: hasVariants
       ? variants.some((variant) => variant.stock > 0)
       : stockState(product.stock) !== 'out',
-    variantLabel: hasVariants ? product.variant_label : null,
-    variants: variants.map((variant) => ({
-      label: variant.label,
-      inStock: variant.stock > 0,
-      image: variant.image_key
-        ? buildStorefrontImage(
-            variant.image_key,
-            variant.image_alt ?? `${product.name}, ${variant.label}`,
-            variantImage,
-          )
-        : null,
-    })),
+    ...cardSwatches(product, variants, variantImage),
     tags: readTags(product.tags),
   };
 }

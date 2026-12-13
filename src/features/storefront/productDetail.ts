@@ -24,6 +24,8 @@ import { breadcrumbList, jsonLdText, productStructuredData, productTrail } from 
 import { t } from '../i18n';
 import { resolveProductFields } from '../productFields/fields';
 import { activeProductFields } from '../productFields/active';
+import { optionNames } from '../products/variants';
+import { productAxes, sameValue, variantValues } from '../products/options';
 import type {
   ProductDetailModel,
   ProductPurchaseModel,
@@ -129,7 +131,7 @@ export async function loadProductDetail(
   // beside the stored neighbours, which only a semantic-search shop has. The
   // category top-up is read whether or not they fill the row — twice the
   // target covers any shortfall, and inside the batch it costs no call.
-  const [{ priceHistory, categories, variants: regularVariants, extras, customFields, images: gallery, related: byCategory, tree }, storedRelated] =
+  const [{ priceHistory, categories, variants: regularVariants, options: axisRows, extras, customFields, images: gallery, related: byCategory, tree }, storedRelated] =
     await Promise.all([
       readProductPageRows(db, product.id, RELATED_TARGET * 2),
       getRelatedStored(product, RELATED_TARGET),
@@ -183,6 +185,18 @@ export async function loadProductDetail(
   const named = parsePublicId(options.searchParams.get(VARIANT_PARAM), 'variant');
   const namedIndex = named ? variants.findIndex((v) => v.public_id === named && v.stock > 0) : -1;
   const selectedIndex = namedIndex >= 0 ? namedIndex : firstInStockIndex;
+  // The axes (ADR 0041): a value sells while one of its combinations does;
+  // the one checked is the default variant's.
+  const defaultValues = selectedIndex >= 0 ? variantValues(variants[selectedIndex]!) : null;
+  const axes = productAxes(optionNames(axisRows, product.variant_label), variants).map((axis) => ({
+    position: axis.position,
+    name: axis.name,
+    values: axis.values.map((value) => ({
+      value,
+      soldOut: !variants.some((v) => v.stock > 0 && sameValue(variantValues(v)[axis.position - 1], value)),
+      selected: defaultValues !== null && sameValue(defaultValues[axis.position - 1], value),
+    })),
+  }));
 
   const images: StorefrontGalleryImage[] = gallery.map((image, index) => {
     const hero = productImageSources(image.image_key, {
@@ -339,6 +353,7 @@ export async function loadProductDetail(
       // switched off — but not the absence of any rail that can take money.
       showBuyNow: buyNowEnabled && canCheckout,
       variantLabel: product.variant_label,
+      options: axes,
       variants: variants.map((variant, index) => ({
         id: requirePublicId(variant.public_id, variant.id, 'variant'),
         label: variant.label,
@@ -354,6 +369,8 @@ export async function loadProductDetail(
         defaultSelected: index === selectedIndex,
         fromAddress: index === namedIndex,
         imageAnchor: galleryAnchor(variant.image_id),
+        option1: variantValues(variant)[0],
+        option2: variantValues(variant)[1],
       })),
       extras: extras.map((extra) => ({
         id: requirePublicId(extra.public_id, extra.id, 'extra'),

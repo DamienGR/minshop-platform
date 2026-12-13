@@ -19,8 +19,10 @@ import { cardVariantsForIdsSql, withCardVariants, type ListedProduct } from '../
 import { priceHistoryColumn } from '../products/sale';
 import {
   listExtrasStatement,
+  listProductOptionsStatement,
   listVariantsStatement,
   type ProductExtra,
+  type ProductOption,
   type ProductVariant,
 } from '../products/variants';
 import { listCustomFieldsStatement } from '../products/customFields';
@@ -94,6 +96,8 @@ export interface ProductPageRows {
   priceHistory: string | null;
   categories: Category[];
   variants: ProductVariant[];
+  /** Its axes' names (ADR 0041): none, one or two rows. */
+  options: ProductOption[];
   extras: ProductExtra[];
   /** The free-text fields the buyer fills in (ticket #125). */
   customFields: ProductCustomField[];
@@ -112,10 +116,11 @@ export async function readProductPageRows(
   productId: number,
   relatedLimit: number,
 ): Promise<ProductPageRows> {
-  const [history, categories, variants, extras, customFields, images, related, tree] = await db.batch([
+  const [history, categories, variants, options, extras, customFields, images, related, tree] = await db.batch([
     db.prepare(`SELECT ${priceHistoryColumn('p')} AS history FROM products p WHERE p.id = ?`).bind(productId),
     categoriesForProductStatement(db, productId),
     listVariantsStatement(db, productId),
+    listProductOptionsStatement(db, productId),
     listExtrasStatement(db, productId),
     listCustomFieldsStatement(db, productId),
     listProductImagesStatement(db, productId),
@@ -126,6 +131,7 @@ export async function readProductPageRows(
     priceHistory: rows<{ history: string | null }>(history)[0]?.history ?? null,
     categories: rows<Category>(categories),
     variants: rows<ProductVariant>(variants),
+    options: rows<ProductOption>(options),
     extras: rows<ProductExtra>(extras),
     customFields: rows<ProductCustomField>(customFields),
     images: rows<ProductImageRow>(images),
@@ -248,6 +254,7 @@ export interface CardColumns {
   card_variants: string | null;
   card_second_image: string | null;
   card_price_history: string | null;
+  card_option2_name: string | null;
 }
 
 /**
@@ -269,7 +276,12 @@ export async function readCardVariants(
   return new Map(
     (results ?? []).map((row) => [
       row.id,
-      { card_variants: row.card_variants, card_second_image: row.card_second_image, card_price_history: row.card_price_history },
+      {
+        card_variants: row.card_variants,
+        card_second_image: row.card_second_image,
+        card_price_history: row.card_price_history,
+        card_option2_name: row.card_option2_name,
+      },
     ]),
   );
 }

@@ -180,6 +180,32 @@ describe('the card variants (ticket #161)', () => {
     expect(card.priceVaries).toBe(false);
   });
 
+  it('collapses two axes to the one whose values carry photos (ADR 0041)', () => {
+    // Taille × Couleur, a photo per colour: the swatches are the colours.
+    const tee = variantsColumn(
+      [1, 'S · Bleu', 2400, 0, 0, 'media/bleu.jpg', 'T-shirt bleu', null, null, 'S', 'Bleu'],
+      [2, 'M · Bleu', 2400, 2, 1, 'media/bleu.jpg', 'T-shirt bleu', null, null, 'M', 'Bleu'],
+      [3, 'S · Rouge', 2400, 0, 2, 'media/rouge.jpg', null, null, null, 'S', 'Rouge'],
+      [4, 'M · Rouge', 2400, 0, 3, 'media/rouge.jpg', null, null, null, 'M', 'Rouge'],
+    );
+    const card = cardFor(product({ variant_label: 'Taille', card_option2_name: 'Couleur', card_variants: tee }));
+    expect(card.variantLabel).toBe('Couleur');
+    expect(card.variants.map((v) => [v.label, v.inStock, v.image?.src])).toEqual([
+      ['Bleu', true, '/images/media/bleu.jpg'],
+      ['Rouge', false, '/images/media/rouge.jpg'],
+    ]);
+    expect(card.variants[1].image?.alt).toBe('Sample Tee, Rouge');
+    // Without photos, the first axis.
+    const plain = variantsColumn(
+      [1, 'S · Bleu', 2400, 1, 0, null, null, null, null, 'S', 'Bleu'],
+      [2, 'S · Rouge', 2400, 1, 1, null, null, null, null, 'S', 'Rouge'],
+      [3, 'M · Bleu', 2400, 1, 2, null, null, null, null, 'M', 'Bleu'],
+    );
+    const sizes = cardFor(product({ variant_label: 'Taille', card_option2_name: 'Couleur', card_variants: plain }));
+    expect(sizes.variantLabel).toBe('Taille');
+    expect(sizes.variants.map((v) => v.label)).toEqual(['S', 'M']);
+  });
+
   it('reads a product without variants exactly as before', () => {
     for (const column of [null, '[]']) {
       const card = cardFor(product({ variant_label: 'Taille', card_variants: column }));

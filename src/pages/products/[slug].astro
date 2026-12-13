@@ -249,6 +249,35 @@ if (loaded.backfillRelated) {
         saleOut.hidden = compare === '';
       };
 
+      // Two axes (ADR 0041): the values chosen name a combination, a hidden
+      // `variant_id` radio this script checks so the price, the reduction and
+      // the photo below read it as a one-axis page's. A value of the second
+      // axis whose combination with the first's is absent or sold out is
+      // disabled; the first's values stay as the server drew them, so every
+      // combination on sale stays reachable. Disabled, the combinations are
+      // never sent: the server reads the two groups.
+      const combos = [...form.querySelectorAll('[data-combinations] input[name="variant_id"]')];
+      const same = (a, b) =>
+        (a || '').trim().localeCompare((b || '').trim(), document.documentElement.dataset.locale, { sensitivity: 'accent' }) === 0;
+      const combo = (one, two) =>
+        combos.find((c) => same(c.getAttribute('data-option1'), one) && same(c.getAttribute('data-option2'), two));
+      const pick = () => {
+        if (combos.length === 0) return;
+        const one = form.querySelector('input[name="option1"]:checked');
+        const seconds = [...form.querySelectorAll('input[name="option2"]')];
+        for (const input of seconds) {
+          const found = one ? combo(one.value, input.value) : null;
+          input.disabled = !found || found.hasAttribute('data-sold-out');
+        }
+        let two = form.querySelector('input[name="option2"]:checked');
+        if (!two || two.disabled) {
+          two = seconds.find((input) => !input.disabled) || null;
+          if (two) two.checked = true;
+        }
+        const chosen = one && two ? combo(one.value, two.value) : null;
+        for (const c of combos) c.checked = c === chosen;
+      };
+
       // The variant the price last reflected, so a second read of the same
       // form (pageshow, below) does not pull back a gallery the shopper moved.
       let seen = null;
@@ -275,7 +304,9 @@ if (loaded.backfillRelated) {
       // is looking at. Moving the track never moves the page.
       form.addEventListener('change', (event) => {
         const target = event.target;
-        update(target instanceof HTMLInputElement && target.name === 'variant_id');
+        const name = target instanceof HTMLInputElement ? target.name : '';
+        if (name === 'option1' || name === 'option2') pick();
+        update(name === 'variant_id' || name === 'option1' || name === 'option2');
       });
       // The variant checked by the server is the first in stock, not a choice:
       // the gallery stays on the merchant's first photo, the one the product
@@ -288,6 +319,7 @@ if (loaded.backfillRelated) {
       // change event, so the form is read again there. A page back from the
       // bfcache (`persisted`) is the page as it was left: nothing to read.
       const sync = () => {
+        pick();
         const v = form.querySelector('input[name="variant_id"]:checked');
         const chosen = v && (!v.defaultChecked || v.hasAttribute('data-from-address'));
         update(Boolean(chosen && v !== seen));
