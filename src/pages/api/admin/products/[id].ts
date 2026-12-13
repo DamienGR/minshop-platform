@@ -26,6 +26,7 @@ import {
 } from '../../../../features/categories/db';
 import {
   applyVariantForm,
+  validateVariantOptions,
   validateVariantWeights,
   validateVariantNetQuantities,
   listVariants,
@@ -190,6 +191,9 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
   // Public-ID → row-id translation for the variants editor, before any write.
   const badReference = await resolveVariantFormIds(form, env.DB, id);
   if (badReference) return fail(badReference);
+  // The variants' two axes (ADR 0041): duplicates, generator, lengths.
+  const badOptions = await validateVariantOptions(env.DB, id, form);
+  if (badOptions) return fail(badOptions);
 
   // The uploaded key is NOT written to products.image_key here: that reference
   // would be unguarded, and the media row is deletable until something claims

@@ -28,9 +28,12 @@ Les photos s’enregistrent toutes seules.
 
 ### Variantes et options
 
-- Une variante est un choix qui a son propre prix et son propre stock, comme une taille ou une couleur. Nommez le groupe (« Taille »), puis cliquez sur **Ajouter une variante** pour chaque choix.
+- Une variante est un choix qui a son propre prix et son propre stock, comme une taille ou une couleur. Nommez le **Premier choix** (« Taille »), et le **Second choix (facultatif)** quand le produit se décline aussi en couleurs : chaque variante est alors une combinaison, « M · Bleu », que l’acheteur compose sur la fiche en choisissant une taille puis une couleur.
+- Pour créer les combinaisons d’un coup, ouvrez **Générer les combinaisons**, saisissez les valeurs de chaque choix séparées par des virgules (« S, M, L » et « Bleu, Rouge »), puis enregistrez : les combinaisons qui manquent sont ajoutées, au prix et au stock du produit. Modifiez ensuite le prix ou le stock de chacune, et retirez celles que vous ne faites pas. Un produit compte 120 variantes au plus.
+- Pour en ajouter une seule, cliquez sur **Ajouter une variante**.
+- **Retirer une valeur** retire toutes ses variantes en un enregistrement. Une variante déjà vendue n’est pas effacée : elle quitte la boutique, ses commandes la gardent, et elle revient telle quelle si vous la rajoutez.
 - Une option est une case à cocher qui ajoute un supplément au prix, comme un emballage cadeau. Cliquez sur **Ajouter une option**.
-- Une variante peut avoir sa photo : cliquez sur la vignette à gauche de la variante, puis choisissez une des photos du produit. La fiche du produit la montre quand l’acheteur choisit cette variante, et la commande aussi, dans ses e-mails et dans sa section **Articles**.
+- Une variante peut avoir sa photo : cliquez sur la vignette à gauche de la variante, puis choisissez une des photos du produit. La fiche du produit la montre quand l’acheteur choisit cette variante, et la commande aussi, dans ses e-mails et dans sa section **Articles**. Avec deux choix, **Appliquer la photo à** donne la photo de la ligne à toutes les variantes de même couleur, ou de même taille, en un enregistrement.
 
 Puis cliquez sur **Enregistrer les modifications**.
 
