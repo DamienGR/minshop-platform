@@ -8,6 +8,7 @@ import { markdownExcerpt, renderMarkdown } from '../pages/markdown.ts';
 import { productImageSources, productImageUrl, type ImageDelivery } from '../products/image';
 import { stockState } from '../products/stock';
 import { displayPrice } from '../products/displayPrice';
+import { netQuantityText, sharedUnitTexts, unitPriceText, variantNetQuantity } from '../products/netQuantity';
 import { catalogPath } from '../settings/home';
 import { formatMoney } from '../../money';
 import { requirePublicId } from '../catalog/serialize';
@@ -19,12 +20,15 @@ import { resolveUnitWeight } from '../shipping/weight';
 import type { ShippingConfig } from '../shipping/calculator';
 import { breadcrumbList, jsonLdText, productStructuredData, productTrail } from '../seo/structuredData';
 import { t } from '../i18n';
+import { resolveProductFields } from '../productFields/fields';
+import { activeProductFields } from '../productFields/active';
 import type {
   ProductDetailModel,
   ProductPurchaseModel,
   ProductSeoModel,
   StorefrontGalleryImage,
   StorefrontImage,
+  ThemeProductField,
   ThemeText,
 } from './models';
 
@@ -79,6 +83,9 @@ export interface ProductDetailOptions {
    *  shell (`requestThemeTexts()`, ticket #225): the page reads none of its
    *  own. `{}` when the theme declares none. */
   texts?: Record<string, ThemeText>;
+  /** The technical-sheet fields to resolve (ticket #309): the active theme's
+   *  unless a test passes its own. */
+  productFields?: readonly ThemeProductField[];
 }
 
 function heroImage(
@@ -273,6 +280,8 @@ export async function loadProductDetail(
       priceCents: product.price_cents,
       currency: options.currency,
       priceVaries,
+      // The card's rule (ticket #310); each variant below carries its own.
+      ...sharedUnitTexts(product, variants, options.currency),
       soldOut,
       // Deliberately never shown for a product with variants: the product-level
       // count means nothing when the variant is the inventory unit.
@@ -296,6 +305,9 @@ export async function loadProductDetail(
       backHref,
       error: options.searchParams.get('error'),
       texts: options.texts ?? {},
+      fields: resolveProductFields(options.productFields ?? activeProductFields, product.fields, {
+        baseUrl: options.imageBaseUrl,
+      }),
     },
     purchase: {
       productId: requirePublicId(product.public_id, product.id, 'product'),
@@ -313,6 +325,8 @@ export async function loadProductDetail(
         label: variant.label,
         formattedPrice: formatMoney(variant.price_cents, options.currency),
         priceCents: variant.price_cents,
+        unitPrice: unitPriceText(variant.price_cents, variantNetQuantity(variant, product), options.currency),
+        netQuantity: netQuantityText(variantNetQuantity(variant, product)),
         soldOut: variant.stock <= 0,
         defaultSelected: index === selectedIndex,
         fromAddress: index === namedIndex,

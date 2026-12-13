@@ -47,6 +47,19 @@ export const products = {
   'admin.products.form.tagsHint': '(facultatives, séparées par des virgules)',
   'admin.products.form.tagsPlaceholder': 'non-cousu, nouveau',
   'admin.products.form.tagsHelp': 'Le thème les lit : selon lui, une étiquette retire une mention de la fiche ou affiche un badge. Elles sont enregistrées en minuscules, sans accents ni espaces : « Pièce unique » devient piece-unique.',
+  // Fiche technique (ticket #309) : les champs que le thème déclare, un par ligne de la fiche.
+  'admin.products.fields.legend': 'Fiche technique',
+  'admin.products.fields.intro':
+    'Les caractéristiques que votre thème présente sur la fiche du produit. Un champ laissé vide n’y apparaît pas.',
+  'admin.products.fields.max': '{max} caractères au plus',
+  'admin.products.fields.markdown':
+    'Markdown : **gras**, *italique*, [lien](https://…), listes. Le HTML est affiché tel quel, jamais interprété.',
+  'admin.products.fields.tooLongNow':
+    'La valeur enregistrée ({longueur} caractères) dépasse désormais la limite du thème : la fiche ne l’affiche plus. Raccourcissez-la pour la rétablir.',
+  'admin.products.fields.error.tooLong':
+    '« {libelle} » est trop long : {longueur} caractères pour {max} au plus. Rien n’a été enregistré.',
+  'admin.products.fields.error.image':
+    '« {libelle} » ne peut pas afficher d’image : la fiche technique est du texte. Mettez la photo dans la galerie du produit. Rien n’a été enregistré.',
   'admin.products.tags.error.empty': '« {etiquette} » n’est pas une étiquette : il faut au moins une lettre ou un chiffre.',
   'admin.products.tags.error.long': '« {etiquette} » est trop longue : {max} caractères au plus.',
   'admin.products.tags.error.many': '{max} étiquettes au plus par produit.',
@@ -62,6 +75,11 @@ export const products = {
   'admin.products.form.weightHint': 'Poids de l’article emballé, hors forfait d’emballage commun défini dans Livraison.',
   'admin.products.form.weightRequired': 'Obligatoire : toutes les zones de livraison facturent au poids, ce produit ne peut donc pas être vendu sans.',
   'admin.products.form.weightOptional': 'Facultatif tant qu’un tarif forfaitaire est disponible.',
+  // La quantité nette, d’où la boutique tire le prix au kilo ou au litre (ticket #310).
+  'admin.products.form.netQuantity': 'Quantité nette',
+  'admin.products.form.netUnit': 'Unité',
+  'admin.products.form.netUnitNone': 'aucune',
+  'admin.products.form.netQuantityHint': 'Le contenu sans l’emballage, par exemple 190 g ou 75 cl. La boutique en tire le prix au kilo ou au litre. Laissez vide pour un produit qui ne se vend ni au poids ni au volume.',
   'admin.products.form.digital': 'Livraison numérique',
   'admin.products.form.attached': 'Fichier joint :',
   'admin.products.form.fileFallbackName': 'fichier',
@@ -84,6 +102,11 @@ export const products = {
   'admin.products.error.weightPrecision': 'Le poids comporte trop de décimales pour l’unité {unite}.',
   'admin.products.error.weightOverLimit': 'Le poids dépasse la limite d’un envoi en colis.',
   'admin.products.error.weightNotNumber': 'Le poids doit être un nombre.',
+  'admin.products.error.netQuantityNotNumber': 'La quantité nette doit être un nombre, par exemple 190 ou 0,75.',
+  'admin.products.error.netQuantityNotPositive': 'La quantité nette doit être supérieure à zéro.',
+  'admin.products.error.netQuantityPrecision': 'La quantité nette prend trois décimales au plus.',
+  'admin.products.error.netQuantityOverLimit': 'La quantité nette ne peut pas dépasser {max}.',
+  'admin.products.error.netUnit': 'Choisissez l’unité de la quantité nette : g, kg, ml, cl ou l.',
   // Le stock a bougé pendant que la fiche était ouverte (ticket #292) : le reste est enregistré, pas ce stock.
   'admin.products.error.stockChanged': 'Le stock a changé pendant votre modification (une vente ou un panier en cours) : il est maintenant de {stock}. Vérifiez-le et enregistrez à nouveau.',
   'admin.products.error.variantStockChanged': 'Le stock de la variante « {variante} » a changé pendant votre modification (une vente ou un panier en cours) : il est maintenant de {stock}. Vérifiez-le et enregistrez à nouveau.',
@@ -131,6 +154,8 @@ export const products = {
   'admin.products.variants.labelPlaceholder': 'par ex. Grand',
   'admin.products.variants.weightInherits': 'hérité',
   'admin.products.variants.weightHint': 'Laissez vide pour reprendre le poids du produit. Saisissez 0 pour une variante sans poids.',
+  'admin.products.variants.netInherits': 'hérité',
+  'admin.products.variants.netHint': 'Laissez vide pour reprendre la quantité nette du produit.',
   'admin.products.variants.add': 'Ajouter une variante',
   'admin.products.extras.heading': 'Options supplémentaires',
   'admin.products.extras.labelPlaceholder': 'par ex. Emballage cadeau',

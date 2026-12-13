@@ -4,8 +4,9 @@ import Layout from '../../layouts/Layout.astro';
 import { getVisibleCategoryBySlug, childrenOf } from '../../features/categories/db';
 import { categoryPageStatement, readCategoryRows } from '../../features/storefront/reads';
 import type { ListedProduct } from '../../features/products/cardVariants';
-import ProductCard from '#theme/ProductCard.astro';
-import { buildProductCard } from '../../features/storefront/productCard';
+import { buildCategoryPageModel } from '../../features/storefront/listingPages';
+import { CategoryPageTemplate } from '../../features/storefront/activeListingPages';
+import { requestThemeTexts } from '../../features/themeTexts/request';
 import { getConfig } from '../../config';
 import { categoryOrderClause, parseCategorySortQuery } from '../../features/products/sort';
 import {
@@ -14,9 +15,7 @@ import {
   queryHref,
   requestedPage,
 } from '../../pagination';
-import Pagination from '../../components/Pagination.astro';
-import CatalogSort from '../../features/storefront/controls/CatalogSort.astro';
-import { buildCategorySortModel, categorySortParams } from '../../features/storefront/catalog';
+import { buildCategorySortModel, categorySortParams, paginationFor } from '../../features/storefront/catalog';
 import { catalogPath } from '../../features/settings/home';
 import { addCacheTags, productCacheTags } from '../../features/cache/tags';
 import { t } from '../../features/i18n';
@@ -66,17 +65,6 @@ const products =
     : ((await categoryPageStatement(env.DB, category.id, { pageSize: PAGE_SIZE, offset, order }).all<ListedProduct>())
         .results ?? []);
 addCacheTags(Astro.response.headers, productCacheTags(products.map((product) => product.public_id)));
-// Presentation models are built here, where the store's image settings are
-// known; only the first card is the LCP image.
-const cards = products.map((product, i) =>
-  buildProductCard(product, {
-    baseUrl: getConfig().images.baseUrl,
-    currency: getConfig().currency,
-    delivery: Astro.locals.settings?.imageDelivery,
-    sizes: '(min-width: 1024px) 352px, calc(50vw - 36px)',
-    priority: i === 0,
-  }),
-);
 const base = `/categories/${category.slug}`;
 const hrefFor = (p: number) =>
   queryHref(base, {
@@ -98,6 +86,25 @@ const breadcrumb = jsonLdText(
     ...trail.map((c) => ({ name: c.name, path: `/categories/${c.slug}` })),
   ]),
 );
+// What the template draws (ticket #312): the active theme's CategoryPage.astro,
+// else the core's, which is the page as it always was. Presentation models are
+// built here, where the store's image settings are known.
+const model = buildCategoryPageModel({
+  category,
+  trail,
+  children: subcats,
+  shopHref,
+  products,
+  sort: buildCategorySortModel(base, sortQuery, ordered),
+  pagination: paginationFor(page, totalPages, hrefFor),
+  pageTextHtml,
+  texts: requestThemeTexts(Astro.locals),
+  image: {
+    baseUrl: getConfig().images.baseUrl,
+    delivery: Astro.locals.settings?.imageDelivery,
+    currency: getConfig().currency,
+  },
+});
 ---
 
 <Layout
@@ -106,66 +113,5 @@ const breadcrumb = jsonLdText(
   description={category.seo_description ?? undefined}
 >
   <script is:inline type="application/ld+json" set:html={breadcrumb} />
-  <nav class="mb-4 flex flex-wrap gap-x-2 text-xs uppercase tracking-widest text-faint">
-    <a href={shopHref} class="hover:text-accent">{t('shell.nav.store')}</a>
-    {
-      trail.map((c) => (
-        <span class="flex gap-x-2">
-          <span aria-hidden="true">/</span>
-          <a href={`/categories/${c.slug}`} class="hover:text-accent">
-            {c.name}
-          </a>
-        </span>
-      ))
-    }
-  </nav>
-
-  <h1 class={`${category.description ? 'mb-4' : 'mb-8'} font-serif text-4xl tracking-tight sm:text-5xl`}>{category.name}</h1>
-  {/* The category's own sentence (Admin → Catégories, ticket #216): plain
-      text, escaped like every value Astro prints. */}
-  {category.description && <p class="mb-8 max-w-2xl text-muted">{category.description}</p>}
-
-  {
-    subcats.length > 0 && (
-      <div class="mb-12 flex flex-wrap gap-x-6 gap-y-2 text-xs uppercase tracking-widest text-muted">
-        {subcats.map((c) => (
-          <a
-            href={`/categories/${c.slug}`}
-            class="border-b border-transparent pb-0.5 hover:border-accent hover:text-accent"
-          >
-            {c.name}
-          </a>
-        ))}
-      </div>
-    )
-  }
-
-  <CatalogSort model={buildCategorySortModel(base, sortQuery, ordered)} />
-
-  {
-    /* Same contract as the catalogue's own empty state, which the storefront
-       suite pins on every theme: role="status", non-empty. A listing that goes
-       silently blank tells a screen-reader user nothing about why — and this
-       one was also the last English sentence left on the French storefront. */
-    products.length === 0 && (
-      <p role="status" class="text-muted">
-        {t('catalog.empty.category')}
-      </p>
-    )
-  }
-
-  <ul class="grid grid-cols-2 gap-x-6 gap-y-12 lg:grid-cols-3">
-    {
-      cards.map((card, i) => (
-        <ProductCard card={card} index={i} />
-      ))
-    }
-  </ul>
-
-  <Pagination page={page} totalPages={totalPages} hrefFor={hrefFor} />
-
-  {/* The page's own text (Admin → Catégories, ticket #282), under the grid:
-      the products first, the words for search engines and the curious. On
-      the first page only, so the pages after it do not repeat it. */}
-  {pageTextHtml && <div class="markdown-content mt-16 max-w-prose text-muted" set:html={pageTextHtml} />}
+  <CategoryPageTemplate model={model} />
 </Layout>

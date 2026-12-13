@@ -55,6 +55,8 @@ const withOptions = (overrides: Partial<ProductPurchaseModel> = {}) =>
         label: 'Small',
         formattedPrice: '$24.00',
         priceCents: 2400,
+        unitPrice: null,
+        netQuantity: null,
         soldOut: false,
         defaultSelected: true,
         fromAddress: false,
@@ -65,6 +67,8 @@ const withOptions = (overrides: Partial<ProductPurchaseModel> = {}) =>
         label: 'Large',
         formattedPrice: '$29.00',
         priceCents: 2900,
+        unitPrice: null,
+        netQuantity: null,
         soldOut: true,
         defaultSelected: false,
         fromAddress: false,
@@ -92,6 +96,8 @@ const detail = (overrides: Partial<ProductDetailModel> = {}): ProductDetailModel
   priceCents: 2400,
   currency: 'usd',
   priceVaries: false,
+  unitPrice: null,
+  netQuantity: null,
   soldOut: false,
   lowStock: false,
   digitalDelivery: false,
@@ -103,6 +109,7 @@ const detail = (overrides: Partial<ProductDetailModel> = {}): ProductDetailModel
   backHref: '/',
   error: null,
   texts: {},
+  fields: {},
   ...overrides,
 });
 
@@ -425,6 +432,27 @@ describe('the store-owned product detail', () => {
     expect(html).toContain('data-currency="usd"');
   });
 
+  it('carries the net quantity and the price per kilo the script keeps on the variant (ticket #310)', async () => {
+    const without = await render(ProductDetail, { model: detail(), purchase: purchase() });
+    expect(without).not.toContain('data-unit-line');
+
+    const jar = await render(ProductDetail, {
+      model: detail({ unitPrice: '44,74 €/kg', netQuantity: '190 g' }),
+      purchase: purchase(),
+    });
+    expect(jar).toMatch(/data-net-quantity-display[^>]*>\s*190 g\s*</);
+    expect(jar).toMatch(/data-unit-price-display[^>]*>\s*44,74 €\/kg\s*</);
+
+    // Variants that disagree: the line is there, empty and hidden, for the
+    // script to fill with the chosen one; each radio carries its own.
+    const sizes = withOptions();
+    sizes.variants[0] = { ...sizes.variants[0], unitPrice: '44,74 €/kg', netQuantity: '190 g' };
+    const html = await render(ProductDetail, { model: detail(), purchase: sizes });
+    expect(html).toMatch(/data-unit-price-display[^>]*hidden/);
+    expect(html).toContain('data-unit-price="44,74 €/kg"');
+    expect(html).toContain('data-net-quantity="190 g"');
+  });
+
   it('surfaces a validated error message when one is present', async () => {
     const html = await render(ProductDetail, {
       model: detail({ error: 'Please choose a Size.' }),
@@ -463,6 +491,8 @@ describe('an independently authored product page', () => {
             image: image('/images/other.jpg'),
             formattedPrice: '$12.00',
             priceVaries: false,
+            unitPrice: null,
+            netQuantity: null,
             inStock: true,
             variantLabel: null,
             variants: [],

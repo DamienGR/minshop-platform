@@ -48,5 +48,6 @@ const Heading = headingLevel;
     </div>
     <Heading class="mt-4 text-sm font-medium tracking-tight">{card.name}</Heading>
     <p class="mt-1 text-sm tabular-nums text-muted">{card.formattedPrice}</p>
+    {card.unitPrice && <p class="text-xs tabular-nums text-faint">{card.unitPrice}</p>}
   </a>
 </li>

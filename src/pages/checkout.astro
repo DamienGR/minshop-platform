@@ -66,6 +66,8 @@ import { t, tn, formatNumber } from '../features/i18n';
 import Rich from '../features/i18n/Rich.astro';
 import { consentFor, isAcceptance, readTermsGate } from '../features/legal/terms';
 import { vatTerms } from '../features/legal/vat';
+import { AGE_FIELD, ageConfirmedAt, ageRefused, alcoholGate } from '../features/legal/alcohol';
+import AgeConfirmation from '../features/legal/AgeConfirmation.astro';
 import { ORDER_COMMENT_FIELD, checkOrderComment } from '../features/orders/comment';
 import OrderCommentField from '../features/orders/OrderCommentField.astro';
 import { DISCOUNT_CODE_FIELD, discountLabel, settlesNothingDue } from '../features/discounts/code';
@@ -261,6 +263,10 @@ const terms = await readTermsGate(env.DB, cfg.legal);
 const termsAccepted = isAcceptance(
   isPost ? fld('accept_terms') : Astro.url.searchParams.get('accept_terms'),
 );
+// The age box of a shop that sells alcohol (ADR 0039), read the same way: a
+// pre-tick from the cart on the first hop, the posted form past it.
+const age = alcoholGate(cfg.legal);
+const ageGiven = isAcceptance(isPost ? fld(AGE_FIELD) : Astro.url.searchParams.get(AGE_FIELD));
 
 // The buyer's comment (ADR 0028): posted by the cart or Buy now (api/checkout.ts
 // answers 307 so it never rides a URL), typed or changed on the address step,
@@ -295,6 +301,7 @@ const editAddressHref = (() => {
   for (const id of carryExtraIds) params.append('extra', id);
   // Going back to the address keeps the acceptance already given.
   if (termsAccepted) params.set('accept_terms', '1');
+  if (ageGiven) params.set(AGE_FIELD, '1');
   return `/checkout?${params}`;
 })();
 // With personalisation the way back is a post of this step's own form: the
@@ -409,6 +416,7 @@ async function placeOrder(
     commentValue,
     discount,
     billAddress,
+    ageConfirmedAt(age, ageGiven),
   );
   if (!reserved) {
     await deleteGuestAccessIfUnsettled(env.DB, publicId);
@@ -528,6 +536,8 @@ if (submitted) {
     // Nothing to deliver: the address step is the last, and places the order.
     if (terms.required && !termsAccepted) {
       errors.push(t('checkout.error.terms'));
+    } else if (ageRefused(age, ageGiven)) {
+      errors.push(t('checkout.error.age'));
     } else if (discount && !settlesNothingDue(rail) && subtotalCents - discountCents <= 0) {
       errors.push(t('discount.error.nothingToPay'));
     } else {
@@ -617,6 +627,8 @@ if (submitted) {
         // Refused BEFORE the identity claim and the stock hold: a checkout that
         // cannot legally complete must not take inventory off the shelf.
         errors.push(t('checkout.error.terms'));
+      } else if (chosenLabel && ageRefused(age, ageGiven)) {
+        errors.push(t('checkout.error.age'));
       } else if (
         chosenLabel &&
         discount &&
@@ -688,7 +700,7 @@ const distanceLabel = (meters: number | null): string | null =>
         });
 ---
 
-<Layout title={t('checkout.title')} description={t('checkout.metaDescription')}>
+<Layout title={t('checkout.title')} description={t('checkout.metaDescription')} alcoholBanner>
   <div class="mx-auto max-w-lg">
     {
       rail === 'demo' && (
@@ -863,6 +875,7 @@ const distanceLabel = (meters: number | null): string | null =>
               </label>
             )
           }
+          <AgeConfirmation step checked={ageGiven} />
           <button
             type="submit"
             class="w-full rounded-md bg-brand px-4 py-2.5 font-medium text-on-brand hover:bg-brand-hover"
@@ -1018,6 +1031,7 @@ const distanceLabel = (meters: number | null): string | null =>
               </label>
             )
           }
+          <AgeConfirmation step checked={ageGiven} />
           <button
             type="submit"
             class="w-full rounded-md bg-brand px-4 py-2.5 font-medium text-on-brand hover:bg-brand-hover"
@@ -1040,6 +1054,7 @@ const distanceLabel = (meters: number | null): string | null =>
           ))}
           {/* The acceptance given on the cart, carried to the step that asks for it. */}
           {!billingOnly && terms.required && termsAccepted && <input type="hidden" name="accept_terms" value="on" />}
+          {!billingOnly && age.required && ageGiven && <input type="hidden" name={AGE_FIELD} value="on" />}
           {billingOnly && <p class="text-sm text-muted" data-checkout-billing-only>{t('checkout.billing.only')}</p>}
           <label class="block text-sm">
             <span class="mb-1 block font-medium">{t('checkout.field.email')}</span>
@@ -1184,6 +1199,7 @@ const distanceLabel = (meters: number | null): string | null =>
               </label>
             )
           }
+          {billingOnly && <AgeConfirmation step checked={ageGiven} />}
           <button
             type="submit"
             class="w-full rounded-md bg-brand px-4 py-2.5 font-medium text-on-brand hover:bg-brand-hover"

@@ -58,6 +58,8 @@ interface ProductCardModel {
   formattedPrice: string;  // already formatted in the store's currency;
                            // the lowest variant's when the product has variants
   priceVaries: boolean;    // variants at different prices: print "dès …"
+  unitPrice: string | null;   // "44,74 €/kg": print it near the price when set
+  netQuantity: string | null; // "190 g", as the merchant typed it
   inStock: boolean;        // availability only — never a quantity
   variantLabel: string | null;   // "Tissu", "Taille" — null without variants
   variants: StorefrontCardVariant[]; // { label, inStock, image | null }, merchant order
@@ -71,7 +73,15 @@ where the store's settings are known.
 
 A card's `variants` are its active ones (fabrics, sizes), each with its own
 photo when the merchant gave it one, so a card can show swatches; a variant
-carries no price or quantity of its own. `tags` mean nothing to the core: the
+carries no price or quantity of its own.
+
+`unitPrice` and `netQuantity` (ticket #310) come from the net quantity the
+merchant gives a product or a variant (190 g, 75 cl). A prepacked product
+shows its price per kilo or per litre wherever it is sold, so print
+`unitPrice` near the price whenever it is set: the core computes it, rounded
+once, and formats it. On a card each is set only when every variant agrees
+on it; a jar sold in 190 g and 350 g has no single price per kilo, and its
+page shows each one with its variant. `tags` mean nothing to the core: the
 merchant types them on the product form (or the import's `tags` column), and
 your theme decides that `non-cousu` hides a line or `nouveau` draws a badge.
 The product page model carries the same `tags`.
@@ -135,6 +145,13 @@ The cart drawer itself lives in `Layout.astro`, next to the script that drives
 it. Leave it there — nesting a fixed dialog inside the sticky, backdrop-filtered
 header changes its positioning context.
 
+On a shop that sells alcohol (ADR 0039), `Layout.astro` also draws two legal
+mentions outside your templates: the official banner under the header
+(`.alcohol-banner`, on the home and the pages that lead to payment) and the
+health message above the footer (`.health-message`, on every page). You may
+place them with your tokens; never hide, crop or restyle the banner, and never
+render either a second time.
+
 ## The catalog contract
 
 `Catalog.astro` receives a `CatalogPageModel`: eyebrow, heading, categories,
@@ -191,6 +208,49 @@ and fails when what it draws and what `home.ts` declares disagree.
 The sort links carry `rel="nofollow"` (ticket #276): a sorted list is the same
 products in another order. The page links stay followed.
 
+## The category page contract
+
+A category's page is yours to draw (ticket #312): add
+`src/themes/<your-theme>/CategoryPage.astro`. It is optional. Without it the
+core draws the page as it always has (breadcrumb, title, sentence,
+sub-categories, sort, a grid of your `ProductCard.astro`, pages, the page
+text), so a theme written before the file existed keeps its pages unchanged.
+
+It receives a `CategoryPageModel`, finished like the catalog's:
+
+- `breadcrumb` is the way back, « Boutique » first, the category itself last;
+- `name`, `description` (plain text, null when the merchant wrote none) and
+  `image`, the category's photo from Admin → Catégories, resolved as the page's
+  likely LCP and null when it has none. The core's own page does not draw it:
+  a banner, a portrait beside the title, or nothing, is your call;
+- `children`, its sub-categories in the merchant's order;
+- `products`, this page of product cards: draw them with your
+  `ProductCard.astro`, or as rows of your own from the same models (`atelier`
+  draws a price list);
+- `sort` and `pagination`, for `<CatalogSort>` and `<CatalogPagination>`;
+- `pageTextHtml`, the page's own text, rendered by the storefront's Markdown
+  renderer, on the first page only: print it with `set:html` inside an element
+  of class `markdown-content`, never through a parser of your own;
+- `texts`, the theme's texts, as the catalog receives them.
+
+The route keeps what a template must not do: the 404 of a hidden category,
+the canonical, the breadcrumb's JSON-LD and the cache tags. An empty category
+announces itself (`role="status"`, the core's wording `catalog.empty.category`).
+
+## The search page contract
+
+`src/themes/<your-theme>/SearchPage.astro` is optional too, and receives a
+`SearchPageModel`: `query` (`''` when nothing was searched), `total`,
+`correctedTo` (the spelling the search corrected the query to, or null),
+`products` (this page of matches), `more` (products from the same
+categories, topping up a short first page), `pagination` and `texts`. Keep a
+search form (`<StoreSearch>`, or a GET form to `/search` with its `q` field and
+`role="search"`), `<CatalogPagination>`, and an announced empty result
+(`role="status"`). The route keeps the `noindex` and the cache tags.
+
+`test/storefront/listingPages.test.ts` renders every theme's two templates,
+and the core's, full and empty.
+
 ## The product page contract
 
 `ProductDetail.astro` receives two models. `model` is presentation — name,
@@ -203,8 +263,16 @@ card and on the page alike, and survives a rename in the admin.
 already fold in the store's cart and buy-now toggles and whether any payment
 rail can actually take money.
 
+`model.unitPrice` and `model.netQuantity` follow the card's rule, and each of
+`purchase.variants` carries its own. The product page's script keeps
+`[data-unit-price-display]` and `[data-net-quantity-display]` on the chosen
+variant, as it keeps `[data-price-display]` on its price: give each element
+its first value and `hidden` when it has none, and the script does the rest.
+
 `model.texts` holds the theme's texts (see "Texts the merchant edits"): the
-line under the price, a delivery and payment fold.
+line under the price, a delivery and payment fold. `model.fields` holds the
+product's technical sheet, the fields your theme declares (see "A product's
+technical sheet").
 
 The route keeps the 404, the page metadata, and the JSON-LD. Those are not
 presentation, and getting them subtly wrong is invisible on the page.
@@ -420,6 +488,64 @@ a no-break space — U+202F before `? ! ; :` — is kept as typed):
 `test/storefront/themeTexts.test.ts` holds every theme on disk to the rules,
 yours included. Keep a key once merchants have written to it — a renamed key is
 a text that silently returns to its default.
+
+## A product's technical sheet
+
+What a buyer looks for at a glance — the allergens of a jar, the grapes of a
+wine, the dimensions of a bag, the INCI list of a soap — belongs in a table,
+not lost in the description. The fields change with the trade, so they are
+yours to declare (ADR 0038, ticket #309): `src/themes/<your-theme>/productFields.ts`,
+and Admin → Produits shows a « Fiche technique » section on every product, one
+field per key. No file, no section, nothing changes.
+
+```ts
+import type { ThemeProductField } from '../../features/storefront/models';
+
+export const productFields = [
+  { key: 'dimensions', label: 'Dimensions', help: 'Hauteur × largeur, en cm.',
+    format: 'text', maxLength: 120 },
+  { key: 'allergenes', label: 'Allergènes', format: 'markdown', maxLength: 1000 },
+] satisfies ThemeProductField[];
+```
+
+`ProductDetail.astro` receives `model.fields`: every declared key, `{ text, html }`
+like a theme text, `{ text: '', html: null }` where the merchant wrote nothing.
+Skip an empty one; print `html` for a `markdown` field. Importing your own
+declaration gives you the order and the labels:
+
+```astro
+---
+import { productFields } from './productFields';
+const sheet = productFields.filter((field) => model.fields[field.key]?.text);
+---
+{sheet.length > 0 && (
+  <dl>
+    {sheet.map((field) => (
+      <>
+        <dt>{field.label}</dt>
+        {model.fields[field.key].html
+          ? <dd set:html={model.fields[field.key].html} />
+          : <dd>{model.fields[field.key].text}</dd>}
+      </>
+    ))}
+  </dl>
+)}
+```
+
+A key is a lowercase letter, then letters and digits (40 at most): it is also
+the catalogue's column, `field.dimensions`, which `shopctl catalog` reads with
+the rule of the tags (absent column, the value stays; empty cell, it goes).
+Thirty fields at most, `maxLength` up to 5 000. The label and help are shown
+to the merchant, so write them in French; the label also heads the row on the
+page, if you print it. A value longer than `maxLength` is refused at saving; a
+`markdown` field is rendered without HTML and takes no image.
+`test/storefront/productFields.test.ts` holds every theme on disk to the rules
+and checks that your page prints each field it declares.
+
+Keep a key once merchants have written to it: a renamed key is a value kept
+in the row and no longer shown. Only the product page receives the sheet —
+not the card, not the structured data — and a field is per product, not per
+variant. `atelier` carries the witness (dimensions, materials).
 
 ## Page models
 

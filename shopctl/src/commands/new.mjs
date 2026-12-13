@@ -42,7 +42,7 @@ import { EXIT_CODES, ShopctlError, inputError, preconditionError, usageError, ve
 import { capture, run } from '../process.mjs';
 import { describeGateFailure, runShopGates } from '../gates.mjs';
 import { buildManifest, renderManifest } from '../manifest-template.mjs';
-import { COLUMNS } from '../catalog/contract.mjs';
+import { COLUMNS, FIELD_COLUMN_DESCRIPTION } from '../catalog/contract.mjs';
 import { DELIVERY_MAX_WIDTH } from '../catalog/media.mjs';
 import { parseManifestYaml } from '../../../scripts/manifest-yaml.mjs';
 import { CORE_TAG, versionFromTag } from '../version.mjs';
@@ -872,8 +872,11 @@ export function importsReadme(slug) {
   // A `|` inside a cell ends the cell, and the separator this contract uses for
   // multi-value columns is exactly that character.
   const cell = (value) => value.replaceAll('|', '\\|');
-  const columns = COLUMNS.map((column) =>
-    `| \`${column.name}\` | ${column.scope === 'product' ? 'produit' : 'unité'} | ${cell(column.description)} |`).join('\n');
+  const columns = [
+    ...COLUMNS.map((column) =>
+      `| \`${column.name}\` | ${column.scope === 'product' ? 'produit' : 'unité'} | ${cell(column.description)} |`),
+    `| \`field.<clé>\` | produit | ${cell(FIELD_COLUMN_DESCRIPTION)} |`,
+  ].join('\n');
   return `# Imports de ${slug}
 
 Les sources du catalogue de cette boutique : le CSV produit et les médias qu'il
@@ -898,6 +901,18 @@ ${columns}
 
 Le séparateur est déduit de la ligne d'en-tête : un tableur français exporte en
 \`;\`, ce qui évite d'avoir à guillemeter chaque prix.
+
+## La fiche technique
+
+Les caractéristiques d'un produit que le thème présente en tableau (dimensions,
+allergènes, cépages…) sont déclarées par le thème, dans
+\`src/themes/<thème>/productFields.ts\`, et remplies dans l'administration, à
+la section « Fiche technique » de chaque produit. Le fichier peut les porter
+aussi : une colonne \`field.<clé>\` par champ, la clé étant celle du thème
+(\`field.dimensions\`). Une colonne que le thème ne déclare pas est refusée, et
+\`shopctl catalog validate\` nomme celles qu'il déclare. Chaque valeur est
+jugée comme dans l'administration : sa longueur, et pas d'image dans un champ
+Markdown.
 
 ## Ce que l'import garantit
 

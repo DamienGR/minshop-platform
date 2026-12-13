@@ -282,6 +282,10 @@ export class StoreMcp extends McpAgent<Env, Record<string, never>, SessionProps>
             .min(1),
           method: z.string().optional().describe('One of payment_methods; omit for the default'),
           discount_code: z.string().optional(),
+          confirm_age: z
+            .boolean()
+            .optional()
+            .describe('The buyer certifies being 18 or over: required by a shop that sells alcohol'),
           ship_to: z.record(z.string(), z.string()).optional().describe('Required for physical goods'),
         },
       },
@@ -446,6 +450,12 @@ export class StoreMcp extends McpAgent<Env, Record<string, never>, SessionProps>
           // Empty: the storefront derives the title and description (ticket #216).
           seo_title: null,
           seo_description: null,
+          // The theme's technical sheet (ADR 0038): its fields are the theme's,
+          // filled in Admin or by the catalogue, not by an agent. The net
+          // quantity (ticket #310) too: it needs a unit the merchant chose.
+          fields: null,
+          net_quantity: null,
+          net_unit: null,
         };
         const rowId = await createProduct(db, input);
         const created = await getProduct(db, rowId);
@@ -490,6 +500,9 @@ export class StoreMcp extends McpAgent<Env, Record<string, never>, SessionProps>
           tags: cur.tags,
           seo_title: cur.seo_title,
           seo_description: cur.seo_description,
+          fields: cur.fields,
+          net_quantity: cur.net_quantity,
+          net_unit: cur.net_unit,
         };
         await updateProduct(db, cur.id, input);
         return result({ id: requirePublicId(cur.public_id, cur.id, 'product'), slug: cur.slug });

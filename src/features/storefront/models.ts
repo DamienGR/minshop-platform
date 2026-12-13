@@ -65,6 +65,11 @@ export interface ProductCardModel {
   formattedPrice: string;
   /** True when the variants disagree on price, so the card reads "from …". */
   priceVaries: boolean;
+  /** « 44,74 €/kg » (ticket #310), computed and formatted upstream; null
+   *  without a net quantity, or when the variants disagree on it. */
+  unitPrice: string | null;
+  /** « 190 g », as the merchant gave it; null on the same terms. */
+  netQuantity: string | null;
   /** Availability as a boolean, deliberately not a quantity: exact stock counts
    *  stay private, and bucket-level changes avoid cache invalidation. With
    *  variants, true while any one is in stock — the variant is the unit sold. */
@@ -203,6 +208,61 @@ export interface CatalogPageModel {
 }
 
 /**
+ * A category's page (ticket #312), drawn by the theme's optional
+ * `CategoryPage.astro`, else by the core's template, which is the page as it
+ * always was. The route keeps the 404, the canonical, the JSON-LD and the
+ * cache tags: a template receives this and decides only how it looks.
+ *
+ * Every URL is built: sort and page links carry the query semantics the
+ * category depends on (the merchant's order, the bare path), as the
+ * catalogue's do.
+ */
+export interface CategoryPageModel {
+  /** The way back: « Boutique » (the catalogue), then each ancestor from the
+   *  top, the category itself last. */
+  breadcrumb: StorefrontLink[];
+  name: string;
+  /** Its own sentence (Admin → Catégories), plain text; null when none. */
+  description: string | null;
+  /** Its photo (Admin → Catégories), resolved as the page's likely LCP; null
+   *  when it has none. The core's own page does not draw it. */
+  image: StorefrontImage | null;
+  /** Its direct sub-categories, in the merchant's order. */
+  children: StorefrontLink[];
+  /** This page of its products; empty for an empty category. */
+  products: ProductCardModel[];
+  sort: StorefrontSortModel;
+  pagination: StorefrontPaginationModel;
+  /** The page's own text (ticket #282), rendered by the storefront's one
+   *  Markdown renderer; on the first page only, null otherwise. Print it with
+   *  `set:html` inside an element of class `markdown-content`. */
+  pageTextHtml: string | null;
+  /** The theme's texts (ticket #165), as the catalogue receives them. */
+  texts: Record<string, ThemeText>;
+}
+
+/**
+ * The search page (ticket #312), drawn by the theme's optional
+ * `SearchPage.astro`, else by the core's template. The route keeps the
+ * search, the `noindex` and the cache tags.
+ */
+export interface SearchPageModel {
+  /** What was searched, normalised; '' when nothing was. */
+  query: string;
+  /** How many products match, all pages together. */
+  total: number;
+  /** The spelling the search corrected the query to, or null. */
+  correctedTo: string | null;
+  /** This page of the matches. */
+  products: ProductCardModel[];
+  /** Products from the same categories, topping up a short first page of
+   *  matches; empty otherwise, and always empty when nothing matched. */
+  more: ProductCardModel[];
+  pagination: StorefrontPaginationModel;
+  texts: Record<string, ThemeText>;
+}
+
+/**
  * A text the theme lets the merchant edit (ticket #165, ADR 0027), declared in
  * the theme's optional `src/themes/<id>/texts.ts`. One declaration serves every
  * template that receives `texts` — the header and footer (`shell.texts`), the
@@ -242,6 +302,38 @@ export interface ThemeText {
 }
 
 /**
+ * One line of a product's technical sheet (ticket #309, ADR 0038), declared in
+ * the theme's optional `src/themes/<id>/productFields.ts` — the allergens of a
+ * jar, the grapes of a wine, the dimensions of a bag. The merchant fills it in
+ * on each product (Admin → Produits, « Fiche technique »), and the product
+ * page receives it in `model.fields[key]`:
+ *
+ *     import type { ThemeProductField } from '../../features/storefront/models';
+ *     export const productFields = [
+ *       { key: 'dimensions', label: 'Dimensions', help: 'Hauteur × largeur, en cm.',
+ *         format: 'text', maxLength: 120 },
+ *     ] satisfies ThemeProductField[];
+ *
+ * There is no default: a field the merchant left empty arrives empty, and the
+ * template decides not to print it. The label and help are shown in the
+ * admin, so they are written for the merchant, in French.
+ */
+export interface ThemeProductField {
+  /** What the template reads, `model.fields.dimensions`, and the catalogue
+   *  column, `field.dimensions`: a lowercase letter, then letters and digits —
+   *  40 characters at most. */
+  key: string;
+  label: string;
+  /** One sentence under the field, for what to write there. */
+  help?: string;
+  /** `text`: one line, whitespace collapsed. `markdown`: rendered without HTML
+   *  (invariant 11), the way a description is; it takes no image. */
+  format: 'text' | 'markdown';
+  /** In characters, 5 000 at most. A longer value is refused at saving. */
+  maxLength: number;
+}
+
+/**
  * One gallery image. `anchor` is the in-page target the thumbnails link to and
  * the variant selector points at — a `pimg_` public ID (the object key only as
  * a pre-backfill fallback), never a row ID.
@@ -259,6 +351,10 @@ export interface StorefrontVariant {
   label: string;
   formattedPrice: string;
   priceCents: number;
+  /** This variant's « 40,00 €/kg » and « 350 g » (ticket #310), its own or
+   *  its product's; null without a net quantity. */
+  unitPrice: string | null;
+  netQuantity: string | null;
   soldOut: boolean;
   /** Pre-selected so the form is submittable: the one the page's address
    *  names when it can be bought (`?variant=`, ticket #278), else the first
@@ -365,6 +461,10 @@ export interface ProductDetailModel {
   currency: string;
   /** True when variants disagree on price, so the header reads "from …". */
   priceVaries: boolean;
+  /** The card's rule (ticket #310): set when every purchasable unit agrees.
+   *  The page's script then follows the chosen variant's own. */
+  unitPrice: string | null;
+  netQuantity: string | null;
   soldOut: boolean;
   /** Low-stock nudge, already gated: never set for a product with variants. */
   lowStock: boolean;
@@ -389,6 +489,14 @@ export interface ProductDetailModel {
    * shell's, every declared key present, `{}` for a theme that declares none.
    */
   texts: Record<string, ThemeText>;
+  /**
+   * The product's technical sheet (ticket #309): every field the theme
+   * declares in its `productFields.ts`, by key, `{ text: '', html: null }`
+   * where the merchant wrote nothing — the template skips an empty one. A
+   * `markdown` field arrives rendered in `html`. `{}` for a theme that
+   * declares none.
+   */
+  fields: Record<string, ThemeText>;
 }
 
 /**

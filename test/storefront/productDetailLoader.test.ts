@@ -187,6 +187,57 @@ describe('loadProductDetail public-ID policy', () => {
     rows.product = { ...rows.product, seo_title: null, seo_description: null };
   });
 
+  it('hands the theme its technical sheet, every declared key (ticket #309)', async () => {
+    const productFields = [
+      { key: 'dimensions', label: 'Dimensions', format: 'text', maxLength: 40 },
+      { key: 'allergenes', label: 'Allergènes', format: 'markdown', maxLength: 400 },
+      { key: 'origine', label: 'Origine', format: 'text', maxLength: 40 },
+    ] as const;
+    rows.product = {
+      ...rows.product,
+      fields: JSON.stringify({ allergenes: 'Contient du **lait**.', ancien: 'gardé', dimensions: '32 × 24 cm' }),
+    };
+    const loaded = await load({ productFields: [...productFields] });
+    expect(loaded.status).toBe('ok');
+    if (loaded.status !== 'ok') return;
+    expect(loaded.model.fields).toEqual({
+      dimensions: { text: '32 × 24 cm', html: null },
+      allergenes: { text: 'Contient du **lait**.', html: '<p>Contient du <strong>lait</strong>.</p>\n' },
+      // Declared, never written: present and empty, for the template to skip.
+      origine: { text: '', html: null },
+    });
+
+    // A theme that declares none hands nothing, whatever the row holds.
+    const none = await load({ productFields: [] });
+    if (none.status !== 'ok') throw new Error('not found');
+    expect(none.model.fields).toEqual({});
+  });
+
+  it('gives each variant its price per kilo, and the page the one they share (ticket #310)', async () => {
+    rows.product = { ...rows.product, price_cents: 850, net_quantity: 190, net_unit: 'g' };
+    rows.variants = [
+      // Its product's 190 g, inherited as a pair.
+      variant({ price_cents: 850 }),
+      variant({ id: 8, public_id: 'var_bbbbbbbbbb', label: 'Grand', price_cents: 1400, net_quantity: 350, net_unit: 'g' }),
+    ];
+    const loaded = await load();
+    if (loaded.status !== 'ok') throw new Error('not found');
+    // This suite's store sells in dollars.
+    expect(loaded.purchase.variants.map((v) => [v.netQuantity, v.unitPrice])).toEqual([
+      ['190 g', '44,74 $US/kg'],
+      ['350 g', '40,00 $US/kg'],
+    ]);
+    // They disagree: the page's header waits for the chosen one.
+    expect(loaded.model.unitPrice).toBeNull();
+    expect(loaded.model.netQuantity).toBeNull();
+
+    rows.variants = [];
+    const single = await load();
+    if (single.status !== 'ok') throw new Error('not found');
+    expect(single.model.unitPrice).toBe('44,74 $US/kg');
+    expect(single.model.netQuantity).toBe('190 g');
+  });
+
   it('refuses a product without a public ID', async () => {
     rows.product = { ...rows.product, public_id: null };
 

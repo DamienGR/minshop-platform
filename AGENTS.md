@@ -208,6 +208,7 @@ src/
   features/
     products/  db · form · image · ProductForm.astro · sort · search · stock · slug
                customization (the buyer's free text, pure) · customFields (its fields, admin editor)
+               netQuantity (net quantity, price per kilo or litre; pure, twin in the catalogue)
     orders/    db · number · reservations (atomic checkout stock holds)
     payments/  provider (port) · stripe · opennode · lightning-provider · index (factory)
                bankTransfer (IBAN, reference, delay; pure) · bank-transfer-provider
@@ -224,6 +225,7 @@ src/
     i18n/      locale (leaf constants) · messages (fr catalog) · index (t/tn) · format
                spaces (one-line fold that keeps the no-break spaces; leaf)
     legal/     terms (consent gate) · vat (TTC split)
+               alcohol (age box, banner, health message; ADR 0039) · AgeConfirmation · AlcoholBanner · HealthMessage
     auth/      access (CF Access JWT) · session (admin login cookie) · turnstile · Turnstile.astro
                adminToken (one-time agency token, /admin/token; ADR 0032)
     settings/  db (runtime settings) · availability · home · timeZone
@@ -239,6 +241,8 @@ src/
     pageModels/  declaration (a theme's page models: rules; pure) · zones (stored, form, resolution; pure)
                active (the theme's pageModels.ts + pages/*.astro) · PageZoneFields (the editor's zones)
     titleMarks/  marks (a theme's title codes: rules, plainTitle; pure) · active (the theme's titles.ts)
+    productFields/  fields (a theme's technical-sheet fields: rules, stored JSON, form, resolution; pure)
+               active (the theme's productFields.ts) · ProductFieldsSection (the product form's; ADR 0038)
     adminGuide/  guide (chapters → HTML, anchors, order; pure) · content (the build's chapters) · GuidePanel
                chapters/<section>.md (the core's; a shop's own in client/guide/*.md)
     adminShell/  footer (core version, support link)
@@ -247,8 +251,10 @@ src/
                UmamiTracker (the tracker tag; ADR 0034)
     mobile/    photo (size, file name; pure) · tray (the photos kept on the phone; pure) · form · stock (the two gestures)
                products (the section's queries) · respond · manifest · icons · CaptureTray (Admin → Mobile; ADR 0037)
+    storefront/  models (every template's contract) · catalog · productCard · productDetail · shell
+               listingPages (the category and search pages' models) · activeListingPages · templates/ (the core's; ticket #312)
     cache/ cart/ categories/ customers/ digitalDelivery/ ids/ media/ navigation/
-    pages/ refunds/ seed/ storefront/
+    pages/ refunds/ seed/
   pages/
     index, products/[slug], categories/[slug], pages/[slug], search, cart, checkout
     product/[slug], category/[slug] — 301s to the plural URLs; keep indefinitely
@@ -312,6 +318,16 @@ checkbox renders and the server refuses exactly when the terms page is
 published. The acceptance and the VAT rate ride on the reservation, and
 `recordPaidOrder` copies both onto the order. Refusal happens BEFORE the stock
 hold.
+
+**Alcohol** (ADR 0039): `features/legal/alcohol.ts` is the same shape, a
+build switch (`legal.alcohol`, held to the manifest's `commerce.alcohol`) in
+place of a published page. On, the age box (`confirm_age`) is asked on the
+cart, Buy now and /checkout and refused before the stock hold, form and JSON
+alike, and its moment rides the reservation to `orders.age_confirmed_at`;
+`Layout.astro` prints the health message on every storefront page and the
+official banner (a file of the shop's `public/`) where a page passes
+`alcoholBanner`: the home and the pages that lead to payment. Neither is the
+theme's to draw or to leave out.
 
 **VAT** (ADR 0010): prices are TTC, so `features/legal/vat.ts` splits tax OUT of
 a total. `tax_cents` keeps its own meaning (tax added on top, Stripe Tax); a TTC
@@ -410,8 +426,8 @@ today's config.
 14. **Some things look wrong on purpose.** Do not "fix" them:
     - the security gate DERIVES the admin routes from `src/pages/admin` and
       `src/pages/api/admin` — never replace that with a list;
-    - `slugify()`, `normalizeTags()`, `seoText()` and the image-header
-      dimension reader exist twice (the Worker bundle and the build-less CLI),
+    - `slugify()`, `normalizeTags()`, `seoText()`, `parseNetQuantity()` and
+      the image-header dimension reader exist twice (the Worker bundle and the build-less CLI),
       pinned against a shared corpus in `test/scripts/catalog.test.mjs`;
     - an RGPD erasure is an ANONYMISATION, never a delete: a paid order is an
       accounting record kept for ten years (`docs/agents/privacy.md`);
@@ -434,6 +450,20 @@ today's config.
   `ProductDetail.astro` reads `model.texts[key]` — one record, read by
   middleware in its batch (ticket #225). A wording that belongs to every shop
   is a catalog key instead (`messages.ts`).
+- **A line of a product's technical sheet** (allergens, dimensions, grapes):
+  nothing in the core — the theme declares it in its own
+  `src/themes/<id>/productFields.ts` and draws `model.fields[key]` in
+  `ProductDetail.astro` (ADR 0038, `CUSTOMIZING.md`); the product form's
+  « Fiche technique » and the catalogue's `field.<key>` column follow.
+  `test/storefront/productFields.test.ts` holds every theme to the contract;
+  `atelier` carries the witness.
+- **A category page or a search page of a theme's own**: nothing in the core —
+  the theme adds `src/themes/<id>/CategoryPage.astro` or `SearchPage.astro`,
+  drawn from `CategoryPageModel` / `SearchPageModel` (ticket #312,
+  `CUSTOMIZING.md`); without one, `features/storefront/templates/` draws the
+  page as it always was, and is that theme's design: change it as a design
+  change. `test/storefront/listingPages.test.ts` holds every theme's and the
+  core's to the contract; `atelier` carries the witness.
 - **A page model** (a page whose layout the theme imposes): nothing in the
   core — the theme declares it in its own `src/themes/<id>/pageModels.ts` and
   draws it in `pages/<key>.astro` (ADR 0031, `CUSTOMIZING.md`); the page

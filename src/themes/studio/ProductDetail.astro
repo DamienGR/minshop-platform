@@ -3,6 +3,7 @@ import type { ProductDetailModel, ProductPurchaseModel } from '../../features/st
 import ProductCard from './ProductCard.astro';
 import ProductGallery from '../../features/storefront/controls/ProductGallery.astro';
 import ProductPurchaseForm from '../../features/storefront/controls/ProductPurchaseForm.astro';
+import UnitPriceLine from '../../features/storefront/controls/UnitPriceLine.astro';
 import { t } from '../../features/i18n';
 
 /**
@@ -74,6 +75,7 @@ const { model, purchase } = Astro.props;
       {model.priceVaries && <span>{t('product.priceFrom')}</span>}
       {model.formattedPrice}
     </p>
+    <UnitPriceLine model={model} purchase={purchase} class="mt-1 text-xs tracking-[0.12em] text-[color:var(--studio-muted)]" />
 
     {model.lowStock && <p data-low-stock class="mt-2 text-xs tracking-[0.16em] text-accent">{t('product.lowStock')}</p>}
 

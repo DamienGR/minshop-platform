@@ -19,6 +19,8 @@ import { shippingFor } from '../features/shipping/effective';
 import { mediaUrl } from '../features/media/url';
 import StoreHeader from '#theme/Header.astro';
 import StoreFooter from '#theme/Footer.astro';
+import AlcoholBanner from '../features/legal/AlcoholBanner.astro';
+import HealthMessage from '../features/legal/HealthMessage.astro';
 import '../styles/global.css';
 
 interface Props {
@@ -37,9 +39,25 @@ interface Props {
    *  results, the page not found. It then says `noindex, follow` and names no
    *  canonical, `canonical` included (features/seo/indexing.ts). */
   noindex?: boolean;
+  /** This page carries the banner of the arrêté du 17 octobre 2016 on a shop
+   *  that sells alcohol (ADR 0039): the home page and the pages that lead to
+   *  payment. The health message stands on every page regardless. */
+  alcoholBanner?: boolean;
 }
 
-const { title, seoTitle, description, image, canonical: canonicalOverride, noindex = false } = Astro.props;
+const {
+  title,
+  seoTitle,
+  description,
+  image,
+  canonical: canonicalOverride,
+  noindex = false,
+  alcoholBanner = false,
+} = Astro.props;
+// The home carries the banner whatever draws it: `/` rewritten to a page or a
+// product (Admin → Réglages, « Page d'accueil ») renders that route's layout,
+// which does not pass the prop, so the request's own path decides too.
+const showsAlcoholBanner = alcoholBanner || Astro.originPathname === '/';
 const config = getConfig();
 const { features } = config;
 // Runtime override (set by the setup wizard) wins over the build-time default.
@@ -204,11 +222,13 @@ const shell = buildShellModel({
   </head>
   <body class="flex min-h-screen flex-col bg-paper text-ink antialiased">
     <StoreHeader model={shell} />
+    {showsAlcoholBanner && <AlcoholBanner />}
 
     <main class="page-shell">
       <slot />
     </main>
 
+    <HealthMessage />
     <StoreFooter model={shell} />
 
     {/* Slide-out cart drawer. Progressive enhancement: hidden + inert until JS

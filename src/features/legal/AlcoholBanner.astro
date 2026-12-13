@@ -1,0 +1,23 @@
+---
+/**
+ * The banner of the arrêté du 17 octobre 2016 (ticket #311, ADR 0039): on a
+ * shop that sells alcohol, full width under the header of the home page and
+ * of every page that leads to payment. It is the official image, a file of
+ * the shop's own `public/` (`legal.alcoholBanner`), drawn as it is: never
+ * cropped, never animated, never restyled. Renders nothing on a shop that
+ * sells no alcohol.
+ */
+import { getConfig } from '../../config';
+import { t } from '../i18n';
+import { alcoholGate } from './alcohol';
+
+const gate = alcoholGate(getConfig().legal);
+---
+
+{
+  gate.required && (
+    <div class="alcohol-banner" data-alcohol-banner>
+      <img src={gate.bannerSrc} alt={t('alcohol.bannerAlt')} decoding="async" />
+    </div>
+  )
+}

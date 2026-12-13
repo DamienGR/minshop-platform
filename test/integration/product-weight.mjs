@@ -209,6 +209,46 @@ try {
     assert.equal(row?.weight_grams, 350);
   });
 
+  console.log('La quantité nette, d’où la boutique tire le prix au kilo (ticket #310)');
+
+  await check('a new product keeps the net quantity typed with its unit', async () => {
+    const created = await adminPost('/api/admin/products', newForm('Confiture', { net_quantity: '190', net_unit: 'g' }));
+    assert.equal(location(created).pathname, '/admin/products', created.headers.get('location'));
+    const row = await db.prepare("SELECT net_quantity, net_unit FROM products WHERE name = 'Confiture'").first();
+    assert.deepEqual({ ...row }, { net_quantity: 190, net_unit: 'g' });
+  });
+
+  await check('a variant takes its own, keeps it from an older form, and refuses half a pair', async () => {
+    const netOf = async () =>
+      ({ ...(await db.prepare('SELECT net_quantity, net_unit FROM product_variants WHERE public_id = ?').bind(VARIANT).first()) });
+    const withNet = (form, quantity, unit) => {
+      form.append('v_net_quantity', quantity);
+      form.append('v_net_unit', unit);
+      return form;
+    };
+    const typed = await adminPost(`/api/admin/products/${DECLINED}`, withNet(declinedForm(await openEditor(DECLINED)), '350', 'g'));
+    assert.equal(location(typed).pathname, '/admin/products', typed.headers.get('location'));
+    assert.deepEqual(await netOf(), { net_quantity: 350, net_unit: 'g' });
+
+    // A form opened before the field existed sends none: the pair stays.
+    const older = await adminPost(`/api/admin/products/${DECLINED}`, declinedForm(await openEditor(DECLINED)));
+    assert.equal(location(older).pathname, '/admin/products', older.headers.get('location'));
+    assert.deepEqual(await netOf(), { net_quantity: 350, net_unit: 'g' });
+
+    const half = await adminPost(`/api/admin/products/${DECLINED}`, withNet(declinedForm(await openEditor(DECLINED)), '500', ''));
+    const to = location(half);
+    assert.equal(to.pathname, `/admin/products/${DECLINED}/edit`);
+    assert.match(to.searchParams.get('error') ?? '', /unité de la quantité nette/);
+    assert.deepEqual(await netOf(), { net_quantity: 350, net_unit: 'g' });
+  });
+
+  await check('the product page says the variant’s price per kilo', async () => {
+    const html = await (await fetch('/products/plaid')).text();
+    // 60,00 € for 350 g.
+    assert.match(html, /data-unit-price="171,43 €\/kg"/);
+    assert.match(html, /data-net-quantity="350 g"/);
+  });
+
   console.log('Des zones au poids enregistrées dans l’admin');
 
   await check('the build’s zones (flat rates) leave the weight optional', async () => {

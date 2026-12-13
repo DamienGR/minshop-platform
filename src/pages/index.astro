@@ -17,6 +17,6 @@ if (homePath) return Astro.rewrite(homePath);
 const settings = Astro.locals.settings;
 ---
 
-<Layout seoTitle={settings?.homeSeoTitle} description={settings?.homeSeoDescription ?? undefined}>
+<Layout seoTitle={settings?.homeSeoTitle} description={settings?.homeSeoDescription ?? undefined} alcoholBanner>
   <ProductList />
 </Layout>

@@ -45,6 +45,16 @@ export const storeOverrides: DeepPartial<SiteConfig> = {
   //
   // legal: { vatExemption: 'franchise' },
   //
+  // A shop that sells alcohol (ADR 0039): the cart, /checkout and Buy now ask
+  // « Je certifie avoir 18 ans révolus » and the server refuses without it,
+  // every page prints the health message, and the home and payment pages the
+  // official banner of the arrêté du 17 octobre 2016, a file the shop puts in
+  // public/legal/interdiction-vente-mineurs.png (or names in alcoholBanner).
+  // The manifest declares `commerce.alcohol: true`, and `npm run
+  // config:validate` refuses the two when they disagree, or the banner missing.
+  //
+  // legal: { alcohol: true },
+  //
   // The numbered invoice (ADR 0036): every paid order gets its invoice, every
   // refund its credit note, numbered by the shop (F-2027-000001). Off by
   // default. Switched on with the merchant's accountant, and declared in the

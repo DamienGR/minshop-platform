@@ -45,8 +45,9 @@ const Heading = headingLevel;
       <Heading class="font-serif text-2xl tracking-tight transition-colors group-hover:text-accent">
         {card.name}
       </Heading>
-      <span class="ml-auto shrink-0 text-xs tracking-[0.12em] text-[color:var(--studio-muted)]">
+      <span class="ml-auto shrink-0 text-right text-xs tracking-[0.12em] text-[color:var(--studio-muted)]">
         {card.formattedPrice}
+        {card.unitPrice && <span class="block text-[10px]">{card.unitPrice}</span>}
       </span>
     </div>
   </a>

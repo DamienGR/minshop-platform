@@ -1,0 +1,136 @@
+---
+import type { CategoryPageModel } from '../../features/storefront/models';
+import StoreImage from '../../features/storefront/controls/StoreImage.astro';
+import CatalogSort from '../../features/storefront/controls/CatalogSort.astro';
+import CatalogPagination from '../../features/storefront/controls/CatalogPagination.astro';
+import { t } from '../../features/i18n';
+
+/**
+ * Atelier — la catégorie, comme le tarif punaisé au mur.
+ *
+ * Le catalogue est une planche de portraits ; une catégorie se consulte autrement,
+ * pour comparer : une ligne par objet, le nom à gauche, le prix à droite, et entre
+ * les deux les points de conduite d'un tarif imprimé, qui mènent l'œil d'un bord
+ * à l'autre sans qu'il se perde de ligne. La vignette carrée suffit à reconnaître
+ * l'objet ; le regarder en grand, c'est la fiche. Deux colonnes sur grand écran,
+ * comme un tarif mural : une seule, la ligne s'étirerait sur toute la page et
+ * les points de conduite n'auraient plus rien à relier.
+ *
+ * La photo de la catégorie (Admin → Catégories), quand il y en a une, ouvre la
+ * page en bandeau, fermée par le filet du thème. Sans photo, la page commence à
+ * son titre : un thème ne fabrique pas d'image.
+ *
+ * <CatalogSort> et <CatalogPagination> sont restylés par `class` seulement :
+ * leurs liens portent l'ordre du commerçant et l'URL canonique.
+ */
+interface Props {
+  model: CategoryPageModel;
+}
+
+const { model } = Astro.props;
+const [store, ...trail] = model.breadcrumb;
+---
+
+{
+  model.image && (
+    <div class="atelier-rule mb-10 overflow-hidden bg-surface">
+      <StoreImage image={model.image} class="aspect-[3/1] w-full object-cover" />
+    </div>
+  )
+}
+
+<nav class="flex flex-wrap gap-x-2 text-[11px] uppercase tracking-[0.18em] text-faint">
+  {store && <a href={store.href} class="hover:text-brand">{store.text}</a>}
+  {
+    trail.map((link) => (
+      <span class="flex gap-x-2">
+        <span aria-hidden="true">/</span>
+        <a href={link.href} class="hover:text-brand">
+          {link.text}
+        </a>
+      </span>
+    ))
+  }
+</nav>
+
+<header class="pt-4">
+  <h1 class="font-serif text-[clamp(2.25rem,5vw,3.5rem)] leading-[1.04] tracking-[-0.025em]">{model.name}</h1>
+  {model.description && <p class="mt-3 max-w-2xl text-muted">{model.description}</p>}
+</header>
+
+<div class="atelier-rule mt-8 flex flex-wrap items-baseline gap-x-8 gap-y-4 pb-4">
+  {
+    model.children.length > 0 && (
+      <div class="flex min-w-0 flex-wrap gap-x-6 gap-y-2 text-[11px] uppercase tracking-[0.18em] text-muted">
+        {model.children.map((link) => (
+          <a href={link.href} class="border-b border-transparent pb-0.5 hover:border-brand hover:text-brand">
+            {link.text}
+          </a>
+        ))}
+      </div>
+    )
+  }
+  <CatalogSort
+    model={model.sort}
+    class="ml-auto flex flex-wrap items-baseline gap-x-5 gap-y-2 text-[11px] uppercase tracking-[0.18em] text-muted"
+  />
+</div>
+
+{
+  model.products.length === 0 && (
+    <p role="status" class="py-24 text-center font-serif text-2xl text-muted">
+      {t('catalog.empty.category')}
+    </p>
+  )
+}
+
+{
+  model.products.length > 0 && (
+    <ul class="grid py-6 lg:grid-cols-2 lg:gap-x-16">
+      {model.products.map((card) => (
+        <li class="border-b border-line">
+          <a href={card.href} class="group flex items-center gap-4 py-4 sm:gap-6">
+            <div class="h-14 w-14 shrink-0 overflow-hidden bg-surface sm:h-16 sm:w-16">
+              <StoreImage
+                image={card.image}
+                class={`h-full w-full object-cover${card.inStock ? '' : ' opacity-55'}`}
+              />
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-baseline gap-3">
+                <h2 class="min-w-0 font-serif text-base leading-snug tracking-[-0.01em] transition-colors group-hover:text-brand sm:text-lg">
+                  {card.name}
+                </h2>
+                {/* Les points de conduite : un trait pointillé qui prend la
+                    place libre, posé sur la ligne de base du prix. */}
+                <span aria-hidden="true" class="min-w-6 flex-1 translate-y-[-0.3em] border-b border-dotted border-line" />
+                <span class="shrink-0 text-sm tabular-nums">{card.formattedPrice}</span>
+              </div>
+              {
+                (card.unitPrice || !card.inStock) && (
+                  <div class="mt-0.5 flex flex-wrap items-baseline gap-x-4 text-xs">
+                    {!card.inStock && (
+                      <p class="uppercase tracking-[0.18em] text-brand">{t('product.soldOut')}</p>
+                    )}
+                    {card.unitPrice && <p class="ml-auto tabular-nums text-faint">{card.unitPrice}</p>}
+                  </div>
+                )
+              }
+            </div>
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+<CatalogPagination
+  model={model.pagination}
+  class="flex items-center justify-center gap-4 border-t border-line py-10 text-[11px] uppercase tracking-[0.18em] text-muted"
+/>
+
+{
+  model.pageTextHtml && (
+    <div class="markdown-content mt-12 max-w-prose text-muted" set:html={model.pageTextHtml} />
+  )
+}

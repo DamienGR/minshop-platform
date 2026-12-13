@@ -60,6 +60,9 @@ export const GET: APIRoute = async ({ url }) => {
     // The order's invoice (ADR 0036): its number, empty for an order the shop
     // did not invoice. Its credit notes are in the sales journal.
     'Invoice',
+    // When the buyer certified being of age, on a shop that sells alcohol
+    // (ADR 0039): the proof the order was asked for it. Empty otherwise.
+    'Age confirmed at',
   ];
   const invoiced = new Map(
     ((
@@ -106,6 +109,7 @@ export const GET: APIRoute = async ({ url }) => {
     ...deliveryCells(o),
     orderVatExemption(o) ?? '',
     invoiced.get(o.id) ?? '',
+    o.age_confirmed_at ?? '',
   ]);
 
   const csv = [header, ...rows].map((r) => r.map(esc).join(',')).join('\r\n') + '\r\n';

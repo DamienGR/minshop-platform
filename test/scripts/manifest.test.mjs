@@ -33,6 +33,7 @@ import {
 import { isValidThemeId } from '../../scripts/themes.mjs';
 import { builtVat, vatDisagreement } from '../../scripts/store-vat.mjs';
 import { builtInvoicing, invoicingDisagreement } from '../../scripts/store-invoicing.mjs';
+import { alcoholDisagreement, builtAlcohol } from '../../scripts/store-alcohol.mjs';
 import { scratchDir } from '../helpers/scratch.mjs';
 
 const root = new URL('../../', import.meta.url).pathname;
@@ -653,9 +654,15 @@ describe('published JSON Schema', () => {
     // VAT, and says it with exactly one of the two (rule `vat-rate-or-exemption`,
     // ADR 0024). Each is optional because the other stands in for it; requiring
     // the rate of a seller who charges none would be the placeholder above.
+    //
+    // `alcohol` (ADR 0039) is the one decision whose absence is an honest
+    // answer: almost no shop sells any, absent reads false, and the field came
+    // after the first shops — required, it would fail every client-1 manifest
+    // written before it, which is a schema-version change.
     expect(optional).toEqual([
       'commerce.defaultVatRate',
       'commerce.vatExemption',
+      'commerce.alcohol',
       'cloudflare.accountId',
       'cloudflare.productionAccountId',
       'cloudflare.saasZone',
@@ -869,6 +876,56 @@ describe('whether a build issues invoices, against its manifest', () => {
   it('refuses a build that issues invoices under any other strategy', () => {
     expect(invoicingDisagreement(declared('stripe-receipt'), ON)).toMatch(/invoiceStrategy: invoice/);
     expect(invoicingDisagreement(declared('pending-validation'), ON)).toMatch(/"pending-validation"/);
+  });
+});
+
+// ADR 0039: the sale of alcohol is declared in the manifest and switched on in
+// the build, and the build needs the official banner among the shop's files.
+describe('whether a build sells alcohol, against its manifest', () => {
+  const storeConfig = (dir, overrides) => {
+    mkdirSync(join(dir, 'src'), { recursive: true });
+    writeFileSync(
+      join(dir, 'src/store.config.ts'),
+      `import type { DeepPartial, SiteConfig } from './config';\nexport const storeOverrides: DeepPartial<SiteConfig> = ${overrides};\n`,
+    );
+  };
+
+  it('reads the effective value the Worker reads', async () => {
+    const { getConfig } = await import('../../src/config.ts');
+    expect((await builtAlcohol(root)).alcohol).toBe(getConfig().legal.alcohol);
+  });
+
+  it('reads a store.config.ts that sells alcohol, and looks for its banner in public/', async () => {
+    const dir = scratchDir('store-alcohol-');
+    storeConfig(dir, "{ legal: { alcohol: true, alcoholBanner: '/legal/bandeau.png' } }");
+    expect(await builtAlcohol(dir)).toEqual({ alcohol: true, banner: '/legal/bandeau.png', bannerFound: false });
+    mkdirSync(join(dir, 'public/legal'), { recursive: true });
+    writeFileSync(join(dir, 'public/legal/bandeau.png'), 'png');
+    expect((await builtAlcohol(dir)).bannerFound).toBe(true);
+  });
+
+  const SELLS = { alcohol: true, banner: '/legal/interdiction-vente-mineurs.png', bannerFound: true };
+  const NONE = { alcohol: false, banner: '/legal/interdiction-vente-mineurs.png', bannerFound: false };
+  const declared = (alcohol) => ({ commerce: alcohol === undefined ? {} : { alcohol } });
+
+  it('agrees when both say the same thing', () => {
+    expect(alcoholDisagreement(declared(true), SELLS)).toBeNull();
+    expect(alcoholDisagreement(declared(false), NONE)).toBeNull();
+    expect(alcoholDisagreement(declared(undefined), NONE)).toBeNull();
+  });
+
+  it('refuses a manifest that sells alcohol over a build that says nothing', () => {
+    expect(alcoholDisagreement(declared(true), NONE)).toMatch(/legal: \{ alcohol: true \}/);
+  });
+
+  it('refuses a build that asks every buyer’s age on a shop declared as selling none', () => {
+    expect(alcoholDisagreement(declared(undefined), SELLS)).toMatch(/commerce.alcohol: true/);
+  });
+
+  it('refuses a build without the official banner', () => {
+    expect(alcoholDisagreement(declared(true), { ...SELLS, bannerFound: false })).toMatch(
+      /public\/legal\/interdiction-vente-mineurs.png is missing/,
+    );
   });
 });
 

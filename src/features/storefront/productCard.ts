@@ -5,6 +5,7 @@ import { requirePublicId } from '../catalog/serialize';
 import { stockState } from '../products/stock';
 import { formatMoney } from '../../money';
 import { displayPrice } from '../products/displayPrice';
+import { sharedUnitTexts } from '../products/netQuantity';
 import type { ProductCardModel, StorefrontImage } from './models';
 
 /**
@@ -113,6 +114,8 @@ export function buildProductCard(
     // currency, and the catalog has always displayed one consistent currency.
     formattedPrice: formatMoney(price.cents, options.currency),
     priceVaries: price.varies,
+    // The page's rule too (ticket #310): what every variant agrees on, or null.
+    ...sharedUnitTexts(product, variants, options.currency),
     // Availability only — never the count. `stockState` is the authoritative
     // classification; re-deriving `stock > 0` here would fork that rule.
     inStock: hasVariants

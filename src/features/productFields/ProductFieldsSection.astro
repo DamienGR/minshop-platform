@@ -1,0 +1,79 @@
+---
+/**
+ * « Fiche technique » on the product form (ticket #309): one field per key the
+ * active theme declares in its `productFields.ts`. Absent when it declares
+ * none, so a shop on such a theme sees the form it always had.
+ *
+ * The labels and help are the theme's, written for the merchant; the core
+ * supplies the limits and the notices. A `maxlength` counted by the browser in
+ * UTF-16 units is a little stricter than the server's characters, never looser.
+ */
+import type { ThemeProductField } from '../storefront/models';
+import { productFieldInput, readStoredFields, storedProductFieldTooLong } from './fields';
+import { formatNumber, t } from '../i18n';
+
+interface Props {
+  declared: readonly ThemeProductField[];
+  /** `products.fields` as stored; null for a new product. */
+  stored: string | null;
+}
+
+const { declared, stored } = Astro.props;
+const values = readStoredFields(stored);
+const rows = declared.map((field) => ({
+  field,
+  id: `product-field-${field.key}`,
+  name: productFieldInput(field.key),
+  // A value now over the theme's limit is shown as written, to be shortened.
+  value: values.get(field.key) ?? '',
+  tooLongNow: storedProductFieldTooLong(field, values),
+  storedLength: [...(values.get(field.key) ?? '')].length,
+  multiline: field.format === 'markdown' || field.maxLength > 160,
+}));
+const inputClass =
+  'mt-1 w-full rounded-md border border-line px-3 py-2 focus:border-brand focus:outline-none';
+---
+
+{
+  rows.length > 0 && (
+    <fieldset class="rounded-md border border-line p-4" data-product-fields>
+      <legend class="px-1 text-sm font-medium">{t('admin.products.fields.legend')}</legend>
+      <p class="text-xs text-muted">{t('admin.products.fields.intro')}</p>
+      {rows.map((row) => (
+        <div class="mt-4" data-product-field={row.field.key}>
+          <label class="block text-sm font-medium" for={row.id}>
+            {row.field.label}
+          </label>
+          {row.field.help && <p class="mt-1 text-xs text-muted">{row.field.help}</p>}
+          {row.multiline ? (
+            <textarea
+              id={row.id}
+              name={row.name}
+              rows={row.field.format === 'markdown' ? 5 : 3}
+              maxlength={row.field.maxLength}
+              class={inputClass}
+            >{row.value}</textarea>
+          ) : (
+            <input
+              id={row.id}
+              name={row.name}
+              type="text"
+              maxlength={row.field.maxLength}
+              value={row.value}
+              class={inputClass}
+            />
+          )}
+          <p class="mt-1 text-xs text-muted">
+            {t('admin.products.fields.max', { max: formatNumber(row.field.maxLength) })}
+            {row.field.format === 'markdown' && <> · {t('admin.products.fields.markdown')}</>}
+          </p>
+          {row.tooLongNow && (
+            <p class="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              {t('admin.products.fields.tooLongNow', { longueur: row.storedLength })}
+            </p>
+          )}
+        </div>
+      ))}
+    </fieldset>
+  )
+}

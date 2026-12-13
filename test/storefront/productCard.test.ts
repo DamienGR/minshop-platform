@@ -37,6 +37,9 @@ const product = (overrides: Partial<ListedProduct> = {}): ListedProduct => ({
   tags: null,
   seo_title: null,
   seo_description: null,
+  fields: null,
+  net_quantity: null,
+  net_unit: null,
   updated_at: null,
   created_at: '2026-01-01T00:00:00Z',
   card_variants: null,
@@ -204,6 +207,51 @@ describe('the card variants (ticket #161)', () => {
       cardFor(product({ card_variants: variantsColumn([1, 'S', 2400, 7, 0, 'media/s.jpg', null]) })),
     );
     expect(listed).toBe(bare);
+  });
+});
+
+describe('the net quantity and the price per kilo (ticket #310)', () => {
+  const jar = { price_cents: 850, net_quantity: 190, net_unit: 'g' };
+
+  it('says the ticket’s jar: 190 g at 8,50 € is 44,74 €/kg', () => {
+    const card = cardFor(product(jar));
+    expect(card.unitPrice).toBe('44,74 €/kg');
+    expect(card.netQuantity).toBe('190 g');
+  });
+
+  it('says nothing for a product without a net quantity', () => {
+    const card = cardFor(product());
+    expect(card.unitPrice).toBeNull();
+    expect(card.netQuantity).toBeNull();
+  });
+
+  it('says what every variant agrees on, and nothing they disagree on', () => {
+    // Two flavours of one 190 g jar: one price per kilo, one quantity.
+    const flavours = variantsColumn([1, 'Fraise', 850, 3, 0, null, null], [2, 'Abricot', 850, 3, 1, null, null]);
+    expect(cardFor(product({ ...jar, card_variants: flavours }))).toMatchObject({
+      unitPrice: '44,74 €/kg',
+      netQuantity: '190 g',
+    });
+    // 190 g and 350 g: neither the quantity nor the price per kilo is one.
+    const sizes = variantsColumn(
+      [1, '190 g', 850, 3, 0, null, null, 190, 'g'],
+      [2, '350 g', 1400, 3, 1, null, null, 350, 'g'],
+    );
+    expect(cardFor(product({ ...jar, card_variants: sizes }))).toMatchObject({ unitPrice: null, netQuantity: null });
+    // 190 g and 380 g at twice the price: one price per kilo, two quantities.
+    const doubled = variantsColumn(
+      [1, '190 g', 850, 3, 0, null, null, 190, 'g'],
+      [2, '380 g', 1700, 3, 1, null, null, 380, 'g'],
+    );
+    expect(cardFor(product({ ...jar, card_variants: doubled }))).toMatchObject({
+      unitPrice: '44,74 €/kg',
+      netQuantity: null,
+    });
+  });
+
+  it.skipIf(!shipped)('prints the price per kilo on the shipped card, and nothing without one', async () => {
+    expect(await render(ProductCard, cardFor(product(jar)))).toContain('44,74 €/kg');
+    expect(await render(ProductCard, cardFor(product()))).not.toContain('/kg');
   });
 });
 

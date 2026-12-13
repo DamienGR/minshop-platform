@@ -11,6 +11,8 @@ import { setProductCategories, getCategoriesByPublicIds } from '../../../feature
 import { parsePublicId } from '../../../features/ids/publicId';
 import { indexProduct } from '../../../features/search';
 import { parseProductForm } from '../../../features/products/form';
+import { parseProductFieldsForm } from '../../../features/productFields/fields';
+import { activeProductFields } from '../../../features/productFields/active';
 import { zonesRequireWeight } from '../../../features/shipping/calculator';
 import { shippingFor } from '../../../features/shipping/effective';
 import { getStoreSettings } from '../../../features/settings/db';
@@ -44,6 +46,9 @@ export const POST: APIRoute = async ({ request, redirect, locals }) => {
     requireWeight: zonesRequireWeight(shippingFor(settings).config),
   });
   if ('error' in parsed) return redirect(fail(parsed.error), 303);
+  // The theme's technical sheet (ticket #309), judged before any write.
+  const sheet = parseProductFieldsForm(form, activeProductFields, null);
+  if ('error' in sheet) return redirect(fail(sheet.error), 303);
 
   let mediaId: number | null = null;
   const file = form.get('image');
@@ -69,7 +74,7 @@ export const POST: APIRoute = async ({ request, redirect, locals }) => {
   // Writing the uploaded key here directly would be an UNGUARDED reference: the
   // media row is unreferenced until the attach lands, so a concurrent library
   // delete could leave the product pointing at an object that no longer exists.
-  const productId = await createProduct(env.DB, { ...parsed.data, image_key: null, slug });
+  const productId = await createProduct(env.DB, { ...parsed.data, image_key: null, slug, fields: sheet.fields });
   if (attachmentActive() && deliverable instanceof File && deliverable.size > 0) {
     await setProductFile(env.DB, productId, await uploadDigitalFile(getFileStorage(), deliverable));
   }

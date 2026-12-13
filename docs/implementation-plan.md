@@ -4774,3 +4774,147 @@ la commande payée avec le code ; `test/browser/admin-discount-note.spec.mjs` :
 la bulle sous son « i », au survol, au focus et au toucher, dans la page sur
 un téléphone, sous son « i » quand le tableau a défilé de côté, et Échap.
 Livré dans le socle v0.15.0.
+
+### 13.46 La fiche technique, aux champs déclarés par le thème (ticket #309)
+
+Premier manque relevé par l'étude de la librairie de thèmes par catégorie
+(ticket de suivi #322, 2026-12-13) : allergènes, cépages, liste INCI,
+dimensions, ISBN, âge conseillé… que la description seule ne permet pas de
+mettre en tableau. Décisions du ticket prises comme il les proposait : par
+produit d'abord (pas par variante), rien sur la carte, rien dans le JSON-LD,
+pas de filtre. ADR 0038, proposé dans la même PR.
+
+- un thème déclare ses champs dans un `productFields.ts` facultatif (clé,
+  libellé, aide, `text` ou `markdown`, longueur), lu par le glob `#theme`
+  (`features/productFields/active.ts`) ; trente au plus ;
+- migration 0071 : `products.fields`, un objet JSON aux clés triées, NULL pour
+  aucune fiche, et un déclencheur qui avance la date de la page (0067) quand
+  la fiche change ;
+- la fiche produit de l'admin a une section « Fiche technique », un champ par
+  clé, absente sans déclaration ; une valeur trop longue ou une image dans un
+  champ Markdown refuse l'enregistrement ; une clé que le thème ne déclare
+  plus est gardée ;
+- `ProductDetailModel.fields` : chaque clé déclarée, `{ text, html }`, vide
+  quand rien n'est écrit ; le Markdown sans HTML (invariant 11) ;
+- le catalogue CSV a une colonne `field.<clé>` par champ, avec la règle des
+  étiquettes ; `shopctl catalog` lit la déclaration du thème actif et juge
+  chaque cellule par le module du socle, dans un Node enfant
+  (`catalog/themeFields.mjs`) ; `imports/README.md` décrit la famille de
+  colonnes ;
+- `atelier` porte le témoin (dimensions, matières), dessiné en tableau sous
+  la description, rien pour un produit sans fiche ; les trois autres thèmes
+  livrés n'en déclarent pas et ne changent pas ;
+- le guide (Produits) dit où remplir la fiche et rappelle les mentions
+  obligatoires (allergènes, avertissements d'un jouet).
+
+Tenu par `src/features/productFields/fields.test.ts`,
+`test/storefront/productFields.test.ts`,
+`test/storefront/productDetailLoader.test.ts` et
+`test/scripts/catalog.test.mjs` (colonnes, import réel contre les migrations,
+réimport sans écriture, écriture de l'objet identique des deux côtés,
+déclaration lue par le Node enfant).
+
+### 13.47 Le prix au kilo ou au litre, tiré de la quantité nette (ticket #310)
+
+Deuxième manque de la librairie de thèmes (#322), pour l'épicerie fine, la
+boulangerie et la boucherie : un produit préemballé affiche son prix à l'unité
+de mesure, quel que soit le mode de vente. Décisions du ticket prises comme il
+les proposait : le kilo et le litre seulement (pas la pièce, pas les 100 g),
+la vente au poids réel hors du ticket, la quantité nette jamais obligatoire.
+
+- migration 0072 : `net_quantity` (REAL) et `net_unit` (g, kg, ml, cl, l) sur
+  `products` et `product_variants`, et deux déclencheurs qui avancent la date
+  de la page (0067) ; une variante sans sa paire prend celle du produit, en
+  paire, jamais à moitié ;
+- `features/products/netQuantity.ts`, pur : la lecture de la saisie (virgule
+  ou point, trois décimales, 100 000 au plus), le prix à l'unité en centimes,
+  calculé sur des millièmes entiers et arrondi une fois, et ses textes
+  (« 190 g », « 44,74 €/kg », le litre écrit « L ») ;
+- l'admin : **Quantité nette** et son **Unité** sous le prix, et sur chaque
+  ligne de variante ; une saisie fautive refuse l'enregistrement avant toute
+  écriture ; un formulaire ouvert avant la colonne n'efface rien ;
+- `unitPrice` et `netQuantity` sur `ProductCardModel`, `ProductDetailModel` et
+  `StorefrontVariant`, déjà formatés ; une carte et l'en-tête d'une fiche ne
+  les donnent que si toutes les variantes s'accordent ; le script de la fiche
+  suit la variante choisie (`[data-unit-price-display]`,
+  `[data-net-quantity-display]`), et le contrôle `UnitPriceLine` les place
+  sous le prix ; les quatre thèmes livrés l'impriment, rien pour un produit
+  sans quantité nette ;
+- le catalogue CSV a les colonnes `net_quantity` et `net_unit`, avec la règle
+  des étiquettes ; la règle de lecture existe deux fois, épinglée par un
+  corpus commun ;
+- le guide (Produits) dit où saisir la quantité nette et ce qu'elle n'est pas
+  (le **Poids**).
+
+Tenu par `src/features/products/netQuantity.test.ts`,
+`test/storefront/productCard.test.ts`, `test/storefront/productDetail.test.ts`,
+`test/storefront/productDetailLoader.test.ts`, `test/scripts/catalog.test.mjs`
+et `test/integration/product-weight.mjs` (la saisie de l'admin jusqu'à la page
+de la boutique).
+
+### 13.48 La vente d'alcool (ticket #311, ADR 0039)
+
+Troisième manque de la librairie de thèmes (#322), pour les domaines, cavistes
+et brasseries (catégorie 6). Décisions du ticket prises comme il les
+proposait : une case de majorité sur le modèle de celle des CGV, des mentions
+rendues par le socle et non par le thème ; le filtre d'âge à l'entrée reste
+hors du socle (ARPP, pas la loi).
+
+- `features/legal/alcohol.ts`, pur : le prédicat (`alcoholGate`,
+  `ageRefused`), l'horodatage, l'adresse du bandeau (un fichier de la
+  boutique, jamais un autre site) ;
+- l'interrupteur `legal.alcohol` (et `legal.alcoholBanner`) dans
+  `store.config.ts`, tenu par `commerce.alcohol` au manifeste :
+  `scripts/store-alcohol.mjs` refuse les deux quand ils divergent, et
+  l'interrupteur sans le bandeau officiel dans `public/` ; la variable
+  `ALCOHOL` sert aux tests du Worker construit, comme `INVOICING` ;
+- la case « Je certifie avoir 18 ans révolus. » (`AgeConfirmation.astro`) sur
+  le panier, l'achat immédiat et les étapes de `/checkout` qui passent
+  commande ; le refus avant la réservation du stock sur `/checkout`, sur le
+  paiement par carte parti du panier et sur le JSON (`confirm_age`,
+  annoncé par `GET /api/checkout` et l'outil MCP `create_checkout`) ;
+- migration 0073 : `age_confirmed_at` sur `checkout_reservations` et
+  `orders`, copié par `recordPaidOrder`, et la colonne « Age confirmed at »
+  de l'export ;
+- `Layout.astro` rend le message sanitaire sur chaque page de la boutique, et
+  le bandeau sous l'en-tête de l'accueil, du panier, de `/checkout`, de
+  l'achat immédiat et de la page de paiement Lightning ;
+- le guide (Commandes) dit ce que la boutique fait seule, où est la preuve, et
+  ce qui reste au commerçant : la clause des CGV, les éthylotests.
+
+Tenu par `src/features/legal/alcohol.test.ts`, `test/scripts/manifest.test.mjs`
+et `test/integration/alcohol.mjs` (chaque chemin de la commande, l'export, et
+une boutique qui n'en vend pas).
+
+### 13.49 La page catégorie et la page de recherche dessinées par le thème (ticket #312)
+
+Quatrième manque de la librairie de thèmes (#322), commun à toutes les
+catégories : c'est sur la page catégorie qu'un commerce se reconnaît (une
+bannière, une liste de prix, un mur d'œuvres), et un thème ne pouvait dessiner
+que la carte. Décisions du ticket prises comme il les proposait : deux
+gabarits facultatifs avec repli, la recherche dans le même ticket ; la
+catégorie et la recherche passent à `<CatalogPagination>`, dont le balisage
+est celui de l'ancien `Pagination` à l'identique.
+
+- `CategoryPageModel` et `SearchPageModel` (`features/storefront/models.ts`),
+  bâtis par `features/storefront/listingPages.ts` à partir des lignes que la
+  route a lues : fil d'Ariane, nom, phrase, photo de la catégorie (résolue
+  comme l'image LCP), sous-catégories, cartes, tri, pages, texte de la page,
+  textes du thème ; pour la recherche, la requête, le total, la correction,
+  les résultats et les produits voisins ;
+- `features/storefront/activeListingPages.ts` choisit au build le
+  `CategoryPage.astro` / `SearchPage.astro` du thème actif par un glob sur
+  `#theme`, comme `texts.ts`, et retombe sur `features/storefront/templates/`,
+  qui dessine les pages d'avant ;
+- les routes gardent la 404, la canonique, le JSON-LD du fil d'Ariane, le
+  `noindex` de la recherche et les étiquettes de cache ;
+  `paginationFor()` (`features/storefront/catalog.ts`) écrit les liens de
+  page de toute liste ;
+- `atelier` dessine ses catégories en liste de tarif : photo en bandeau, une
+  ligne par objet, vignette carrée, points de conduite jusqu'au prix ;
+- l'état vide de la recherche s'annonce (`role="status"`), comme celui du
+  catalogue et des catégories.
+
+Tenu par `test/storefront/listingPages.test.ts` (chaque gabarit de chaque
+thème et ceux du socle, pleins puis vides) et par les suites d'intégration des
+catégories et de l'indexation, inchangées.

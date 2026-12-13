@@ -38,6 +38,7 @@ const order = (over: Partial<Order> = {}): Order =>
     relay_point: null,
     buyer_comment: null,
     vat_exemption: null,
+    age_confirmed_at: null,
     created_at: '2026-11-16',
     ...over,
   }) as Order;

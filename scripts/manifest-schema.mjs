@@ -145,6 +145,12 @@ export const MANIFEST_SPEC = {
         description:
           'Why the shop charges no VAT, in place of `defaultVatRate`. `franchise`: the franchise en base of art. 293 B du CGI (a micro-entreprise under the turnover thresholds); every order then records no VAT and its page and e-mails print « TVA non applicable, art. 293 B du CGI ». `legal.vatExemption` in src/store.config.ts must say the same (ADR 0024).',
       },
+      alcohol: {
+        optional: true,
+        schema: { type: 'boolean' },
+        description:
+          'The shop sells alcohol (ADR 0039): the age box at the order, the health message on every page, the banner of the arrêté du 17 octobre 2016 on the home and payment pages. `legal.alcohol` in src/store.config.ts must say the same, and the shop\'s public/ hold the official banner. Absent means false.',
+      },
       invoiceStrategy: {
         schema: { type: 'string', enum: ['pending-validation', 'stripe-receipt', 'invoice'] },
         description: 'Billing document strategy. `pending-validation` means the accounting review of plan §6 (jalon 3) has not happened yet; `invoice` is the core\'s numbered invoice (ADR 0036), switched on by `invoicing: { enabled: true }` in src/store.config.ts.',

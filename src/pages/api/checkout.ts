@@ -52,6 +52,7 @@ import { stripeAllowedCountries, stripeSessionDestination } from '../../features
 import { getConfig } from '../../config';
 import { consentFor, isAcceptance, readTermsGate } from '../../features/legal/terms';
 import { vatTerms } from '../../features/legal/vat';
+import { AGE_FIELD, ageConfirmedAt, ageRefused, alcoholGate } from '../../features/legal/alcohol';
 import { t } from '../../features/i18n';
 import { countryName } from '../../features/shipping/countries';
 import {
@@ -129,6 +130,8 @@ const MAX_JSON_BYTES = 64 * 1024;
 
 /** One wording for the refusal, whether it comes back as a redirect or JSON. */
 const TERMS_REFUSAL = t('checkout.error.terms');
+/** The same, for a shop that sells alcohol and a box left unticked (ADR 0039). */
+const AGE_REFUSAL = t('checkout.error.age');
 
 function reservationTtlSeconds(method: PaymentMethod, settings: StoreSettings): number {
   if (method === 'demo') return DEMO_CHECKOUT_TTL_SECONDS;
@@ -173,6 +176,9 @@ export const GET: APIRoute = async () => {
     comment: settings.orderCommentEnabled ? { max_length: ORDER_COMMENT_MAX_LENGTH } : null,
     // Whether `discount_code` is read below (ADR 0033).
     discount_codes: discountsOn(settings),
+    // Whether `confirm_age: true` is required below: the shop sells alcohol
+    // (ADR 0039), and the buyer must have certified being 18 or over.
+    age_confirmation: alcoholGate(getConfig().legal).required,
   });
 };
 
@@ -395,6 +401,8 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
     // earlier. It is a pre-tick, not a pass: the form that places a Lightning
     // or OpenNode order still posts the box, and /checkout refuses without it.
     if (isAcceptance(form.get('accept_terms'))) params.set('accept_terms', '1');
+    // The age box rides the same way, a pre-tick /checkout asks again (ADR 0039).
+    if (isAcceptance(form.get(AGE_FIELD))) params.set(AGE_FIELD, '1');
     // A personalised Buy now cannot put the buyer's text in that URL (request
     // logs keep URLs), nor can a comment. A 307 has the browser post this same
     // body to /checkout, `custom:` fields and the comment included; `hop=start`
@@ -518,6 +526,11 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
   if (terms.required && !accepted) {
     return redirect(`${errorPath}?error=${encodeURIComponent(TERMS_REFUSAL)}`, 303);
   }
+  const age = alcoholGate(cfg.legal);
+  const ageGiven = isAcceptance(form.get(AGE_FIELD));
+  if (ageRefused(age, ageGiven)) {
+    return redirect(`${errorPath}?error=${encodeURIComponent(AGE_REFUSAL)}`, 303);
+  }
   // A basket a code pays in full, on a rail that cannot take nothing (no
   // invoice of 0 sat, no transfer of 0 €). Only an unshipped basket gets
   // here on those rails; a shipped one is judged on /checkout, with its rate.
@@ -541,6 +554,8 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
     null,
     comment.value,
     discount,
+    null,
+    ageConfirmedAt(age, ageGiven),
   );
   if (!reserved) {
     await deleteGuestAccessIfUnsettled(env.DB, publicId);
@@ -681,6 +696,13 @@ async function handleJsonCheckout(request: Request, url: URL): Promise<Response>
       },
       400,
     );
+  }
+  // An agent buying on a shop that sells alcohol says the buyer certified
+  // being of age, as it says the terms were accepted (ADR 0039).
+  const jsonAge = alcoholGate(cfg.legal);
+  const jsonAgeGiven = isAcceptance((body as { confirm_age?: unknown }).confirm_age);
+  if (ageRefused(jsonAge, jsonAgeGiven)) {
+    return cjson({ error: AGE_REFUSAL, reason: 'age_confirmation' }, 400);
   }
 
   // The buyer's comment (ADR 0028). Sent to a shop that takes none, it is
@@ -1069,6 +1091,8 @@ async function handleJsonCheckout(request: Request, url: URL): Promise<Response>
       null,
       jsonComment.value,
       discount,
+      null,
+      ageConfirmedAt(jsonAge, jsonAgeGiven),
     );
     if (!lnReserved) {
       await deleteGuestAccessIfUnsettled(env.DB, lnPublicId);
@@ -1176,6 +1200,8 @@ async function handleJsonCheckout(request: Request, url: URL): Promise<Response>
     null,
     jsonComment.value,
     discount,
+    null,
+    ageConfirmedAt(jsonAge, jsonAgeGiven),
   );
   if (!reserved) {
     await deleteGuestAccessIfUnsettled(env.DB, publicId);

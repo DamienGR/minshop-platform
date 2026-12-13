@@ -69,6 +69,11 @@ export const fr = {
   'product.inStock': 'En stock',
   'product.outOfStock': 'Épuisé',
   'product.priceFrom': 'à partir de ',
+  // The net quantity and the price per kilo or per litre (ticket #310), both
+  // computed by features/products/netQuantity.ts: « 190 g », « 44,74 €/kg ».
+  'product.netQuantity': '{quantite} {unite}',
+  'product.unitPrice.kg': '{prix}/kg',
+  'product.unitPrice.l': '{prix}/L',
   'product.option': 'Option',
   'product.option.soldOut': ' — épuisé',
   'product.extras': 'Options supplémentaires',
@@ -77,6 +82,8 @@ export const fr = {
   'product.share': 'Partager',
   'product.share.copied': 'Lien copié',
   'product.details': 'Détails',
+  // The heading over a theme's technical sheet (ticket #309).
+  'product.fields': 'Caractéristiques',
   'product.related': 'Vous aimerez aussi',
   'product.backToShop': 'Retour à la boutique',
   'product.gallery': 'Images du produit',
@@ -261,6 +268,12 @@ export const fr = {
   'terms.version': 'Version {version}',
   'terms.recorded': 'CGV acceptées le {date} (version {version}).',
   'terms.missing': 'Les conditions générales de vente ne sont pas encore publiées.',
+
+  // ─── Vente d’alcool (ADR 0039) ─────────────────────────────────────────────────
+  'alcohol.ageConfirm': 'Je certifie avoir 18 ans révolus.',
+  'alcohol.healthMessage': 'L’abus d’alcool est dangereux pour la santé, à consommer avec modération.',
+  'alcohol.bannerAlt': 'Interdiction de vente de boissons alcooliques aux mineurs de moins de 18 ans.',
+  'checkout.error.age': 'Vous devez certifier avoir 18 ans révolus pour commander : la vente d’alcool aux mineurs est interdite.',
 
   'http.notFound': 'Introuvable',
 

@@ -9,9 +9,21 @@ import { deflateSync } from 'node:zlib';
 import { dirname, join, resolve } from 'node:path';
 
 import { CsvError, parseCsv, parseCsvRecords, sniffDelimiter } from '../../shopctl/src/catalog/csv.mjs';
-import { COLUMNS, buildCatalogue, normalizeTags, parseCount, parsePrice, seoText, slugify, templateHeader } from '../../shopctl/src/catalog/contract.mjs';
+import {
+  COLUMNS,
+  NET_UNITS,
+  buildCatalogue,
+  normalizeTags,
+  parseCount,
+  parseNetQuantity,
+  parsePrice,
+  seoText,
+  slugify,
+  templateHeader,
+} from '../../shopctl/src/catalog/contract.mjs';
 import { MAX_BYTES, readCatalogImage, resolveCatalogueImages, sniffType, stripImageMetadata } from '../../shopctl/src/catalog/media.mjs';
-import { planImport } from '../../shopctl/src/catalog/plan.mjs';
+import { planImport, readFields, serializeFields } from '../../shopctl/src/catalog/plan.mjs';
+import { themeProductFields } from '../../shopctl/src/catalog/themeFields.mjs';
 import { integer, text } from '../../shopctl/src/catalog/sql.mjs';
 import { assertWranglerNamesShop, extractJson, imagesBucket, putObject } from '../../shopctl/src/catalog/store.mjs';
 import { importsReadme } from '../../shopctl/src/commands/new.mjs';
@@ -34,6 +46,16 @@ import {
 import { slugify as storeSlugify } from '../../src/features/products/slug.ts';
 import { normalizeTags as storeNormalizeTags } from '../../src/features/products/tags.ts';
 import { seoText as storeSeoText } from '../../src/features/seo/fields.ts';
+import {
+  NET_UNITS as STORE_NET_UNITS,
+  parseNetQuantity as storeParseNetQuantity,
+} from '../../src/features/products/netQuantity.ts';
+import {
+  judgeProductFieldValue as storeJudgeProductFieldValue,
+  readStoredFields as storeReadStoredFields,
+  serializeStoredFields as storeSerializeStoredFields,
+  validProductFields as storeValidProductFields,
+} from '../../src/features/productFields/fields.ts';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 const WITNESS = resolve(ROOT, 'test/fixtures/clients/pilot-fr/catalogue/catalog.csv');
@@ -52,7 +74,9 @@ vi.setConfig({ testTimeout: 60_000 });
  * lower half of the certified Node line — see test/helpers/catalog-sqlite.mjs.
  */
 function scenario(input) {
-  const result = spawnSync('node', ['--experimental-sqlite', '--no-warnings', RUNNER], {
+  // Type stripping for a scenario with a technical sheet, judged by the
+  // Worker's own src/features/productFields/fields.ts (ticket #309).
+  const result = spawnSync('node', ['--experimental-sqlite', '--experimental-strip-types', '--no-warnings', RUNNER], {
     input: JSON.stringify(input),
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
@@ -880,6 +904,233 @@ describe('le titre et la description pour Google (ticket #216)', () => {
   });
 });
 
+describe('la fiche technique que déclare le thème (ticket #309)', () => {
+  const SHEET = {
+    fields: storeValidProductFields([
+      { key: 'dimensions', label: 'Dimensions', format: 'text', maxLength: 20 },
+      { key: 'allergenes', label: 'Allergènes', format: 'markdown', maxLength: 200 },
+    ]),
+    judge: storeJudgeProductFieldValue,
+  };
+
+  /** A file with the contract's columns and the sheet columns given. */
+  function withSheet(rows, columns = ['field.dimensions', 'field.allergenes']) {
+    const header = [...COLUMNS.map((column) => column.name), ...columns];
+    const quote = (value) => (/[",\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value);
+    const lines = rows.map((cells) => {
+      const all = { sku: 'TOTE-01', name: 'Cabas', price: '19,90', stock: '3', weight_grams: '240', ...cells };
+      return header.map((name) => quote(all[name] ?? '')).join(',');
+    });
+    return `${header.join(',')}\n${lines.join('\n')}\n`;
+  }
+
+  const readSheet = (file, productFields = SHEET) =>
+    buildCatalogue(parseCsvRecords(readFileSync(file, 'utf8')), { currency: 'EUR', productFields });
+
+  it('lit une colonne par champ, et une cellule vide retire la valeur', () => {
+    const { file, cleanup } = catalogue(withSheet([{ 'field.dimensions': ' 32 ×\n 24 cm ', 'field.allergenes': '' }]));
+    const { products, issues } = readSheet(file);
+    expect(issues).toEqual([]);
+    expect(products[0].fields).toEqual({ dimensions: '32 × 24 cm', allergenes: null });
+    cleanup();
+  });
+
+  it('un fichier sans colonne de fiche ne dit rien de la fiche', () => {
+    const { file, cleanup } = catalogue([row({})]);
+    expect(read(file).products[0]).not.toHaveProperty('fields');
+    cleanup();
+  });
+
+  it('refuse une colonne que le thème ne déclare pas, en nommant celles qu\'il déclare', () => {
+    const { file, cleanup } = catalogue(withSheet([{}], ['field.dimensions', 'field.cepage']));
+    const { issues } = readSheet(file);
+    expect(issues).toEqual([
+      expect.objectContaining({ column: 'field.cepage', hint: expect.stringMatching(/field\.dimensions, field\.allergenes/) }),
+    ]);
+    // A theme without a sheet: every such column is unknown.
+    expect(readSheet(file, { fields: [], judge: SHEET.judge }).issues.map((found) => found.hint)).toEqual([
+      expect.stringMatching(/ne déclare pas de fiche technique/),
+      expect.stringMatching(/ne déclare pas de fiche technique/),
+    ]);
+    cleanup();
+  });
+
+  it('juge chaque valeur comme l\'administration : sa longueur, pas d\'image en Markdown', () => {
+    const { file, cleanup } = catalogue(
+      withSheet([{ 'field.dimensions': 'x'.repeat(21), 'field.allergenes': '![lait](/images/lait.jpg)' }]),
+    );
+    const { issues } = readSheet(file);
+    expect(issues.map((found) => found.column)).toEqual(['field.dimensions', 'field.allergenes']);
+    expect(messages(issues)).toMatch(/21 caractères pour 20 au plus/);
+    cleanup();
+  });
+
+  it('une colonne de fiche est de portée produit', () => {
+    const { file, cleanup } = catalogue(withSheet([
+      { sku: 'TOTE-S', product: 'TOTE', variant_group: 'Taille', variant: 'S', 'field.dimensions': '30 cm' },
+      { sku: 'TOTE-M', product: 'TOTE', variant: 'M', 'field.dimensions': '40 cm' },
+    ]));
+    expect(messages(readSheet(file).issues)).toMatch(/deux valeurs pour « field\.dimensions »/);
+    cleanup();
+  });
+
+  it('écrit la fiche, s\'en tient là au réimport, et ne touche que les colonnes du fichier', () => {
+    const full = catalogue(withSheet([{ 'field.dimensions': '32 cm', 'field.allergenes': 'Contient du **lait**.' }]));
+    const silent = catalogue([row({ price: '19,90' })]);
+    const one = catalogue(withSheet([{ 'field.dimensions': '40 cm' }], ['field.dimensions']));
+    const cleared = catalogue(withSheet([{ 'field.allergenes': '' }], ['field.allergenes']));
+    try {
+      const result = scenario({
+        productFields: SHEET.fields,
+        imports: [{ csv: full.file }, { csv: full.file }, { csv: silent.file }, { csv: one.file }, { csv: cleared.file }],
+      });
+      expect(result.runs.map((run) => run.issues ?? [])).toEqual([[], [], [], [], []]);
+      expect(result.runs[0].summary.productsCreated).toBe(1);
+      // Idempotent once written; a file without the columns says nothing.
+      expect(result.runs[1].statements).toBe(0);
+      expect(result.runs[2].statements).toBe(0);
+      expect(result.runs[3].summary.productsUpdated).toBe(1);
+      expect(result.runs[4].summary.productsUpdated).toBe(1);
+      // The admin's spelling: keys sorted, an emptied field gone.
+      expect(result.catalogue[0].fields).toBe('{"dimensions":"40 cm"}');
+
+      // Written in the admin, a key the theme has since dropped included: the
+      // file's columns go over it, the rest stays.
+      const admin = scenario({
+        productFields: SHEET.fields,
+        seed: [
+          `INSERT INTO products (name, slug, sku, price_cents, currency, stock, active, requires_shipping, fields, public_id)
+             VALUES ('Cabas', 'cabas', 'TOTE-01', 1990, 'eur', 3, 1, 1, '{"allergenes":"Lait","ancien":"gardé"}', 'prod_k7m2qx8vn6')`,
+        ],
+        imports: [{ csv: one.file }],
+      });
+      expect(admin.catalogue[0].fields).toBe('{"allergenes":"Lait","ancien":"gardé","dimensions":"40 cm"}');
+    } finally {
+      full.cleanup();
+      silent.cleanup();
+      one.cleanup();
+      cleared.cleanup();
+    }
+  });
+
+  // The admin and the import write one spelling, or every re-import of a
+  // sheet saved in the admin reports a change.
+  it('la fiche s\'écrit de la même façon des deux côtés', () => {
+    const corpus = [
+      null, '', '{oops', '[]', '"texte"', '{}', '{"a":""}', '{"b":"2","a":"1"}', '{"a":1,"b":"x"}',
+      '{"Z":"1","a":"2","é":"3","_":"4"}', JSON.stringify({ allergenes: 'Lait\n- œuf', dimensions: '32 cm' }),
+    ];
+    for (const stored of corpus) {
+      expect([stored, [...readFields(stored)]]).toEqual([stored, [...storeReadStoredFields(stored)]]);
+      expect([stored, serializeFields(readFields(stored))]).toEqual([stored, storeSerializeStoredFields(storeReadStoredFields(stored))]);
+    }
+  });
+
+  it('lit la déclaration du thème actif par le module du cœur', () => {
+    const previous = process.env.THEME;
+    process.env.THEME = 'atelier';
+    try {
+      const sheet = themeProductFields(ROOT, [{ key: 'dimensions', value: ' 32 ×  24 cm ' }, { key: 'matieres', value: 'x'.repeat(241) }]);
+      expect(sheet.theme).toBe('atelier');
+      expect(sheet.fields.map((field) => field.key)).toEqual(['dimensions', 'matieres']);
+      expect(sheet.judge({ key: 'dimensions' }, ' 32 ×  24 cm ')).toEqual({ value: '32 × 24 cm' });
+      expect(sheet.judge({ key: 'matieres' }, 'x'.repeat(241))).toHaveProperty('error');
+      process.env.THEME = 'default';
+      expect(themeProductFields(ROOT, []).fields).toEqual([]);
+    } finally {
+      if (previous === undefined) delete process.env.THEME;
+      else process.env.THEME = previous;
+    }
+  });
+});
+
+describe('la quantité nette, d’où la boutique tire le prix au kilo (ticket #310)', () => {
+  /** Rows written by row(), without the two net quantity columns: a pre-#310 file. */
+  function withoutNet(lines) {
+    const kept = COLUMNS.filter((column) => !column.name.startsWith('net_'));
+    const quote = (value) => (/[",\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value);
+    const body = lines.map((line) => {
+      const { cells } = parseCsvRecords(`${templateHeader().trim()}\n${line}\n`).rows[0];
+      return kept.map((column) => quote(cells[column.name] ?? '')).join(',');
+    });
+    return `${kept.map((column) => column.name).join(',')}\n${body.join('\n')}\n`;
+  }
+
+  it('lit la paire sur une ligne simple, et sur chaque variante', () => {
+    const simple = catalogue([row({ net_quantity: '190', net_unit: 'g' })]);
+    expect(read(simple.file).products[0]).toMatchObject({ net_quantity: 190, net_unit: 'g' });
+    simple.cleanup();
+
+    const sizes = catalogue([
+      row({ sku: 'CONF-190', product: 'CONF', name: 'Confiture', variant_group: 'Format', variant: '190 g', net_quantity: '190', net_unit: 'g' }),
+      row({ sku: 'CONF-350', product: 'CONF', name: 'Confiture', variant_group: 'Format', variant: '350 g', price: '14,00', net_quantity: '0,35', net_unit: 'KG' }),
+    ]);
+    const [product] = read(sizes.file).products;
+    expect(product).toMatchObject({ net_quantity: null, net_unit: null });
+    expect(product.variants.map((variant) => [variant.net_quantity, variant.net_unit])).toEqual([
+      [190, 'g'],
+      [0.35, 'kg'],
+    ]);
+    sizes.cleanup();
+  });
+
+  it('refuse une quantité sans unité, une unité inconnue, et une unité sans sa colonne', () => {
+    const bad = catalogue([
+      row({ sku: 'A', net_quantity: '190', net_unit: '' }),
+      row({ sku: 'B', net_quantity: '2', net_unit: 'pièce' }),
+      row({ sku: 'C', net_quantity: 'beaucoup', net_unit: 'g' }),
+    ]);
+    const found = messages(read(bad.file).issues);
+    expect(found).toMatch(/la quantité nette « 190 » n'a pas d'unité/);
+    expect(found).toMatch(/« pièce » n'est pas une unité de quantité nette/);
+    expect(found).toMatch(/« beaucoup » n'est pas une quantité nette/);
+    bad.cleanup();
+
+    const header = COLUMNS.filter((column) => column.name !== 'net_quantity').map((column) => column.name);
+    const unitOnly = parseCsvRecords(`${header.join(',')}\nTOTE-01,,Cabas,,,,,"19,90",3,240,g,,,,,,,\n`);
+    expect(messages(buildCatalogue(unitOnly, { currency: 'EUR' }).issues)).toMatch(/« net_unit » sans « net_quantity »/);
+  });
+
+  it('un fichier sans les colonnes garde la quantité posée, un fichier qui la vide la retire', () => {
+    const jar = catalogue([row({ net_quantity: '190', net_unit: 'g' })]);
+    const before = catalogue(withoutNet([row({})]));
+    const cleared = catalogue([row({ net_quantity: '', net_unit: '' })]);
+    try {
+      const result = scenario({ imports: [{ csv: jar.file }, { csv: jar.file }, { csv: before.file }, { csv: cleared.file }] });
+      expect(result.runs[0].summary.productsCreated).toBe(1);
+      // The same file again writes nothing: 190 reads back as 190.
+      expect(result.runs[1].statements).toBe(0);
+      expect(result.runs[2].summary).toMatchObject({ productsUpdated: 0, productsUnchanged: 1 });
+      expect(result.runs[3].summary.productsUpdated).toBe(1);
+      expect(result.catalogue[0]).toMatchObject({ net_quantity: null, net_unit: null });
+
+      const kept = scenario({ imports: [{ csv: jar.file }, { csv: before.file }] });
+      expect(kept.catalogue[0]).toMatchObject({ net_quantity: 190, net_unit: 'g' });
+    } finally {
+      jar.cleanup();
+      before.cleanup();
+      cleared.cleanup();
+    }
+  });
+
+  it('écrit la paire de chaque variante, et ne la récrit pas', () => {
+    const sizes = catalogue([
+      row({ sku: 'CONF-190', product: 'CONF', name: 'Confiture', variant_group: 'Format', variant: '190 g', net_quantity: '190', net_unit: 'g' }),
+      row({ sku: 'CONF-350', product: 'CONF', name: 'Confiture', variant_group: 'Format', variant: '350 g', price: '14,00', net_quantity: '350', net_unit: 'g' }),
+    ]);
+    try {
+      const result = scenario({ imports: [{ csv: sizes.file }, { csv: sizes.file }] });
+      expect(result.runs[1].statements).toBe(0);
+      expect(result.catalogue[0].variants.map((variant) => [variant.sku, variant.net_quantity, variant.net_unit])).toEqual([
+        ['CONF-190', 190, 'g'],
+        ['CONF-350', 350, 'g'],
+      ]);
+    } finally {
+      sizes.cleanup();
+    }
+  });
+});
+
 describe('les règles partagées avec le cœur ne dérivent pas', () => {
   // Two copies of one pure rule exist on purpose (a Worker bundle and a
   // build-free CLI). Pinning them against a shared corpus is what turns a
@@ -888,6 +1139,20 @@ describe('les règles partagées avec le cœur ne dérivent pas', () => {
     'Cabas en lin lavé', "L'Atelier d'à côté", 'Mug — grès émaillé', 'Crème n°5', 'Ça va ?', 'ÉCHARPE',
     'a'.repeat(120), '---', '   ', 'Größe M', '100 % coton', 'Été/Hiver', 'œuf & cie', 'Ⅳ chiffres romains',
   ];
+
+  // A net quantity typed in the admin and the same one imported must be one
+  // pair, refused for one reason (ticket #310).
+  it('la quantité nette est lue de la même façon des deux côtés', () => {
+    const pairs = [
+      ['190', 'g'], ['0,75', 'l'], ['1.5', 'KG'], ['1 000', 'ml'], ['1 000', 'cl'], ['', 'g'], ['  ', ''],
+      ['0', 'g'], ['-5', 'g'], ['abc', 'g'], ['1,2,3', 'g'], ['.5', 'g'], ['0,1255', 'kg'], ['0,1250', 'kg'],
+      ['100000', 'g'], ['100001', 'g'], ['190', ''], ['2', 'pièce'], ['2', ' L '], ['3e2', 'g'],
+    ];
+    for (const [quantity, unit] of pairs) {
+      expect([quantity, unit, parseNetQuantity(quantity, unit)]).toEqual([quantity, unit, storeParseNetQuantity(quantity, unit)]);
+    }
+    expect(NET_UNITS).toEqual([...STORE_NET_UNITS]);
+  });
 
   it('slugify est le même des deux côtés', () => {
     for (const input of CORPUS) expect([input, slugify(input)]).toEqual([input, storeSlugify(input)]);
@@ -1005,10 +1270,13 @@ describe('le contrat est documenté là où le commerçant le remplit', () => {
     // A column the merchant's own documentation never mentions is a column
     // filled by guesswork, and the guess is discovered at the import.
     for (const column of COLUMNS) expect(readme).toContain(`\`${column.name}\``);
+    // The technical sheet's columns are the theme's (ticket #309): one row
+    // for the family.
+    expect(readme).toContain('`field.<clé>`');
     // The table stays a table: `|` is this contract's list separator AND the
     // cell separator, so the descriptions that contain one must escape it.
     const rows = readme.split('\n').filter((line) => line.startsWith('| `'));
-    expect(rows).toHaveLength(COLUMNS.length);
+    expect(rows).toHaveLength(COLUMNS.length + 1);
     for (const line of rows) expect(line.split(/(?<!\\)\|/)).toHaveLength(5);
   });
 });

@@ -36,6 +36,15 @@ export interface Product {
    *  features/seo/fields.ts); null = derived from the name and description. */
   seo_title: string | null;
   seo_description: string | null;
+  /** The technical sheet (migration 0071, ticket #309): a JSON object of the
+   *  theme's field keys and the merchant's values (features/productFields/
+   *  fields.ts); null = none. */
+  fields: string | null;
+  /** The net quantity, number and unit (migration 0072, ticket #310): what
+   *  the price per kilo or per litre is computed from (features/products/
+   *  netQuantity.ts); null = none. A variant without its own inherits it. */
+  net_quantity: number | null;
+  net_unit: string | null;
   /** When the page last changed for a visitor (migration 0067, ticket #277):
    *  the sitemap's <lastmod>. NULL = not since the migration. */
   updated_at: string | null;
@@ -58,12 +67,18 @@ export interface ProductFields {
   /** Plain text, one line; the description at most 160 characters. */
   seo_title: string | null;
   seo_description: string | null;
+  /** A positive number of a NET_UNITS unit, or both null (`parseNetQuantity()`). */
+  net_quantity: number | null;
+  net_unit: string | null;
 }
 
 /** Full input for create/update — form fields plus resolved image key + slug. */
 export interface ProductInput extends ProductFields {
   image_key: string | null;
   slug: string;
+  /** The technical sheet as stored (`parseProductFieldsForm()`), merged with
+   *  what the row held: a key the theme no longer declares is kept. */
+  fields: string | null;
 }
 
 /** The storefront's page of active products, as SQL: bound (limit, offset).
@@ -476,11 +491,11 @@ export async function createProduct(db: D1Database, p: ProductInput): Promise<nu
   return withPublicId('product', async (publicId) => {
     const row = await db
       .prepare(
-        `INSERT INTO products (name, slug, sku, description, price_cents, currency, image_key, stock, active, weight_grams, requires_shipping, tags, seo_title, seo_description, public_id, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        `INSERT INTO products (name, slug, sku, description, price_cents, currency, image_key, stock, active, weight_grams, requires_shipping, tags, seo_title, seo_description, fields, net_quantity, net_unit, public_id, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
          RETURNING id`,
       )
-      .bind(p.name, p.slug, p.sku, p.description, p.price_cents, p.currency, p.image_key, p.stock, p.active, p.weight_grams, p.requires_shipping, p.tags, p.seo_title, p.seo_description, publicId)
+      .bind(p.name, p.slug, p.sku, p.description, p.price_cents, p.currency, p.image_key, p.stock, p.active, p.weight_grams, p.requires_shipping, p.tags, p.seo_title, p.seo_description, p.fields, p.net_quantity, p.net_unit, publicId)
       .first<{ id: number }>();
     return row!.id;
   });
@@ -501,10 +516,11 @@ export async function updateProduct(
     .prepare(
       `UPDATE products
          SET name = ?, slug = ?, sku = ?, description = ?, price_cents = ?, currency = ?, image_key = ?, stock = COALESCE(?, stock), active = ?,
-             weight_grams = ?, requires_shipping = ?, tags = ?, seo_title = ?, seo_description = ?
+             weight_grams = ?, requires_shipping = ?, tags = ?, seo_title = ?, seo_description = ?, fields = ?,
+             net_quantity = ?, net_unit = ?
        WHERE id = ?`,
     )
-    .bind(p.name, p.slug, p.sku, p.description, p.price_cents, p.currency, p.image_key, p.stock, p.active, p.weight_grams, p.requires_shipping, p.tags, p.seo_title, p.seo_description, id)
+    .bind(p.name, p.slug, p.sku, p.description, p.price_cents, p.currency, p.image_key, p.stock, p.active, p.weight_grams, p.requires_shipping, p.tags, p.seo_title, p.seo_description, p.fields, p.net_quantity, p.net_unit, id)
     .run();
 }
 

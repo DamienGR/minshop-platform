@@ -60,6 +60,9 @@ try {
     tags: null,
     seo_title: null,
     seo_description: null,
+    fields: null,
+    net_quantity: null,
+    net_unit: null,
     ...fields,
   });
   const category = (fields = {}) => ({
@@ -106,7 +109,16 @@ try {
   });
 
   await check('a change of text, price or photo moves the product’s date', async () => {
-    for (const change of [{ description: 'Un sac porté.' }, { price_cents: 3900 }, { image_key: 'products/a.webp' }, { seo_title: 'Sac' }]) {
+    // The technical sheet too (migration 0071, ticket #309), and the net
+    // quantity the price per kilo is drawn from (migration 0072, ticket #310).
+    for (const change of [
+      { description: 'Un sac porté.' },
+      { price_cents: 3900 },
+      { image_key: 'products/a.webp' },
+      { seo_title: 'Sac' },
+      { fields: '{"dimensions":"32 cm"}' },
+      { net_quantity: 190, net_unit: 'g' },
+    ]) {
       assert.equal((await moves(() => updateProduct(db, productId, input(change)))).product, true, JSON.stringify(change));
     }
   });
@@ -127,6 +139,9 @@ try {
     assert.equal((await moves(() => updateVariant(db, id, variant()))).product, false, 'same values');
     assert.equal((await moves(() => updateVariant(db, id, variant({ price_cents: 3300 })))).product, true, 'price');
     assert.equal((await moves(() => updateVariant(db, id, variant({ price_cents: 3300, stock: 0 })))).product, true, 'sold out');
+    const net = { price_cents: 3300, stock: 0, net_quantity: 350, net_unit: 'g' };
+    assert.equal((await moves(() => updateVariant(db, id, variant(net)))).product, true, 'net quantity');
+    assert.equal((await moves(() => updateVariant(db, id, variant(net)))).product, false, 'same net quantity');
     assert.equal((await moves(() => deleteVariant(db, id))).product, true, 'removed');
   });
 
