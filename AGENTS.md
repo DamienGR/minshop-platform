@@ -257,6 +257,8 @@ src/
                chapters/<section>.md (the core's; a shop's own in client/guide/*.md)
     adminShell/  footer (core version, support link)
     discounts/  code (the rule, pure) · db (rows, uses counted) · form · cookie · DiscountCodeField
+    giftCards/  card (spend, VAT base, last day, code; pure) · db (cards, ledger, balance) · settlement (issue, spend)
+               codeField (one field, two slots) · cookie (ADR 0040)
     audience/  umami (Umami's two settings, the pages it may measure; pure) · beforeSend (its hook, client)
                UmamiTracker (the tracker tag; ADR 0034)
     mobile/    photo (size, file name; pure) · tray (the photos kept on the phone; pure) · form · stock (the two gestures)
