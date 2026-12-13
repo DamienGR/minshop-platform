@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { Miniflare } from 'miniflare';
 import { applyMigrations } from '../helpers/d1-schema.mjs';
 
+/** A day with no reduction in force on these rows (ticket #316). */
+const SALE = { today: '2026-01-15', timeZone: 'Europe/Paris' };
+
 /**
  * The order of the categories (ticket #228, migration 0059), against a real D1
  * with every migration applied. `order.test.ts` pins the rule; this suite pins
@@ -134,6 +137,7 @@ try {
       imageBaseUrl: '',
       delivery: undefined,
       currency: 'eur',
+      sale: SALE,
       eyebrow: 'Boutique',
       heading: 'Tout',
     });

@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { Miniflare } from 'miniflare';
 import { applyMigrations } from '../helpers/d1-schema.mjs';
 
+/** A day with no reduction in force on these rows (ticket #316). */
+const SALE = { today: '2026-01-15', timeZone: 'Europe/Paris' };
+
 /**
  * What the core hands a theme, read from a real D1 with every migration
  * applied (tickets #158, #159, #161, #164, #165, #313, #319 — the home of the first real
@@ -139,6 +142,7 @@ try {
       imageBaseUrl: '',
       delivery: undefined,
       currency: 'eur',
+      sale: SALE,
       eyebrow: 'Boutique',
       heading: 'Tout',
     });
@@ -235,7 +239,7 @@ try {
     assert.equal(read.total, PRODUCTS);
     assert.equal(read.products.length, 24);
     assert.equal(read.products[0].name, `Produit ${PRODUCTS}`);
-    const card = buildProductCard(read.products[0], { currency: 'eur' });
+    const card = buildProductCard(read.products[0], { currency: 'eur', sale: SALE });
     assert.deepEqual(card.variants.map((v) => v.label), ['Coton', 'Lin', 'Wax']);
   });
 
@@ -244,20 +248,20 @@ try {
     assert.ok(rows.related.length > 0);
     const [first] = rows.related;
     assert.equal(first.name, `Produit ${PRODUCTS}`, 'newest related first');
-    assert.equal(buildProductCard(first, { currency: 'eur' }).variants.length, 3);
+    assert.equal(buildProductCard(first, { currency: 'eur', sale: SALE }).variants.length, 3);
   });
 
   await check('stored neighbours and search results get theirs in one read', async () => {
     const neighbours = await getListedProductsByIds(db, [PRODUCTS, 3]);
     assert.deepEqual(neighbours.map((p) => p.id), [PRODUCTS, 3], 'similarity order kept');
-    assert.equal(buildProductCard(neighbours[0], { currency: 'eur' }).variants.length, 3);
+    assert.equal(buildProductCard(neighbours[0], { currency: 'eur', sale: SALE }).variants.length, 3);
 
     take();
     const byId = await readCardVariants(db, [PRODUCTS, 3, 3]);
     const spent = take();
     assert.equal(byId.size, 2);
     const listed = { ...(await raw.prepare(`SELECT * FROM products WHERE id = ${PRODUCTS}`).first()), ...byId.get(PRODUCTS) };
-    assert.equal(buildProductCard(listed, { currency: 'eur' }).variants.length, 3);
+    assert.equal(buildProductCard(listed, { currency: 'eur', sale: SALE }).variants.length, 3);
     assert.ok(spent < 20, `two products' variants read ${spent} rows`);
     assert.equal((await readCardVariants(db, [])).size, 0);
   });
@@ -272,6 +276,7 @@ try {
       imageBaseUrl: '',
       delivery: undefined,
       currency: 'eur',
+      sale: SALE,
       eyebrow: 'Boutique',
       heading: 'Tout',
       featuredProductId,
@@ -354,7 +359,7 @@ try {
     assert.deepEqual((await featured(null))?.tags, ['non-cousu', 'nouveau']);
 
     const [listed] = await getListedProductsByIds(db, [PRODUCTS]);
-    assert.deepEqual(buildProductCard(listed, { currency: 'eur' }).tags, ['non-cousu', 'nouveau'], 'search and related');
+    assert.deepEqual(buildProductCard(listed, { currency: 'eur', sale: SALE }).tags, ['non-cousu', 'nouveau'], 'search and related');
   });
 
   console.log('\nthe texts a theme declares (tickets #165, #225)');
@@ -381,6 +386,7 @@ try {
       imageBaseUrl: '',
       delivery: undefined,
       currency: 'eur',
+      sale: SALE,
       eyebrow: 'Boutique',
       heading: 'Tout',
       texts: await documentTexts(),
@@ -482,6 +488,7 @@ try {
       imageBaseUrl: '',
       delivery: undefined,
       currency: 'eur',
+      sale: SALE,
       eyebrow: 'Boutique',
       heading: 'Tout',
       selections,

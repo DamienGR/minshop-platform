@@ -23,3 +23,13 @@ UPDATE pages            SET public_id = 'page_' || lower(substr(hex(randomblob(1
 UPDATE media            SET public_id = 'med_'  || lower(substr(hex(randomblob(10)),1,10)) WHERE public_id IS NULL;
 UPDATE product_images   SET public_id = 'pimg_' || lower(substr(hex(randomblob(10)),1,10)) WHERE public_id IS NULL;
 UPDATE menu_items       SET public_id = 'nav_'  || lower(substr(hex(randomblob(10)),1,10)) WHERE public_id IS NULL;
+
+-- Every seeded price starts its history (migration 0075, ticket #316), as
+-- createProduct and createVariant do: a reduction set on a demo product then
+-- finds a price to strike once its 30 days are covered.
+INSERT INTO price_history (product_id, variant_id, price_cents)
+  SELECT p.id, NULL, p.price_cents FROM products p
+   WHERE NOT EXISTS (SELECT 1 FROM price_history h WHERE h.product_id = p.id AND h.variant_id IS NULL);
+INSERT INTO price_history (product_id, variant_id, price_cents)
+  SELECT v.product_id, v.id, v.price_cents FROM product_variants v
+   WHERE NOT EXISTS (SELECT 1 FROM price_history h WHERE h.variant_id = v.id);

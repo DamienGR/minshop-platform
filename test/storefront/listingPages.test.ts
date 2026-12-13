@@ -59,13 +59,16 @@ const product = (n: number, overrides: Partial<ListedProduct> = {}): ListedProdu
   fields: null,
   net_quantity: n === 1 ? 190 : null,
   net_unit: n === 1 ? 'g' : null,
+  sale_percent: null,
+  sale_starts_on: null,
+  sale_ends_on: null,
   updated_at: null,
   created_at: '2026-01-01T00:00:00Z',
   card_variants: null,
   ...overrides,
 });
 
-const IMAGE = { baseUrl: '', delivery: undefined, currency: 'eur' };
+const IMAGE = { baseUrl: '', delivery: undefined, currency: 'eur', sale: { today: '2026-01-15', timeZone: 'Europe/Paris' } };
 const base = '/categories/confitures';
 const hrefFor = (page: number) => (page > 1 ? `${base}?page=${page}` : base);
 

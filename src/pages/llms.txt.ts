@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
-import { PUBLIC_CACHE_CONTROL } from '../features/cache/public';
+import { PUBLIC_CACHE_CONTROL, saleCacheControl } from '../features/cache/public';
+import { saleContext } from '../features/products/saleContext';
 import { env } from 'cloudflare:workers';
 import { getConfig } from '../config';
 import { listListedProducts, countProducts } from '../features/products/db';
@@ -32,7 +33,9 @@ export const GET: APIRoute = async ({ url, locals }) => {
   // This whole-catalog response carries coarse tags, so checkout-frequency
   // product-tag purges cannot keep stock honest here. Omit availability; the
   // catalog API and checkout resolve it through product-scoped/live reads.
-  const productLines = products.map((p) => llmsProductLine(p, origin, currency));
+  // The prices paid today (ticket #316), in the shop's calendar.
+  const sale = saleContext(locals.settings);
+  const productLines = products.map((p) => llmsProductLine(p, origin, currency, sale));
 
   const categoryLines = categories.map(
     (c) => `- [${linkText(c.name)}](${origin}/categories/${c.slug})`,
@@ -63,7 +66,8 @@ ${llmsAgentSection(origin, { agentCheckout: ai.agentCheckout, mcpUrl })}
   return new Response(body, {
     headers: {
       'content-type': 'text/plain; charset=utf-8',
-      'cache-control': PUBLIC_CACHE_CONTROL,
+      // Shorter when a reduction changes at midnight: no write purges it then.
+      'cache-control': saleCacheControl(products, sale) ?? PUBLIC_CACHE_CONTROL,
     },
   });
 };

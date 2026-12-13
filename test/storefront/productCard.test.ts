@@ -40,6 +40,9 @@ const product = (overrides: Partial<ListedProduct> = {}): ListedProduct => ({
   fields: null,
   net_quantity: null,
   net_unit: null,
+  sale_percent: null,
+  sale_starts_on: null,
+  sale_ends_on: null,
   updated_at: null,
   created_at: '2026-01-01T00:00:00Z',
   card_variants: null,
@@ -53,7 +56,7 @@ const variantsColumn = (...rows: unknown[][]) => JSON.stringify(rows);
 /** Currency is a required option: the builder is pure, so it cannot read the
  *  store config to guess one. Tests state it once here. */
 const cardFor = (p: ListedProduct, options: Partial<ProductCardOptions> = {}) =>
-  buildProductCard(p, { currency: 'eur', ...options });
+  buildProductCard(p, { currency: 'eur', sale: { today: '2026-01-15', timeZone: 'Europe/Paris' }, ...options });
 
 const render = async (component: unknown, model: unknown) => {
   const container = await AstroContainer.create();

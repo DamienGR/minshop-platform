@@ -1,4 +1,6 @@
 ---
+import { saleContext } from '../features/products/saleContext';
+import { saleCacheControl } from '../features/cache/public';
 import { env } from 'cloudflare:workers';
 import Layout from '../layouts/Layout.astro';
 import { getSearchProvider } from '../features/search';
@@ -58,7 +60,13 @@ const listed = <T extends { id: number }>(product: T) => ({
   ...product,
   card_variants: variants.get(product.id)?.card_variants ?? null,
   card_second_image: variants.get(product.id)?.card_second_image ?? null,
+  card_price_history: variants.get(product.id)?.card_price_history ?? null,
 });
+// Today in the shop's calendar (ticket #316): the reductions in force, and a
+// shorter shared TTL when one on the page changes tonight.
+const sale = saleContext(Astro.locals.settings);
+const shortTtl = saleCacheControl([...products, ...fillers], sale);
+if (shortTtl) Astro.response.headers.set('cache-control', shortTtl);
 // What the template draws (ticket #312): the active theme's SearchPage.astro,
 // else the core's, which is the page as it always was.
 const model = buildSearchPageModel({
@@ -73,6 +81,7 @@ const model = buildSearchPageModel({
     baseUrl: getConfig().images.baseUrl,
     delivery: Astro.locals.settings?.imageDelivery,
     currency: getConfig().currency,
+    sale,
   },
 });
 // Out of search indexes (ticket #275): one page per query, with nothing of

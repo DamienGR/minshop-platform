@@ -24,6 +24,7 @@ import {
   encodeCustomValues,
   type CustomValues,
 } from '../products/customization.ts';
+import { activeSalePercent, salePriceCents, type ProductSaleColumns } from '../products/sale.ts';
 
 export interface ParsedKey {
   productPublicId: string;
@@ -98,4 +99,21 @@ export function lineUnitPriceCents(
 ): number {
   const base = variant ? variant.price_cents : baseCents;
   return base + extras.reduce((sum, e) => sum + e.price_delta_cents, 0);
+}
+/**
+ * The unit price a line is CHARGED (ticket #316): the variant's or the
+ * product's price, less the product's reduction in force on `today` (the
+ * shop's calendar, `saleContext()`), plus the extras at their full delta — a
+ * reduction is on the product, not on a gift box beside it. The cart, Buy now,
+ * /checkout and the JSON checkout all price a line here, so what the page
+ * announced is what the payment asks.
+ */
+export function chargedUnitPriceCents(
+  product: ProductSaleColumns & { price_cents: number },
+  variant: { price_cents: number } | null,
+  extras: { price_delta_cents: number }[],
+  today: string,
+): number {
+  const percent = activeSalePercent(product, today);
+  return lineUnitPriceCents(salePriceCents(variant ? variant.price_cents : product.price_cents, percent), null, extras);
 }

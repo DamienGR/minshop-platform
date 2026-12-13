@@ -197,4 +197,22 @@ export const products = {
   // (produit, commande); the default is `admin.filterBar.result`.
   'admin.filterBar.count.one': '{count} {nom}',
   'admin.filterBar.count.other': '{count} {nom}s',
+
+  // ─── Réduction (ProductSaleSection, ticket #316) ──────────────────────────────
+  'admin.products.sale.title': 'Réduction',
+  'admin.products.sale.hint': 'Un pourcentage retiré du prix du produit et de toutes ses variantes, les options à leur prix. Le prix barré n’est pas à saisir\u202f: la boutique affiche le prix le plus bas pratiqué dans les 30 jours avant le premier jour, comme la loi le demande.',
+  'admin.products.sale.percent': 'Réduction (%)',
+  'admin.products.sale.startsOn': 'Premier jour',
+  'admin.products.sale.endsOn': 'Dernier jour',
+  'admin.products.sale.datesHint': 'Jours compris, à l’heure de la boutique. Sans dernier jour, la réduction dure jusqu’à ce que vous la retiriez. Videz le pourcentage pour la retirer.',
+  'admin.products.sale.status.upcoming': 'Réduction prévue à partir du {date}.',
+  'admin.products.sale.status.active': 'Réduction en cours\u202f: la boutique affiche {prix}.',
+  'admin.products.sale.status.ended': 'Cette réduction est terminée\u202f: la boutique affiche le prix normal.',
+  'admin.products.sale.reference': 'Prix barré\u202f: {prix}, soit −{pourcentage}\u202f%.',
+  'admin.products.sale.noReference': 'Aucun prix plus élevé dans les 30 jours avant le premier jour\u202f: la boutique affiche le prix réduit sans prix barré.',
+  'admin.products.sale.error.percent': 'La réduction est un nombre entier de 1 à {max}.',
+  'admin.products.sale.error.start': 'Indiquez le premier jour de la réduction.',
+  'admin.products.sale.error.end': 'Le dernier jour de la réduction n’est pas une date valide.',
+  'admin.products.sale.error.order': 'Le dernier jour de la réduction précède le premier.',
+  'admin.products.sale.error.past': 'Une nouvelle réduction commence aujourd’hui ou plus tard\u202f: son prix barré se lit dans les 30 jours qui la précèdent.',
 } satisfies Catalog;

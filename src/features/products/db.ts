@@ -45,6 +45,13 @@ export interface Product {
    *  netQuantity.ts); null = none. A variant without its own inherits it. */
   net_quantity: number | null;
   net_unit: string | null;
+  /** A reduction the merchant declared (migration 0075, ticket #316): a
+   *  percentage off every price of the product, from a first day to an
+   *  optional last day of the shop's calendar (features/products/sale.ts).
+   *  Null = none. */
+  sale_percent: number | null;
+  sale_starts_on: string | null;
+  sale_ends_on: string | null;
   /** When the page last changed for a visitor (migration 0067, ticket #277):
    *  the sitemap's <lastmod>. NULL = not since the migration. */
   updated_at: string | null;
@@ -486,18 +493,24 @@ export async function touchProduct(db: D1Database, productId: number): Promise<v
   await touchProductStatement(db, productId).run();
 }
 
-/** Insert a product and return its new id (needed for category links). */
+/** Insert a product and return its new id (needed for category links). Its
+ *  first price starts its history (migration 0075, ticket #316) in the same
+ *  batch: an INSERT is the writer's to record, a change the trigger's. */
 export async function createProduct(db: D1Database, p: ProductInput): Promise<number> {
   return withPublicId('product', async (publicId) => {
-    const row = await db
-      .prepare(
-        `INSERT INTO products (name, slug, sku, description, price_cents, currency, image_key, stock, active, weight_grams, requires_shipping, tags, seo_title, seo_description, fields, net_quantity, net_unit, public_id, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-         RETURNING id`,
-      )
-      .bind(p.name, p.slug, p.sku, p.description, p.price_cents, p.currency, p.image_key, p.stock, p.active, p.weight_grams, p.requires_shipping, p.tags, p.seo_title, p.seo_description, p.fields, p.net_quantity, p.net_unit, publicId)
-      .first<{ id: number }>();
-    return row!.id;
+    const [inserted] = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO products (name, slug, sku, description, price_cents, currency, image_key, stock, active, weight_grams, requires_shipping, tags, seo_title, seo_description, fields, net_quantity, net_unit, public_id, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+           RETURNING id`,
+        )
+        .bind(p.name, p.slug, p.sku, p.description, p.price_cents, p.currency, p.image_key, p.stock, p.active, p.weight_grams, p.requires_shipping, p.tags, p.seo_title, p.seo_description, p.fields, p.net_quantity, p.net_unit, publicId),
+      db
+        .prepare('INSERT INTO price_history (product_id, variant_id, price_cents) SELECT id, NULL, price_cents FROM products WHERE public_id = ?')
+        .bind(publicId),
+    ]);
+    return (inserted.results as { id: number }[])[0].id;
   });
 }
 

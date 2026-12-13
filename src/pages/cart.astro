@@ -4,6 +4,7 @@ import Layout from '../layouts/Layout.astro';
 import { formatPrice, getConfig } from '../config';
 import { readTermsGate } from '../features/legal/terms';
 import { readCart, resolveCart } from '../features/cart/cart';
+import { saleContext } from '../features/products/saleContext';
 import { customizationText } from '../features/products/customization';
 import { shippingFor } from '../features/shipping/effective';
 import { shipmentWeightFor } from '../features/shipping/lines';
@@ -43,7 +44,7 @@ const methodRows = methods.map((m) => ({
 }));
 
 const cart = readCart(Astro.cookies);
-const { lines, subtotalCents } = await resolveCart(env.DB, cart);
+const { lines, subtotalCents } = await resolveCart(env.DB, cart, saleContext(settings).today);
 const error = Astro.url.searchParams.get('error');
 
 // Destination pre-selector for Stripe's hosted checkout: Stripe shows a static

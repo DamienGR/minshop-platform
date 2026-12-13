@@ -78,6 +78,8 @@ const askedWith = (extra: StorefrontExtra) => model.customFields.filter((field) 
                       data-from-address={variant.fromAddress ? '' : undefined}
                       data-price={variant.priceCents}
                       data-unit-price={variant.unitPrice ?? ''}
+                      data-compare-at={variant.compareAtPrice ?? ''}
+                      data-discount={variant.discountPercent === null ? '' : t('product.price.discount', { pourcentage: String(variant.discountPercent) })}
                       data-net-quantity={variant.netQuantity ?? ''}
                       data-image-id={variant.imageAnchor}
                       class="accent-brand"

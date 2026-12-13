@@ -10,6 +10,9 @@ import {
   setProductFile,
 } from '../../../../features/products/db';
 import { parseProductForm } from '../../../../features/products/form';
+import { parseSaleForm } from '../../../../features/products/saleForm';
+import { saveProductSale } from '../../../../features/products/saleDb';
+import { saleContext } from '../../../../features/products/saleContext';
 import { parseProductFieldsForm } from '../../../../features/productFields/fields';
 import { activeProductFields } from '../../../../features/productFields/active';
 import { countStock, readShownStock } from '../../../../features/products/stockCount';
@@ -167,6 +170,10 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
   // a key the theme no longer declares survives the save.
   const sheet = parseProductFieldsForm(form, activeProductFields, existing.fields);
   if ('error' in sheet) return fail(sheet.error);
+  // The reduction (ticket #316), judged before any write and stored after
+  // the product; a form without the section leaves it as it is.
+  const sale = parseSaleForm(form, existing, saleContext(settings).today);
+  if (sale && 'error' in sale) return fail(sale.error);
 
   // Weights are checked before ANY write. applyVariantForm runs last, after the
   // image, product, and category mutations — reporting the error from there left
@@ -238,6 +245,7 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
     fields: sheet.fields,
     stock: shownStock === null ? parsed.data.stock : null,
   });
+  if (sale) await saveProductSale(env.DB, id, sale.sale);
   const stockCount =
     shownStock === null ? null : await countStock(env.DB, { kind: 'product', id }, shownStock, parsed.data.stock);
   if (attachmentActive() && deliverable instanceof File && deliverable.size > 0) {

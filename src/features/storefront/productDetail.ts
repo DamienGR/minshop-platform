@@ -14,6 +14,8 @@ import { formatMoney } from '../../money';
 import { requirePublicId } from '../catalog/serialize';
 import { parsePublicId } from '../ids/publicId';
 import { buildProductCard, productHref, VARIANT_PARAM, variantHref } from './productCard';
+import { parsePriceHistory, soldProduct, type SaleContext } from '../products/sale';
+import { saleCacheControl } from '../cache/public';
 import { customFieldName } from '../products/customization';
 import { readTags } from '../products/tags';
 import { resolveUnitWeight } from '../shipping/weight';
@@ -59,6 +61,9 @@ export type LoadedProductDetail =
       purchase: ProductPurchaseModel;
       /** Cache tags for the response; the route attaches them. */
       cacheTagIds: (string | null)[];
+      /** A shorter shared TTL when a reduction on the page changes tonight
+       *  (ticket #316, `saleCacheControl()`); null keeps the shared one. */
+      cacheControl: string | null;
       /** Set when the semantic-neighbour column was empty and should be
        *  backfilled after the response is sent. */
       backfillRelated: (() => Promise<void>) | null;
@@ -71,6 +76,8 @@ export interface ProductDetailOptions {
   imageBaseUrl: string;
   delivery: ImageDelivery | undefined;
   currency: string;
+  /** Today in the shop's calendar, for the reductions (ticket #316). */
+  sale: SaleContext;
   /** Absolute origin for SEO URLs. */
   origin: string;
   pathname: string;
@@ -122,7 +129,7 @@ export async function loadProductDetail(
   // beside the stored neighbours, which only a semantic-search shop has. The
   // category top-up is read whether or not they fill the row — twice the
   // target covers any shortfall, and inside the batch it costs no call.
-  const [{ categories, variants, extras, customFields, images: gallery, related: byCategory, tree }, storedRelated] =
+  const [{ priceHistory, categories, variants: regularVariants, extras, customFields, images: gallery, related: byCategory, tree }, storedRelated] =
     await Promise.all([
       readProductPageRows(db, product.id, RELATED_TARGET * 2),
       getRelatedStored(product, RELATED_TARGET),
@@ -135,6 +142,11 @@ export async function loadProductDetail(
     related = [...related, ...byCategory.filter((p) => !seen.has(p.id))].slice(0, RELATED_TARGET);
   }
 
+  // Every price below as sold today (ticket #316): a reduction in force comes
+  // off the product's and each variant's, the page, its JSON-LD and its form
+  // alike, as the cart and the checkout charge it.
+  const sold = soldProduct(product, regularVariants, parsePriceHistory(priceHistory), options.sale);
+  const variants = sold.variants;
   const hasVariants = variants.length > 0;
   // The extras the page offers, by row id: a personalisation field that goes
   // with one is asked under it, and one whose extra is gone is not asked at
@@ -149,7 +161,7 @@ export async function loadProductDetail(
 
   // The rule every surface shares (ticket #280): llms.txt and the JSON
   // catalogue say the same price as this page.
-  const price = displayPrice(product, variants);
+  const price = displayPrice(sold.product, variants);
   const displayPriceCents = price.cents;
   const priceVaries = price.varies;
 
@@ -257,6 +269,7 @@ export async function loadProductDetail(
   return {
     status: 'ok',
     cacheTagIds: [product.public_id, ...related.map((candidate) => candidate.public_id)],
+    cacheControl: saleCacheControl([product, ...related], options.sale),
     backfillRelated:
       storedRelated === null ? () => storeRelatedIds(product.id, RELATED_TARGET) : null,
     seo: {
@@ -280,11 +293,13 @@ export async function loadProductDetail(
         ? renderMarkdown(product.description, { baseUrl: options.imageBaseUrl })
         : null,
       formattedPrice: formatMoney(displayPriceCents, options.currency),
-      priceCents: product.price_cents,
+      priceCents: sold.product.price_cents,
       currency: options.currency,
       priceVaries,
+      compareAtPrice: sold.announcement ? formatMoney(sold.announcement.compareAtCents, options.currency) : null,
+      discountPercent: sold.announcement?.discountPercent ?? null,
       // The card's rule (ticket #310); each variant below carries its own.
-      ...sharedUnitTexts(product, variants, options.currency),
+      ...sharedUnitTexts(sold.product, variants, options.currency),
       soldOut,
       // Deliberately never shown for a product with variants: the product-level
       // count means nothing when the variant is the inventory unit.
@@ -302,6 +317,7 @@ export async function loadProductDetail(
           baseUrl: options.imageBaseUrl,
           delivery: options.delivery,
           currency: options.currency,
+          sale: options.sale,
           sizes: RELATED_CARD_SIZES,
         }),
       ),
@@ -328,6 +344,10 @@ export async function loadProductDetail(
         label: variant.label,
         formattedPrice: formatMoney(variant.price_cents, options.currency),
         priceCents: variant.price_cents,
+        compareAtPrice: sold.variantAnnouncements[index]
+          ? formatMoney(sold.variantAnnouncements[index].compareAtCents, options.currency)
+          : null,
+        discountPercent: sold.variantAnnouncements[index]?.discountPercent ?? null,
         unitPrice: unitPriceText(variant.price_cents, variantNetQuantity(variant, product), options.currency),
         netQuantity: netQuantityText(variantNetQuantity(variant, product)),
         soldOut: variant.stock <= 0,

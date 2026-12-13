@@ -1,6 +1,7 @@
 ---
 import type { CategoryPageModel } from '../../features/storefront/models';
 import StoreImage from '../../features/storefront/controls/StoreImage.astro';
+import SalePrice from '../../features/storefront/controls/SalePrice.astro';
 import CatalogSort from '../../features/storefront/controls/CatalogSort.astro';
 import CatalogPagination from '../../features/storefront/controls/CatalogPagination.astro';
 import { t } from '../../features/i18n';
@@ -106,6 +107,7 @@ const [store, ...trail] = model.breadcrumb;
                 <span aria-hidden="true" class="min-w-6 flex-1 translate-y-[-0.3em] border-b border-dotted border-line" />
                 <span class="shrink-0 text-sm tabular-nums">{card.formattedPrice}</span>
               </div>
+              <SalePrice price={card} class="mt-0.5 justify-end text-xs" />
               {
                 (card.unitPrice || !card.inStock) && (
                   <div class="mt-0.5 flex flex-wrap items-baseline gap-x-4 text-xs">

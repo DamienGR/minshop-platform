@@ -5035,3 +5035,47 @@ licence), `test/storefront/themeFonts.test.mjs` (chaque thème ne précharge
 que ce que sa feuille déclare) et `test/browser/theme-fonts.spec.mjs` sous
 chaque thème (rien d'un autre domaine, le fichier préchargé chargé une fois,
 la serif d'atelier en usage).
+
+Premier manque « moyen » de la librairie de thèmes (#322), pour toutes les
+catégories : une boutique annonce des soldes, et le droit français
+(L112-1-1 du code de la consommation) veut que le prix barré soit le plus bas
+pratiqué dans les 30 jours avant la réduction. Décisions du ticket prises
+comme il les proposait : le prix de référence est calculé, jamais saisi ; pas
+de réduction en masse ici ; la règle des 30 jours partout ; le JSON-LD au
+seul prix payé.
+- la réduction est un pourcentage du produit (1 à 90), qui s'applique à son
+  prix et à toutes ses variantes, les options à leur prix, du premier au
+  dernier jour compris, dans le calendrier de la boutique comme un code
+  promo ; elle commence et s'arrête à minuit sans tâche planifiée, le prix en
+  vigueur étant lu à chaque requête (`features/products/sale.ts`). Un
+  « nouveau prix » saisi pour un produit simple pourra venir plus tard ;
+- l'historique : `price_history` garde chaque prix normal depuis son
+  entrée en vigueur, `sale_history` chaque réduction pratiquée puis
+  remplacée (migration 0075). Les changements passent par déclencheurs,
+  donc par tous les écrivains ; une création écrit sa première ligne
+  elle-même (`createProduct`, `createVariant`, le plan du catalogue, les
+  graines), comme elle date sa page (0067) : `shopctl restore` réinsère les
+  lignes, et un déclencheur sur INSERT y ajouterait une ligne absente de
+  l'archive. Un écrivain qui l'oublierait perdrait le prix barré, sans
+  jamais en inventer un ;
+- la référence : le prix en vigueur à l'ouverture de la fenêtre et chaque
+  prix posé dedans, chacun avec les réductions antérieures qui la
+  chevauchent ; le minimum, et le pourcentage arrondi vers le bas. Rien de
+  plus élevé, rien d'annoncé : le prix réduit s'affiche seul ;
+- un premier jour est aujourd'hui ou plus tard, sauf celui d'une réduction
+  en cours ou à venir dont on change le pourcentage ou le dernier jour : une
+  réduction antidatée lirait sa référence dans un mois plus cher ;
+- partout le prix payé : carte, fiche, panier, Achat immédiat, `/checkout`,
+  passage en caisse JSON (`chargedUnitPriceCents()`), `/api/products`,
+  `llms.txt`, JSON-LD ; le prix barré seulement sur la carte et la fiche, par
+  le contrôle `<SalePrice>`, que les quatre thèmes impriment ;
+- le cache : une page dont une réduction commence ou finit à minuit voit son
+  `s-maxage` raccourci jusqu'à minuit, aucune écriture ne la purgeant alors
+  (`saleCacheControl()`) ;
+- le tri par prix reste sur le prix normal.
+Tenu par `sale.test.ts` (la règle, dont le cas du ticket : 40 € puis 35 €,
+−20 % annoncé sur 35 €), `saleForm.test.ts`, `test/storefront/salePrice.test.ts`
+(carte et fiche de chaque thème, cache à minuit) et
+`test/integration/sale-prices.mjs` sur un D1 réel (écrivains et
+déclencheurs, le cas du ticket relu par la colonne de la vitrine, le panier,
+une restauration à l'identique).

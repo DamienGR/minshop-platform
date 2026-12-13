@@ -5,6 +5,7 @@ import { readCart, resolveCart, cartCount } from '../../features/cart/cart';
 import { customizationText } from '../../features/products/customization';
 import ProductImage from '../../features/products/ProductImage.astro';
 import { getStoreSettings } from '../../features/settings/db';
+import { saleContext } from '../../features/products/saleContext';
 import { shippingFor } from '../../features/shipping/effective';
 import { shipmentWeightFor } from '../../features/shipping/lines';
 import { stripeDestination } from '../../features/shipping/destination';
@@ -22,10 +23,12 @@ const cart = readCart(Astro.cookies);
 // The middleware reads no settings for a partial, so the drawer reads them in
 // its one query: the image delivery, and the shipping document the cart's
 // lines are priced from (one row before ticket #221, the same round trip now).
-const [{ lines, subtotalCents }, settings] = await Promise.all([
-  resolveCart(env.DB, cart),
-  getStoreSettings(env.DB),
-]);
+// The lines are priced on the build's calendar day meanwhile (ticket #316);
+// only a shop whose zone says another day tonight pays a second read.
+const buildDay = saleContext().today;
+const [resolved, settings] = await Promise.all([resolveCart(env.DB, cart, buildDay), getStoreSettings(env.DB)]);
+const today = saleContext(settings).today;
+const { lines, subtotalCents } = today === buildDay ? resolved : await resolveCart(env.DB, cart, today);
 const imageDelivery = settings.imageDelivery;
 const count = cartCount(cart);
 // As on the cart page: one form owns every quantity field, and "Commander"

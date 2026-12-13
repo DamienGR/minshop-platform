@@ -30,6 +30,9 @@ const product: Product = {
   fields: null,
   net_quantity: null,
   net_unit: null,
+  sale_percent: null,
+  sale_starts_on: null,
+  sale_ends_on: null,
   updated_at: null,
   created_at: '2026-06-18 00:00:00',
 };
@@ -37,6 +40,7 @@ const product: Product = {
 describe('findLeaks', () => {
   it('passes the real catalog serializer output', () => {
     const c = toCatalogProduct(product, ['Apparel'], 'https://shop.example.com', {
+      today: '2026-01-15',
       variants: [
         { id: 1, public_id: 'var_n9fx2km7qc', product_id: 4, label: 'S', price_cents: 2400, stock: 1, sku: null, position: 0, active: 1, image_id: null, weight_grams: null, net_quantity: null, net_unit: null },
       ],

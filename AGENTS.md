@@ -209,6 +209,7 @@ src/
     products/  db · form · image · ProductForm.astro · sort · search · stock · slug
                customization (the buyer's free text, pure) · customFields (its fields, admin editor)
                netQuantity (net quantity, price per kilo or litre; pure, twin in the catalogue)
+               sale (a reduction, its 30-day reference; pure) · saleForm · saleDb · saleContext (today) · ProductSaleSection
     orders/    db · number · reservations (atomic checkout stock holds)
     payments/  provider (port) · stripe · opennode · lightning-provider · index (factory)
                bankTransfer (IBAN, reference, delay; pure) · bank-transfer-provider

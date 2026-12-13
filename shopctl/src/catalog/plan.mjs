@@ -305,6 +305,7 @@ export function planImport(desired, store, options) {
           `${textOrNull(product.fields ? mergedFields(null, product.fields) : null)}, ` +
           `${realOrNull(product.net_quantity ?? null)}, ${textOrNull(product.net_unit ?? null)}, ` +
           `${newPublicId('prod')}, datetime('now'));`,
+        firstProductPrice(product.sku),
       );
     } else {
       // A catalogue without a `tags` column says nothing about tags, nor one
@@ -358,9 +359,11 @@ export function planImport(desired, store, options) {
             `${realOrNull(variant.net_quantity ?? null)}, ${textOrNull(variant.net_unit ?? null)}, ${newPublicId('var')}\n` +
             `   WHERE NOT EXISTS (SELECT 1 FROM product_variants WHERE sku = ${text(variant.sku)});`,
           // A new row under a product moves its sitemap date (migration 0067,
-          // ticket #277): an INSERT is the writer's to say, an UPDATE or a
-          // DELETE the triggers'.
+          // ticket #277), and starts its price history (migration 0075, ticket
+          // #316): an INSERT is the writer's to say, an UPDATE or a DELETE the
+          // triggers'.
           touchProduct(productId),
+          firstVariantPrice(variant.sku),
         );
         continue;
       }
@@ -486,6 +489,25 @@ function sameValue(current, wanted) {
  *  subquery that finds a product the same run creates). */
 function touchProduct(productId) {
   return `UPDATE products SET updated_at = datetime('now') WHERE id = ${productId};`;
+}
+
+/** The first price of a product just inserted (migration 0075, ticket #316).
+ *  Once: a row that already has its history keeps it. */
+function firstProductPrice(sku) {
+  return (
+    `INSERT INTO price_history (product_id, variant_id, price_cents)\n` +
+    `  SELECT p.id, NULL, p.price_cents FROM products p WHERE p.sku = ${text(sku)}\n` +
+    `   AND NOT EXISTS (SELECT 1 FROM price_history h WHERE h.product_id = p.id AND h.variant_id IS NULL);`
+  );
+}
+
+/** The same for a variant; one the INSERT skipped already has its history. */
+function firstVariantPrice(sku) {
+  return (
+    `INSERT INTO price_history (product_id, variant_id, price_cents)\n` +
+    `  SELECT v.product_id, v.id, v.price_cents FROM product_variants v WHERE v.sku = ${text(sku)}\n` +
+    `   AND NOT EXISTS (SELECT 1 FROM price_history h WHERE h.variant_id = v.id);`
+  );
 }
 
 /** A display name for a category the file only names by slug. Deliberately

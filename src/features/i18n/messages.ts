@@ -94,6 +94,11 @@ export const fr = {
   'product.gallery.image': 'Image {position} sur {total}',
   // A photo of the gallery that opens large (ticket #320): what the link does.
   'product.gallery.enlarge': 'Agrandir la photo\u202f: {photo}',
+  // A reduction announced against the lowest price of the 30 days before it
+  // (ticket #316): the struck price is read « Prix de référence », the badge
+  // says how much is off.
+  'product.price.reference': 'Prix de référence\u202f:',
+  'product.price.discount': '−{pourcentage}\u202f%',
   'product.digitalDelivery': 'Téléchargement numérique',
   'product.error.chooseOption': 'Choisissez : {option}.',
   'product.customization': 'Personnalisation',

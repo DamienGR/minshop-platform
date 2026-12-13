@@ -13,7 +13,7 @@ import {
   type CustomizationEntry,
   type ProductCustomField,
 } from '../products/customization';
-import { parseCartKey, lineUnitPriceCents } from './key';
+import { parseCartKey, chargedUnitPriceCents } from './key';
 
 const COOKIE = 'cart';
 /** Script-readable item count (see writeCart). Mirrors COOKIE's lifetime. */
@@ -145,11 +145,13 @@ export function cartCount(cart: Cart): number {
 /**
  * Resolve cart public IDs against D1 for current name/price/stock, dropping any
  * that are missing or inactive. One batched read per entity type; pricing always
- * comes from the DB, never the cookie.
+ * comes from the DB, never the cookie. `today` is the shop's calendar day
+ * (`saleContext()`): a reduction in force then comes off (ticket #316).
  */
 export async function resolveCart(
   db: D1Database,
   cart: Cart,
+  today: string,
 ): Promise<{ lines: CartLine[]; subtotalCents: number }> {
   const requested = Object.entries(cart).flatMap(([key, qty]) => {
     const parsed = parseCartKey(key);
@@ -208,7 +210,7 @@ export async function resolveCart(
     const custom = checkCustomization(fieldsByProduct.get(product.id) ?? [], parsed.customValues, lineExtras);
     if (!custom.ok) continue;
 
-    const unitPriceCents = lineUnitPriceCents(product.price_cents, variant, lineExtras);
+    const unitPriceCents = chargedUnitPriceCents(product, variant, lineExtras, today);
     lines.push({
       key,
       product,

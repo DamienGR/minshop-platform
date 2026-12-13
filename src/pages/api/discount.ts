@@ -7,6 +7,7 @@ import { writeAppliedCode } from '../../features/discounts/cookie.ts';
 import { checkDiscountCode } from '../../features/discounts/db.ts';
 import { discountsOn } from '../../features/discounts/enabled';
 import { getStoreSettings } from '../../features/settings/db';
+import { saleContext } from '../../features/products/saleContext';
 
 export const prerender = false;
 
@@ -37,7 +38,7 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
     return redirect('/cart', 303);
   }
 
-  const { subtotalCents } = await resolveCart(env.DB, cart);
+  const { subtotalCents } = await resolveCart(env.DB, cart, saleContext(settings).today);
   const judged = await checkDiscountCode(env.DB, form.get(DISCOUNT_CODE_FIELD), {
     subtotalCents,
     currency: getConfig().currency,

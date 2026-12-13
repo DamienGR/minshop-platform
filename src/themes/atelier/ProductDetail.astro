@@ -4,6 +4,7 @@ import ProductCard from './ProductCard.astro';
 import ProductGallery from '../../features/storefront/controls/ProductGallery.astro';
 import ProductPurchaseForm from '../../features/storefront/controls/ProductPurchaseForm.astro';
 import UnitPriceLine from '../../features/storefront/controls/UnitPriceLine.astro';
+import SalePrice from '../../features/storefront/controls/SalePrice.astro';
 import { t } from '../../features/i18n';
 import { productFields } from './productFields';
 
@@ -98,6 +99,7 @@ const sheet = productFields
       {model.priceVaries && <span class="text-sm text-faint">{t('product.priceFrom')}</span>}
       {model.formattedPrice}
     </p>
+    <SalePrice price={model} variants={purchase.variants} class="mt-1 text-sm" />
     <UnitPriceLine model={model} purchase={purchase} class="mt-1 text-sm text-faint" />
 
     {

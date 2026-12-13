@@ -1,6 +1,7 @@
 ---
 import type { ProductCardModel } from '../../features/storefront/models';
 import StoreImage from '../../features/storefront/controls/StoreImage.astro';
+import SalePrice from '../../features/storefront/controls/SalePrice.astro';
 import { t } from '../../features/i18n';
 
 /**
@@ -48,6 +49,7 @@ const Heading = headingLevel;
     </div>
     <Heading class="mt-4 text-sm font-medium tracking-tight">{card.name}</Heading>
     <p class="mt-1 text-sm tabular-nums text-muted">{card.formattedPrice}</p>
+    <SalePrice price={card} class="text-xs" />
     {card.unitPrice && <p class="text-xs tabular-nums text-faint">{card.unitPrice}</p>}
   </a>
 </li>

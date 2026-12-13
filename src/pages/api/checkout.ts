@@ -20,7 +20,8 @@ import {
   claimOrderIdentity,
   deleteGuestAccessIfUnsettled,
 } from '../../features/orders/guestAccess.ts';
-import { lineUnitPriceCents } from '../../features/cart/key';
+import { chargedUnitPriceCents } from '../../features/cart/key';
+import { saleContext } from '../../features/products/saleContext';
 import { productImageUrl } from '../../features/products/image';
 import { applySubmittedQuantities, readCart, resolveCart, writeCart } from '../../features/cart/cart';
 import {
@@ -193,6 +194,9 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
 
   const form = await request.formData();
   const origin = url.origin;
+  // Read first: the shop's calendar day prices the lines (ticket #316).
+  const settings = await getStoreSettings(env.DB);
+  const { today } = saleContext(settings);
 
   let lines: LineDraft[] = [];
   // Buy now's personalisation, carried on to /checkout when a rail goes there.
@@ -252,7 +256,7 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
           product.name +
           (variant ? ` — ${variant.label}` : '') +
           (extras.length ? ` (${extras.map((e) => e.label).join(', ')})` : ''),
-        unitPriceCents: lineUnitPriceCents(product.price_cents, variant, extras),
+        unitPriceCents: chargedUnitPriceCents(product, variant, extras, today),
         availableStock: variant ? variant.stock : product.stock,
         variantId: variant?.id ?? null,
         customization: custom.entries,
@@ -266,7 +270,7 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
     // too, so the address step and a canceled payment see the same cart.
     const cart = readCart(cookies);
     if (applySubmittedQuantities(cart, form)) writeCart(cookies, cart, url.protocol === 'https:');
-    const { lines: cartLines } = await resolveCart(env.DB, cart);
+    const { lines: cartLines } = await resolveCart(env.DB, cart, today);
     lines = cartLines.map((l) => ({
       product: l.product,
       qty: l.qty,
@@ -300,7 +304,6 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
   // this guards a crafted POST). Otherwise resolve to a usable method (demo always).
   const requestedRaw = String(form.get('method') ?? '').trim();
   const requested = requestedRaw as PaymentMethod;
-  const settings = await getStoreSettings(env.DB);
   if (
     requestedRaw &&
     requestedRaw !== 'demo' &&
@@ -874,7 +877,7 @@ async function handleJsonCheckout(request: Request, url: URL): Promise<Response>
         product.name +
         (variant ? ` — ${variant.label}` : '') +
         (extras.length ? ` (${extras.map((e) => e.label).join(', ')})` : ''),
-      unitPriceCents: lineUnitPriceCents(product.price_cents, variant, extras),
+      unitPriceCents: chargedUnitPriceCents(product, variant, extras, saleContext(jsonSettings).today),
       availableStock,
       variantId: variant?.id ?? null,
       variant,

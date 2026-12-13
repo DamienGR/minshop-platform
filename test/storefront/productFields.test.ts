@@ -33,6 +33,8 @@ const detail = (fields: Record<string, ThemeText>): ProductDetailModel => ({
   priceCents: 4900,
   currency: 'eur',
   priceVaries: false,
+  compareAtPrice: null,
+  discountPercent: null,
   unitPrice: null,
   netQuantity: null,
   soldOut: false,

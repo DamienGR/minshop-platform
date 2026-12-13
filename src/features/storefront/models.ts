@@ -73,6 +73,13 @@ export interface ProductCardModel {
   formattedPrice: string;
   /** True when the variants disagree on price, so the card reads "from …". */
   priceVaries: boolean;
+  /** The price a reduction is announced against (ticket #316): the lowest of
+   *  the 30 days before it began, formatted; null when nothing is announced.
+   *  A theme prints it struck through beside `formattedPrice`, through the
+   *  `<SalePrice>` control or with its markers (`[data-compare-at-price]`). */
+  compareAtPrice: string | null;
+  /** Off that price, a whole percent rounded down; null with it. */
+  discountPercent: number | null;
   /** « 44,74 €/kg » (ticket #310), computed and formatted upstream; null
    *  without a net quantity, or when the variants disagree on it. */
   unitPrice: string | null;
@@ -409,6 +416,9 @@ export interface StorefrontVariant {
   label: string;
   formattedPrice: string;
   priceCents: number;
+  /** This variant's announced reduction (ticket #316), as the card's. */
+  compareAtPrice: string | null;
+  discountPercent: number | null;
   /** This variant's « 40,00 €/kg » and « 350 g » (ticket #310), its own or
    *  its product's; null without a net quantity. */
   unitPrice: string | null;
@@ -519,6 +529,10 @@ export interface ProductDetailModel {
   currency: string;
   /** True when variants disagree on price, so the header reads "from …". */
   priceVaries: boolean;
+  /** The announced reduction of the price shown (ticket #316), as the card's;
+   *  the page's script follows the chosen variant's. */
+  compareAtPrice: string | null;
+  discountPercent: number | null;
   /** The card's rule (ticket #310): set when every purchasable unit agrees.
    *  The page's script then follows the chosen variant's own. */
   unitPrice: string | null;

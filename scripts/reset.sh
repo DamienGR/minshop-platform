@@ -55,6 +55,8 @@ DELETE FROM product_custom_fields;
 DELETE FROM product_extras;
 DELETE FROM product_images;
 DELETE FROM product_variants;
+DELETE FROM price_history;
+DELETE FROM sale_history;
 DELETE FROM pending_payments;
 DELETE FROM orders;
 DELETE FROM products;

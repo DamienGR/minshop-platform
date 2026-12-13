@@ -67,6 +67,26 @@ Un produit préemballé affiche son prix au kilo ou au litre en plus de son prix
 
 La fiche du produit montre la quantité nette et le prix au kilo ou au litre de la variante choisie. Sur la carte du produit, dans le catalogue, ils n’apparaissent que si toutes les variantes ont les mêmes. Un produit sans quantité nette s’affiche comme avant.
 
+### Annoncer une réduction
+
+Une réduction retire un pourcentage du prix du produit et de toutes ses variantes, pendant les jours que vous choisissez. La boutique affiche le prix réduit, barre à côté le prix de référence et indique le pourcentage, par exemple « ~~40,00 €~~ 32,00 € −20 % ». Le prix de référence n’est jamais à saisir : c’est le prix le plus bas pratiqué dans les 30 jours avant le premier jour de la réduction, comme la loi le demande, et la boutique le lit dans l’historique de vos prix.
+
+1. Ouvrez le produit. La section **Réduction** se trouve sous le prix.
+2. Saisissez la **Réduction (%)**, un nombre entier de 1 à 90.
+3. Choisissez le **Premier jour**, aujourd’hui ou plus tard, et si vous le souhaitez le **Dernier jour**. Les deux jours sont compris, à l’heure de la boutique. Sans dernier jour, la réduction dure jusqu’à ce que vous la retiriez.
+4. Cliquez sur **Enregistrer les modifications**.
+
+La réduction commence et s’arrête toute seule à minuit, à l’heure de la boutique. Pendant qu’elle est en cours, la section dit le prix affiché et le prix barré. Le panier, le paiement et le catalogue pour les assistants utilisent le prix réduit. Les options cochées par le client gardent leur prix.
+
+Pour retirer une réduction, videz la **Réduction (%)** puis enregistrez. Pour la modifier pendant qu’elle est en cours, changez le pourcentage ou le dernier jour : le premier jour reste le même.
+
+À savoir :
+
+- Si vous avez baissé votre prix dans les 30 jours avant la réduction, c’est ce prix plus bas qui est barré. Par exemple, un produit passé de 40 € à 35 € dix jours avant une réduction de 20 % s’affiche « ~~35,00 €~~ 28,00 € », jamais contre 40 €.
+- Une réduction précédente compte aussi : ses prix réduits font partie des prix pratiqués.
+- S’il n’y a aucun prix plus élevé dans les 30 jours, la boutique affiche le prix réduit sans prix barré.
+- Le tri par prix du catalogue suit le prix normal.
+
 ### Étiquettes
 
 Des mots-clés que votre thème peut utiliser, par exemple pour afficher un badge. Séparez-les par des virgules.

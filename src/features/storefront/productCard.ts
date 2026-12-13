@@ -6,6 +6,7 @@ import { stockState } from '../products/stock';
 import { formatMoney } from '../../money';
 import { displayPrice } from '../products/displayPrice';
 import { sharedUnitTexts } from '../products/netQuantity';
+import { parsePriceHistory, soldProduct, type SaleContext } from '../products/sale';
 import type { ProductCardModel, StorefrontImage } from './models';
 
 /**
@@ -66,7 +67,14 @@ export interface ProductCardOptions extends StorefrontImageOptions {
    * pass the store's configured currency.
    */
   currency: string;
+  /**
+   * Today in the shop's calendar (ticket #316): the reductions in force. Required
+   * for the same reason as `currency`: a card that forgot it would show the
+   * regular price of a product the checkout sells reduced.
+   */
+  sale: SaleContext;
 }
+
 
 /** A product's storefront URL: its card's `href` and its page's (ticket #84),
  *  built in one place so the two cannot disagree. */
@@ -101,12 +109,20 @@ export function buildProductCard(
   product: ListedProduct,
   options: ProductCardOptions,
 ): ProductCardModel {
-  const variants = parseCardVariants(product.card_variants);
+  // The prices as sold today (ticket #316): a reduction in force comes off
+  // every one, and the lowest may announce its reference.
+  const sold = soldProduct(
+    product,
+    parseCardVariants(product.card_variants),
+    parsePriceHistory(product.card_price_history),
+    options.sale,
+  );
+  const variants = sold.variants;
   const hasVariants = variants.length > 0;
   // The product page's rules, so a card and the page it links to agree: with
   // variants, the lowest price, "from" when they differ (displayPrice.ts), and
   // availability from the variants themselves (productDetail.ts).
-  const price = displayPrice(product, variants);
+  const price = displayPrice(sold.product, variants);
   // Variant photos are never the LCP image: the card's own image is.
   const variantImage = { ...options, priority: false };
 
@@ -122,8 +138,11 @@ export function buildProductCard(
     // currency, and the catalog has always displayed one consistent currency.
     formattedPrice: formatMoney(price.cents, options.currency),
     priceVaries: price.varies,
+    compareAtPrice: sold.announcement ? formatMoney(sold.announcement.compareAtCents, options.currency) : null,
+    discountPercent: sold.announcement?.discountPercent ?? null,
     // The page's rule too (ticket #310): what every variant agrees on, or null.
-    ...sharedUnitTexts(product, variants, options.currency),
+    // From the prices as sold: a reduced jar costs less per kilo.
+    ...sharedUnitTexts(sold.product, variants, options.currency),
     // Availability only — never the count. `stockState` is the authoritative
     // classification; re-deriving `stock > 0` here would fork that rule.
     inStock: hasVariants
