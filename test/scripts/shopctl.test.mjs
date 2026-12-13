@@ -705,7 +705,7 @@ describe('shopctl new', () => {
     // ahead of the core's README.md, and the core never ships one.
     const home = readFileSync(join(shop, '.github/README.md'), 'utf8');
     expect(home).toMatch(/^# Boutique Du Port\n/);
-    expect(home).toContain(`socle Minshop (${CORE_TAG} à sa création)`);
+    expect(home).toContain(`sur SolistaShop (socle ${CORE_TAG} à sa création)`);
     expect(home).toContain('[`src/themes/boutique-du-port/`](../src/themes/boutique-du-port/)');
     // The placeholder domain is not presented as the shop's address.
     expect(home).toContain('domaine à déclarer dans le manifeste');

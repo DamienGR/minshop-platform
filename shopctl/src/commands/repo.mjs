@@ -307,7 +307,7 @@ export function setupRepository({
     createRepository(target.nameWithOwner, {
       cwd: root,
       visibility,
-      description: `Boutique Minshop — ${manifest.client.displayName}`,
+      description: `Boutique SolistaShop — ${manifest.client.displayName}`,
     });
     created = true;
     reporter.ok(`${target.nameWithOwner} créé (${visibility})`);

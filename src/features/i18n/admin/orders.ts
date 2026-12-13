@@ -253,7 +253,7 @@ export const orders = {
   'admin.refunds.kind.legacy': 'Enregistré avant l’historique des remboursements',
   'admin.refunds.voided': 'Annulé',
   'admin.refunds.void': 'Annuler',
-  'admin.refunds.void.confirm': 'Annuler ce remboursement enregistré ? Seuls les registres de minshop sont corrigés ; aucun argent n’est déplacé.',
+  'admin.refunds.void.confirm': 'Annuler ce remboursement enregistré ? Seuls les registres de SolistaShop sont corrigés ; aucun argent n’est déplacé.',
   'admin.refunds.provider.confirm': 'Rembourser {montant} via le prestataire de paiement ? L’argent est renvoyé au client.',
   'admin.refunds.provider.button': 'Rembourser {montant} via le prestataire',
   'admin.refunds.provider.hint': 'L’argent est renvoyé au client. Pour un remboursement partiel, passez par le tableau de bord de votre prestataire — il se synchronise ici automatiquement.',
@@ -265,7 +265,7 @@ export const orders = {
   'admin.refunds.record.buttonDemo': 'Marquer comme remboursée',
   'admin.refunds.record.button': 'Enregistrer le remboursement',
   'admin.refunds.record.hintDemo': 'Seules la commande de démonstration et les statistiques de la boutique sont mises à jour. Aucun argent n’a été débité ni rendu.',
-  'admin.refunds.record.hint': 'Seuls les registres de minshop sont mis à jour ; aucun argent n’est déplacé. Effectuez d’abord le remboursement depuis votre portefeuille ou votre prestataire.',
+  'admin.refunds.record.hint': 'Seuls les registres de SolistaShop sont mis à jour ; aucun argent n’est déplacé. Effectuez d’abord le remboursement depuis votre portefeuille ou votre prestataire.',
   'admin.refunds.sync.heading': 'Synchroniser un remboursement depuis votre prestataire',
   'admin.refunds.sync.amount': 'Total remboursé chez le prestataire',
   'admin.refunds.sync.idPlaceholder': 'Identifiant du remboursement (facultatif)',
@@ -298,7 +298,7 @@ export const orders = {
   'admin.refunds.event.cannotDismiss': 'Ce remboursement n’est encore rattaché à aucune commande : le classer masquerait de l’argent qui a réellement circulé. Utilisez « {bouton} » une fois l’identifiant de paiement de la commande disponible.',
 
   // ─── Remboursements : motifs enregistrés par défaut ────────────────────────────
-  'admin.refunds.reason.fullFromMinshop': 'Remboursement intégral émis depuis minshop',
+  'admin.refunds.reason.fullFromMinshop': 'Remboursement intégral émis depuis SolistaShop',
   'admin.refunds.reason.syncedByHand': 'Synchronisé à la main depuis le tableau de bord du prestataire',
   'admin.refunds.reason.syncedFromEvent': 'Synchronisé depuis un événement de remboursement du prestataire',
 } satisfies Catalog;

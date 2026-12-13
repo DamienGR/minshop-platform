@@ -846,7 +846,7 @@ function ownedByShop(target, path) {
 export function shopHomePage({ displayName, domain, theme, tag }) {
   return `# ${displayName}
 
-La boutique en ligne ${displayName}, sur le socle Minshop (${tag} à sa création).
+La boutique en ligne ${displayName}, sur SolistaShop (socle ${tag} à sa création).
 
 - **Production** : ${domain ? `https://${domain}` : 'domaine à déclarer dans le manifeste'}
 - **Manifeste** : [\`client/client.yaml\`](../client/client.yaml)

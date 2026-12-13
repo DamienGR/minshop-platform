@@ -25,7 +25,7 @@ const footerLink = (page) => page.locator('[data-admin-footer]').getByRole('link
 
 test('le pied de page ouvre le guide à côté de l’écran, sur son chapitre', async ({ page }) => {
   await login(page, '/admin/orders');
-  await expect(page.locator('[data-admin-footer]')).toContainText(/Socle minshop v\d+\.\d+\.\d+/);
+  await expect(page.locator('[data-admin-footer]')).toContainText(/SolistaShop v\d+\.\d+\.\d+/);
 
   const link = footerLink(page);
   await expect(link).toHaveAttribute('aria-expanded', 'false');

@@ -10,7 +10,7 @@ Ce guide explique chaque écran de l’administration. Il s’ouvre à côté de
 
 ### Le bas de l’écran
 
-- La version (« Socle minshop v… ») dit quelle version de la boutique vous utilisez. Donnez-la si vous signalez un problème.
+- La version (« SolistaShop v… ») dit quelle version de la boutique vous utilisez. Donnez-la si vous signalez un problème.
 - **Guide de l’administration** ouvre ce guide, au chapitre de l’écran où vous êtes.
 - **Vous rencontrez un problème ou une difficulté ?** prépare un e-mail à la personne qui s’occupe de votre boutique. Ce lien n’apparaît que si elle a donné son adresse.
 

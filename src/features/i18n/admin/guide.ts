@@ -5,7 +5,7 @@ export const guide = {
   // ─── Page /admin/guide ─────────────────────────────────────────────────────────
   'admin.guide.title': 'Guide de l’administration',
   'admin.guide.intro': 'Comment se servir de chaque écran. En bas de chaque écran, « Guide de l’administration » ouvre ce guide à côté, sur le chapitre de l’écran où vous êtes.',
-  'admin.guide.version': 'Ce guide décrit la version {version} du socle minshop.',
+  'admin.guide.version': 'Ce guide décrit la version {version} de SolistaShop.',
   'admin.guide.contents': 'Sommaire',
   'admin.guide.shopChapters': 'Propre à votre boutique',
 
