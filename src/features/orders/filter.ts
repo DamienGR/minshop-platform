@@ -59,6 +59,7 @@ export const ORDER_METHOD_OPTIONS: { value: string; label: string }[] = [
   { value: 'opennode', label: t('admin.orders.method.opennode') },
   { value: 'bank_transfer', label: t('admin.orders.method.bankTransfer') },
   { value: 'demo', label: t('admin.orders.method.demo') },
+  { value: 'gift_card', label: t('admin.orders.method.giftCard') },
 ];
 
 const isStatus = (v: string | null): v is OrderStatusFilter =>

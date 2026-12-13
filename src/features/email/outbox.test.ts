@@ -126,6 +126,8 @@ function fakeDb(rows: Row[]): D1Database {
                     .map((r) => ({ kind: r.kind })),
                 };
               }
+              // giftCardsSoldBy: the cards a receipt carries (ADR 0040); none here.
+              if (sql.includes('FROM gift_cards WHERE order_id = ?')) return { results: [] };
               throw new Error(`unexpected all(): ${sql}`);
             },
           };

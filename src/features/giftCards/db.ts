@@ -32,6 +32,10 @@ export async function findGiftCard(db: D1Database, code: string): Promise<GiftCa
   return db.prepare('SELECT * FROM gift_cards WHERE code = ?').bind(canonicalGiftCardCode(code)).first<GiftCard>();
 }
 
+export async function getGiftCard(db: D1Database, id: number): Promise<GiftCard | null> {
+  return db.prepare('SELECT * FROM gift_cards WHERE id = ?').bind(id).first<GiftCard>();
+}
+
 export async function getGiftCardByPublicId(db: D1Database, publicId: string): Promise<GiftCard | null> {
   return db.prepare('SELECT * FROM gift_cards WHERE public_id = ?').bind(publicId).first<GiftCard>();
 }
@@ -84,15 +88,17 @@ export async function giftCardStillHolds(db: D1Database, held: HeldGiftCard): Pr
 
 /** A card the buyer's order sold, as its page and its e-mail print it. */
 export interface IssuedGiftCard {
+  public_id: string;
   code: string;
   initial_cents: number;
   currency: string;
   ends_on: string | null;
+  active: number;
 }
 
 export async function giftCardsSoldBy(db: D1Database, orderId: number): Promise<IssuedGiftCard[]> {
   const { results } = await db
-    .prepare('SELECT code, initial_cents, currency, ends_on FROM gift_cards WHERE order_id = ? ORDER BY id')
+    .prepare('SELECT public_id, code, initial_cents, currency, ends_on, active FROM gift_cards WHERE order_id = ? ORDER BY id')
     .bind(orderId)
     .all<IssuedGiftCard>();
   return results ?? [];
@@ -105,20 +111,23 @@ export interface GiftCardRow extends GiftCard {
   order_public_id: string | null;
 }
 
+/** `balance_cents` is the ledger's sum; `held_cents`, the part of it checkouts hold. */
+const GIFT_CARD_ROW_SQL = `SELECT g.*,
+        (SELECT COALESCE(SUM(l.amount_cents), 0) FROM gift_card_ledger l WHERE l.gift_card_id = g.id) AS balance_cents,
+        (SELECT COALESCE(SUM(r.gift_card_cents), 0) FROM checkout_reservations r
+          WHERE r.gift_card_id = g.id AND r.status IN ${HOLDING_STATUSES}) AS held_cents,
+        o.public_id AS order_public_id
+   FROM gift_cards g
+   LEFT JOIN orders o ON o.id = g.order_id`;
 export async function listGiftCards(db: D1Database): Promise<GiftCardRow[]> {
   const { results } = await db
-    .prepare(
-      `SELECT g.*,
-              (SELECT COALESCE(SUM(l.amount_cents), 0) FROM gift_card_ledger l WHERE l.gift_card_id = g.id) AS balance_cents,
-              (SELECT COALESCE(SUM(r.gift_card_cents), 0) FROM checkout_reservations r
-                WHERE r.gift_card_id = g.id AND r.status IN ${HOLDING_STATUSES}) AS held_cents,
-              o.public_id AS order_public_id
-         FROM gift_cards g
-         LEFT JOIN orders o ON o.id = g.order_id
-        ORDER BY g.active DESC, g.created_at DESC, g.id DESC`,
-    )
+    .prepare(`${GIFT_CARD_ROW_SQL} ORDER BY g.active DESC, g.created_at DESC, g.id DESC`)
     .all<GiftCardRow>();
   return results ?? [];
+}
+/** One card as its admin page shows it, by its gft_ public id. */
+export async function getGiftCardRow(db: D1Database, publicId: string): Promise<GiftCardRow | null> {
+  return db.prepare(`${GIFT_CARD_ROW_SQL} WHERE g.public_id = ?`).bind(publicId).first<GiftCardRow>();
 }
 
 export type GiftCardMovementKind = 'issue' | 'spend' | 'recredit';
@@ -132,14 +141,17 @@ export interface GiftCardMovement {
   order_public_id: string | null;
 }
 
-export async function listGiftCardMovements(db: D1Database): Promise<GiftCardMovement[]> {
+/** One card's ledger, oldest first, as its admin page lists it. */
+export async function listGiftCardMovements(db: D1Database, cardId: number): Promise<GiftCardMovement[]> {
   const { results } = await db
     .prepare(
       `SELECT l.gift_card_id, l.kind, l.amount_cents, l.created_at, o.public_id AS order_public_id
          FROM gift_card_ledger l
          LEFT JOIN orders o ON o.id = l.order_id
-        ORDER BY l.gift_card_id, l.created_at, l.id`,
+        WHERE l.gift_card_id = ?
+        ORDER BY l.created_at, l.id`,
     )
+    .bind(cardId)
     .all<GiftCardMovement>();
   return results ?? [];
 }

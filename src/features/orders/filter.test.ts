@@ -49,6 +49,7 @@ describe('parseOrderFilters', () => {
       'opennode',
       'bank_transfer',
       'demo',
+      'gift_card',
     ]);
     expect(ORDER_METHOD_OPTIONS.find((o) => o.value === 'stripe')?.label).toBe('Carte (Stripe)');
   });

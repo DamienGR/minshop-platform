@@ -1,3 +1,4 @@
+import { giftCardsSoldBy } from '../giftCards/db.ts';
 import type { D1Database } from '@cloudflare/workers-types';
 import {
   NOTIFICATION_KINDS,
@@ -208,6 +209,7 @@ export async function deliverOrderNotifications(
                 // position. The owner notification links to admin instead.
                 await guestOrderUrl(db, order.public_id, origin),
                 invoice?.number ?? null,
+                await giftCardsSoldBy(db, orderId),
               ),
               ...(invoice ? { attachments: [invoice.attachment] } : {}),
             }

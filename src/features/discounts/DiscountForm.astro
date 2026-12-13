@@ -1,5 +1,7 @@
 ---
 import { currencyDecimals, currencySymbol, toMajorUnits } from '../../money';
+import { getConfig } from '../../config';
+import { giftCardEndsOn } from '../giftCards/card';
 import { formatNumber } from '../i18n/format';
 import { t } from '../i18n';
 import { DISCOUNT_CODE_MAX_LENGTH, type DiscountCode } from './code';
@@ -9,8 +11,10 @@ import { DISCOUNT_NOTE_MAX_LENGTH } from './form';
  * The promo form of Admin → Codes promo (ADR 0033), for a new code and an
  * existing one. `parseDiscountForm()` (./form.ts) reads what it posts.
  *
- * `preset="gift"` opens a gift card: a fixed amount, one use, a year to
- * spend it — values the merchant may change, never rules.
+ * `preset="gift"` opens a voucher the shop gives away: a fixed amount, one
+ * use, the validity the shop gives its gift cards to spend it — values the
+ * merchant may change, never rules. A gift card SOLD is no code of this form:
+ * it is a product (ADR 0040).
  */
 interface Props {
   action: string;
@@ -18,7 +22,7 @@ interface Props {
   code?: DiscountCode | null;
   currency: string;
   preset?: 'gift' | null;
-  /** Today in the shop's calendar, for the gift card's last day. */
+  /** Today in the shop's calendar, for the voucher's last day. */
   today: string;
   error?: string | null;
 }
@@ -38,13 +42,11 @@ const major = (cents: number) =>
 const kind = code?.kind ?? (gift ? 'amount' : 'percent');
 const value = code ? (code.kind === 'amount' ? major(code.value) : String(code.value)) : '';
 const minimum = code && code.min_subtotal_cents > 0 ? major(code.min_subtotal_cents) : '';
-// A year to the day, as the calendar counts it: 29 February gives 1 March.
-const yearOut = (() => {
-  const d = new Date(`${today}T12:00:00Z`);
-  d.setUTCFullYear(d.getUTCFullYear() + 1);
-  return d.toISOString().slice(0, 10);
-})();
-const endsOn = code?.ends_on ?? (gift ? yearOut : '');
+// The validity the shop gives a card (`discounts.giftValidityMonths`, 12 by
+// default, 0 for none), as the calendar counts it: 31 August and six months
+// is the last day of February.
+const giftEndsOn = giftCardEndsOn(today, getConfig().discounts.giftValidityMonths) ?? '';
+const endsOn = code?.ends_on ?? (gift ? giftEndsOn : '');
 const maxUses = code?.max_uses != null ? String(code.max_uses) : gift ? '1' : '';
 const symbol = currencySymbol(currency);
 ---

@@ -336,6 +336,8 @@ export const fr = {
   'order.table.qty': 'Qté',
   'order.table.total': 'Total',
   'order.total': 'Total : {montant}',
+  'order.giftCardPaid': 'Payé par carte cadeau : {montant}',
+  'order.restPaid': 'Reste payé ({moyen}) : {montant}',
   'order.vatIncluded': 'dont TVA ({taux} %) : {montant}',
   // The legal wording of the franchise en base (art. 293 B du CGI, ADR 0024):
   // fixed by the tax code, so neither reworded nor shortened. Printed by the
@@ -389,7 +391,7 @@ export const fr = {
   'invoice.paid': 'Payée le {date} ({moyen}).',
   'invoice.paidOn': 'Payée le {date}.',
   'invoice.giftCardPaid': 'Payé par carte cadeau',
-  'invoice.restPaid': 'Payé par {moyen}',
+  'invoice.restPaid': 'Reste payé ({moyen})',
   'invoice.voucherMention': 'Carte cadeau : bon à usages multiples, sans TVA à la vente ; la TVA est due sur les articles qu’il paiera.',
   'invoice.refunded': 'Remboursé le {date}.',
   'invoice.indicativeNet': 'Prix unitaires HT indicatifs : la TVA est calculée une fois, sur le total.',

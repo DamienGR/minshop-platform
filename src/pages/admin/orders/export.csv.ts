@@ -68,6 +68,9 @@ export const GET: APIRoute = async ({ url, locals }) => {
     // The day and slot the buyer picked for a pickup or a local delivery
     // (ADR 0042), in the shop's time zone: 'YYYY-MM-DD', 'HH:MM-HH:MM'.
     'Fulfillment date', 'Fulfillment slot',
+    // What a gift card paid of the order (ADR 0040): `Total` is what the
+    // payment method charged, so the order's price is Total + Gift card.
+    'Gift card',
   ];
   const invoiced = new Map(
     ((
@@ -83,8 +86,8 @@ export const GET: APIRoute = async ({ url, locals }) => {
     o.email ?? '',
     o.status,
     o.fulfillment_status,
-    // subtotal = total − shipping − tax + discount
-    money(o.amount_total_cents - o.shipping_cents - o.tax_cents + o.discount_cents, o.currency),
+    // subtotal = total + gift card − shipping − tax + discount
+    money(o.amount_total_cents + o.gift_card_cents - o.shipping_cents - o.tax_cents + o.discount_cents, o.currency),
     money(o.shipping_cents, o.currency),
     money(o.discount_cents, o.currency),
     money(o.tax_cents, o.currency),
@@ -106,7 +109,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
     o.vat_amount_cents == null ? '' : money(o.vat_amount_cents, o.currency),
     o.vat_amount_cents == null
       ? ''
-      : money(o.amount_total_cents - o.vat_amount_cents, o.currency),
+      : money(o.amount_total_cents + o.gift_card_cents - o.vat_amount_cents, o.currency),
     o.terms_version ?? '',
     o.terms_accepted_at ?? '',
     o.tracking_carrier ?? '',
@@ -117,6 +120,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
     o.age_confirmed_at ?? '',
     o.fulfillment_date ?? '',
     o.fulfillment_slot ?? '',
+    money(o.gift_card_cents, o.currency),
   ]);
 
   const csv = [header, ...rows].map((r) => r.map(esc).join(',')).join('\r\n') + '\r\n';

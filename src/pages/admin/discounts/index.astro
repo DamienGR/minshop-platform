@@ -5,6 +5,8 @@ import { getConfig, formatPrice } from '../../../config';
 import { discountStatus, type DiscountCode, type DiscountStatus } from '../../../features/discounts/code';
 import { listDiscountCodes } from '../../../features/discounts/db';
 import { discountsOn } from '../../../features/discounts/enabled';
+import { calendarDayLabel, giftCardState, type GiftCardState } from '../../../features/giftCards/card';
+import { listGiftCards } from '../../../features/giftCards/db';
 import { calendarDate, formatDateTime } from '../../../features/i18n/format';
 import Rich from '../../../features/i18n/Rich.astro';
 import { t, type MessageKey } from '../../../features/i18n';
@@ -22,6 +24,8 @@ const timeZone = Astro.locals.settings?.timeZone ?? config.timeZone;
 const today = calendarDate(new Date(), timeZone);
 const rows = await listDiscountCodes(env.DB);
 const fieldShown = discountsOn(Astro.locals.settings);
+// The gift cards the shop SOLD (ADR 0040), below the codes: a balance, not a rule.
+const cards = await listGiftCards(env.DB);
 
 const saved = Astro.url.searchParams.has('saved');
 const deleted = Astro.url.searchParams.has('deleted');
@@ -51,6 +55,13 @@ const STATUS: Record<DiscountStatus, { key: MessageKey; class: string }> = {
   upcoming: { key: 'admin.discounts.status.upcoming', class: 'bg-blue-50 text-blue-700' },
   expired: { key: 'admin.discounts.status.expired', class: 'bg-surface text-gray-500' },
   exhausted: { key: 'admin.discounts.status.exhausted', class: 'bg-surface text-gray-500' },
+};
+
+const CARD_STATE: Record<GiftCardState, { key: MessageKey; class: string }> = {
+  active: { key: 'admin.giftCards.status.active', class: 'bg-green-50 text-green-700' },
+  off: { key: 'admin.giftCards.status.off', class: 'bg-surface text-gray-500' },
+  expired: { key: 'admin.giftCards.status.expired', class: 'bg-surface text-gray-500' },
+  empty: { key: 'admin.giftCards.status.empty', class: 'bg-surface text-gray-500' },
 };
 ---
 
@@ -196,6 +207,66 @@ const STATUS: Record<DiscountStatus, { key: MessageKey; class: string }> = {
       </table>
     </div>
   </div>
+
+  {
+    cards.length > 0 && (
+      <section id="gift-cards" class="mt-12" data-gift-cards>
+        <h2 class="font-serif text-2xl tracking-tight">{t('admin.giftCards.heading')}</h2>
+        <p class="mt-1 mb-4 max-w-prose text-sm text-gray-500">{t('admin.giftCards.intro')}</p>
+        <div class="sm:overflow-x-auto">
+          <table class="admin-table w-full text-left text-sm sm:min-w-[44rem]">
+            <thead>
+              <tr class="border-b border-line text-xs uppercase tracking-widest text-gray-400">
+                <th class="py-3 pr-4 font-normal">{t('admin.giftCards.column.code')}</th>
+                <th class="py-3 pr-4 font-normal">{t('admin.giftCards.column.initial')}</th>
+                <th class="py-3 pr-4 font-normal">{t('admin.giftCards.column.balance')}</th>
+                <th class="py-3 pr-4 font-normal">{t('admin.giftCards.column.endsOn')}</th>
+                <th class="py-3 font-normal"><span class="sr-only">{t('admin.common.actions')}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {cards.map((card) => {
+                const state = CARD_STATE[giftCardState(card, { today, balanceCents: card.balance_cents })];
+                return (
+                  <tr id={card.public_id} class="border-b border-line">
+                    <td data-label={t('admin.giftCards.column.code')} class="py-3 pr-4">
+                      <a href={`/admin/gift-cards/${card.public_id}`} class="font-mono text-accent hover:underline">{card.code}</a>
+                      <span class={`ml-2 rounded px-2 py-0.5 text-xs ${state.class}`}>{t(state.key)}</span>
+                    </td>
+                    <td data-label={t('admin.giftCards.column.initial')} class="py-3 pr-4 tabular-nums">
+                      {formatPrice(card.initial_cents, card.currency)}
+                    </td>
+                    <td data-label={t('admin.giftCards.column.balance')} class="py-3 pr-4 tabular-nums">
+                      {formatPrice(card.balance_cents, card.currency)}
+                      {card.held_cents > 0 && (
+                        <span class="block text-xs text-faint">{t('admin.giftCards.held', { montant: formatPrice(card.held_cents, card.currency) })}</span>
+                      )}
+                    </td>
+                    <td data-label={t('admin.giftCards.column.endsOn')} class="py-3 pr-4 text-gray-500">
+                      {card.ends_on ? calendarDayLabel(card.ends_on) : t('admin.giftCards.noEnd')}
+                    </td>
+                    <td data-label="" class="py-3 text-right">
+                      <div class="flex items-center justify-end gap-4 text-xs uppercase tracking-widest">
+                        <form method="POST" action={`/api/admin/gift-cards/${card.public_id}`}>
+                          <input type="hidden" name="_action" value="toggle" />
+                          <button type="submit" class="text-gray-500 hover:text-brand">
+                            {card.active === 1 ? t('admin.giftCards.switchOff') : t('admin.giftCards.switchOn')}
+                          </button>
+                        </form>
+                        <a href={`/admin/gift-cards/${card.public_id}`} class="text-accent hover:underline">
+                          {t('admin.giftCards.details')}
+                        </a>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    )
+  }
 </AdminLayout>
 
 <script>

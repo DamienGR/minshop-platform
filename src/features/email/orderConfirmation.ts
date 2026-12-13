@@ -10,6 +10,9 @@ import { orderRelayPoint, relayPointLines } from '../shipping/relay.ts';
 import { orderSlotSentence } from '../shipping/slots.ts';
 import { t, formatNumber } from '../i18n/index.ts';
 import { discountLabel } from '../discounts/code.ts';
+import { issuedCardLine } from '../giftCards/card.ts';
+import { paymentMethodName } from '../payments/labels.ts';
+import type { IssuedGiftCard } from '../giftCards/db.ts';
 import { customizationText, parseCustomization } from '../products/customization.ts';
 import { orderVatExemption } from '../legal/vat.ts';
 import type { EmailMessage } from './provider';
@@ -54,7 +57,8 @@ function totalRows(order: Order, money: (cents: number) => string): TotalRow[] {
     ...(order.tax_cents > 0
       ? [{ label: t('email.total.tax'), amount: money(order.tax_cents) }]
       : []),
-    { label: t('email.total.total'), amount: money(order.amount_total_cents), strong: true },
+    // The full price: what a gift card paid of it follows the VAT (ADR 0040).
+    { label: t('email.total.total'), amount: money(order.amount_total_cents + (order.gift_card_cents ?? 0)), strong: true },
     // Prices are TTC, so this is a BREAKDOWN of the line above, never an
     // addition to it — hence its place under the total rather than beside the
     // shipping and discount rows.
@@ -64,6 +68,15 @@ function totalRows(order: Order, money: (cents: number) => string): TotalRow[] {
             label: t('email.total.vatIncluded', { taux: formatNumber(order.vat_rate_bps / 100) }),
             amount: money(order.vat_amount_cents),
           },
+        ]
+      : []),
+    // What a gift card paid of the total (ADR 0040), then the payment method the rest.
+    ...((order.gift_card_cents ?? 0) > 0
+      ? [
+          { label: t('invoice.giftCardPaid'), amount: money(order.gift_card_cents) },
+          ...(order.amount_total_cents > 0 && order.payment_method
+            ? [{ label: t('invoice.restPaid', { moyen: paymentMethodName(order.payment_method) }), amount: money(order.amount_total_cents) }]
+            : []),
         ]
       : []),
   ];
@@ -199,6 +212,8 @@ export function orderConfirmationEmail(
   guestOrderUrl?: string | null,
   /** The number of the invoice attached to this message (ADR 0036), or null. */
   invoiceNumber?: string | null,
+  /** The gift cards the order sold (ADR 0040): their codes go to the buyer here. */
+  giftCards: IssuedGiftCard[] = [],
 ): EmailMessage {
   const cfg = getConfig();
   const num = orderReference(order.public_id, order.id, cfg.orderNumber);
@@ -209,6 +224,7 @@ export function orderConfirmationEmail(
   const relay = relayBlock(order, t('email.relay.heading'));
   const slot = slotBlock(order);
   const comment = commentBlock(order, t('email.order.comment'));
+  const cardLines = giftCards.map((card) => issuedCardLine(card, money(card.initial_cents)));
 
   const rows = items.flatMap((it) => [
     `${it.name} × ${it.quantity}: ${money(it.price_cents * it.quantity)}`,
@@ -226,6 +242,7 @@ export function orderConfirmationEmail(
     ...delivery.text,
     ...relay.text,
     ...comment.text,
+    ...(cardLines.length ? [``, t('giftCard.issued.heading'), t('giftCard.issued.intro'), ...cardLines] : []),
     ...(invoiceNumber ? [``, t('invoice.attached', { numero: invoiceNumber })] : []),
     ...(hasDigital && orderUrl ? [``, t('email.order.download')] : []),
     ...(orderUrl ? [``, t('email.order.viewOrderLine', { url: orderUrl })] : []),
@@ -255,6 +272,13 @@ export function orderConfirmationEmail(
       delivery.html +
       relay.html +
       comment.html +
+      (cardLines.length
+        ? `<h2 style="margin:24px 0 8px;font-size:16px;">${escapeHtml(t('giftCard.issued.heading'))}</h2>` +
+          `<p style="margin:0 0 8px;font-size:14px;">${escapeHtml(t('giftCard.issued.intro'))}</p>` +
+          cardLines
+            .map((line) => `<p style="margin:0;font-size:15px;font-family:monospace;">${escapeHtml(line)}</p>`)
+            .join('')
+        : '') +
       (invoiceNumber
         ? `<p style="margin:20px 0 0;font-size:14px;">${escapeHtml(t('invoice.attached', { numero: invoiceNumber }))}</p>`
         : '') +

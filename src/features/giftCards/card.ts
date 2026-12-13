@@ -1,4 +1,5 @@
 import { t } from '../i18n/index.ts';
+import { formatDateTime } from '../i18n/format.ts';
 
 /**
  * Gift cards with a balance (ADR 0040), the rules alone: no binding, no
@@ -143,6 +144,27 @@ export function canonicalGiftCardCode(typed: string): string {
   if (!/^[0-9A-HJKMNP-TV-Z]{12}$/.test(bare)) return typed;
   return `${bare.slice(0, 4)}-${bare.slice(4, 8)}-${bare.slice(8)}`;
 }
+export type GiftCardState = 'active' | GiftCardRefusal;
+
+/** A card's state as the admin lists it: active, or why the checkout would refuse it. */
+export function giftCardState(card: GiftCard, ctx: { today: string; balanceCents: number }): GiftCardState {
+  const judged = judgeGiftCard(card, ctx);
+  return judged.ok ? 'active' : judged.reason;
+}
+
+/** One card the buyer's order sold, as its page and its e-mail print it. */
+export function issuedCardLine(card: { code: string; ends_on: string | null }, amount: string): string {
+  return card.ends_on
+    ? t('giftCard.issued.line', { code: card.code, montant: amount, date: calendarDayLabel(card.ends_on) })
+    : t('giftCard.issued.lineNoEnd', { code: card.code, montant: amount });
+}
+
+/** A day of the shop's calendar ('YYYY-MM-DD') as a sentence reads it: « 13 décembre 2027 ». */
+export function calendarDayLabel(day: string): string {
+  // Noon UTC names the same day in every time zone.
+  return formatDateTime(new Date(`${day}T12:00:00Z`), { dateStyle: 'long' }, 'UTC');
+}
+
 /**
  * A card's code as a page may print it beside the buyer's order: its last
  * group only. The code is money; the buyer has it, the summary needs no more

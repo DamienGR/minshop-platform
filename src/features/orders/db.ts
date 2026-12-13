@@ -55,6 +55,10 @@ export interface Order {
   /** The code that took it off (ADR 0033), as the buyer had it applied; null
    *  for none and for an order older than migration 0065. */
   discount_code: string | null;
+  /** What a gift card paid (migration 0078, ADR 0040), and which card; 0 and
+   *  null for none. `amount_total_cents` is what the payment method charged. */
+  gift_card_cents: number;
+  gift_card_id: number | null;
   tax_cents: number;
   currency: string;
   status: string; // payment status (e.g. 'paid' | 'refunded')
