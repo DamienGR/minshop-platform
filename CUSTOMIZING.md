@@ -204,7 +204,9 @@ already fold in the store's cart and buy-now toggles and whether any payment
 rail can actually take money.
 
 `model.texts` holds the theme's texts (see "Texts the merchant edits"): the
-line under the price, a delivery and payment fold.
+line under the price, a delivery and payment fold. `model.fields` holds the
+product's technical sheet, the fields your theme declares (see "A product's
+technical sheet").
 
 The route keeps the 404, the page metadata, and the JSON-LD. Those are not
 presentation, and getting them subtly wrong is invisible on the page.
@@ -420,6 +422,64 @@ a no-break space — U+202F before `? ! ; :` — is kept as typed):
 `test/storefront/themeTexts.test.ts` holds every theme on disk to the rules,
 yours included. Keep a key once merchants have written to it — a renamed key is
 a text that silently returns to its default.
+
+## A product's technical sheet
+
+What a buyer looks for at a glance — the allergens of a jar, the grapes of a
+wine, the dimensions of a bag, the INCI list of a soap — belongs in a table,
+not lost in the description. The fields change with the trade, so they are
+yours to declare (ADR 0038, ticket #309): `src/themes/<your-theme>/productFields.ts`,
+and Admin → Produits shows a « Fiche technique » section on every product, one
+field per key. No file, no section, nothing changes.
+
+```ts
+import type { ThemeProductField } from '../../features/storefront/models';
+
+export const productFields = [
+  { key: 'dimensions', label: 'Dimensions', help: 'Hauteur × largeur, en cm.',
+    format: 'text', maxLength: 120 },
+  { key: 'allergenes', label: 'Allergènes', format: 'markdown', maxLength: 1000 },
+] satisfies ThemeProductField[];
+```
+
+`ProductDetail.astro` receives `model.fields`: every declared key, `{ text, html }`
+like a theme text, `{ text: '', html: null }` where the merchant wrote nothing.
+Skip an empty one; print `html` for a `markdown` field. Importing your own
+declaration gives you the order and the labels:
+
+```astro
+---
+import { productFields } from './productFields';
+const sheet = productFields.filter((field) => model.fields[field.key]?.text);
+---
+{sheet.length > 0 && (
+  <dl>
+    {sheet.map((field) => (
+      <>
+        <dt>{field.label}</dt>
+        {model.fields[field.key].html
+          ? <dd set:html={model.fields[field.key].html} />
+          : <dd>{model.fields[field.key].text}</dd>}
+      </>
+    ))}
+  </dl>
+)}
+```
+
+A key is a lowercase letter, then letters and digits (40 at most): it is also
+the catalogue's column, `field.dimensions`, which `shopctl catalog` reads with
+the rule of the tags (absent column, the value stays; empty cell, it goes).
+Thirty fields at most, `maxLength` up to 5 000. The label and help are shown
+to the merchant, so write them in French; the label also heads the row on the
+page, if you print it. A value longer than `maxLength` is refused at saving; a
+`markdown` field is rendered without HTML and takes no image.
+`test/storefront/productFields.test.ts` holds every theme on disk to the rules
+and checks that your page prints each field it declares.
+
+Keep a key once merchants have written to it: a renamed key is a value kept
+in the row and no longer shown. Only the product page receives the sheet —
+not the card, not the structured data — and a field is per product, not per
+variant. `atelier` carries the witness (dimensions, materials).
 
 ## Page models
 

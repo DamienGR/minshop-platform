@@ -187,6 +187,32 @@ describe('loadProductDetail public-ID policy', () => {
     rows.product = { ...rows.product, seo_title: null, seo_description: null };
   });
 
+  it('hands the theme its technical sheet, every declared key (ticket #309)', async () => {
+    const productFields = [
+      { key: 'dimensions', label: 'Dimensions', format: 'text', maxLength: 40 },
+      { key: 'allergenes', label: 'Allergènes', format: 'markdown', maxLength: 400 },
+      { key: 'origine', label: 'Origine', format: 'text', maxLength: 40 },
+    ] as const;
+    rows.product = {
+      ...rows.product,
+      fields: JSON.stringify({ allergenes: 'Contient du **lait**.', ancien: 'gardé', dimensions: '32 × 24 cm' }),
+    };
+    const loaded = await load({ productFields: [...productFields] });
+    expect(loaded.status).toBe('ok');
+    if (loaded.status !== 'ok') return;
+    expect(loaded.model.fields).toEqual({
+      dimensions: { text: '32 × 24 cm', html: null },
+      allergenes: { text: 'Contient du **lait**.', html: '<p>Contient du <strong>lait</strong>.</p>\n' },
+      // Declared, never written: present and empty, for the template to skip.
+      origine: { text: '', html: null },
+    });
+
+    // A theme that declares none hands nothing, whatever the row holds.
+    const none = await load({ productFields: [] });
+    if (none.status !== 'ok') throw new Error('not found');
+    expect(none.model.fields).toEqual({});
+  });
+
   it('refuses a product without a public ID', async () => {
     rows.product = { ...rows.product, public_id: null };
 

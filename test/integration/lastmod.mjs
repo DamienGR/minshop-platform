@@ -60,6 +60,7 @@ try {
     tags: null,
     seo_title: null,
     seo_description: null,
+    fields: null,
     ...fields,
   });
   const category = (fields = {}) => ({
@@ -106,7 +107,8 @@ try {
   });
 
   await check('a change of text, price or photo moves the product’s date', async () => {
-    for (const change of [{ description: 'Un sac porté.' }, { price_cents: 3900 }, { image_key: 'products/a.webp' }, { seo_title: 'Sac' }]) {
+    // The technical sheet too (migration 0071, ticket #309).
+    for (const change of [{ description: 'Un sac porté.' }, { price_cents: 3900 }, { image_key: 'products/a.webp' }, { seo_title: 'Sac' }, { fields: '{"dimensions":"32 cm"}' }]) {
       assert.equal((await moves(() => updateProduct(db, productId, input(change)))).product, true, JSON.stringify(change));
     }
   });

@@ -47,6 +47,19 @@ export const products = {
   'admin.products.form.tagsHint': '(facultatives, séparées par des virgules)',
   'admin.products.form.tagsPlaceholder': 'non-cousu, nouveau',
   'admin.products.form.tagsHelp': 'Le thème les lit : selon lui, une étiquette retire une mention de la fiche ou affiche un badge. Elles sont enregistrées en minuscules, sans accents ni espaces : « Pièce unique » devient piece-unique.',
+  // Fiche technique (ticket #309) : les champs que le thème déclare, un par ligne de la fiche.
+  'admin.products.fields.legend': 'Fiche technique',
+  'admin.products.fields.intro':
+    'Les caractéristiques que votre thème présente sur la fiche du produit. Un champ laissé vide n’y apparaît pas.',
+  'admin.products.fields.max': '{max} caractères au plus',
+  'admin.products.fields.markdown':
+    'Markdown : **gras**, *italique*, [lien](https://…), listes. Le HTML est affiché tel quel, jamais interprété.',
+  'admin.products.fields.tooLongNow':
+    'La valeur enregistrée ({longueur} caractères) dépasse désormais la limite du thème : la fiche ne l’affiche plus. Raccourcissez-la pour la rétablir.',
+  'admin.products.fields.error.tooLong':
+    '« {libelle} » est trop long : {longueur} caractères pour {max} au plus. Rien n’a été enregistré.',
+  'admin.products.fields.error.image':
+    '« {libelle} » ne peut pas afficher d’image : la fiche technique est du texte. Mettez la photo dans la galerie du produit. Rien n’a été enregistré.',
   'admin.products.tags.error.empty': '« {etiquette} » n’est pas une étiquette : il faut au moins une lettre ou un chiffre.',
   'admin.products.tags.error.long': '« {etiquette} » est trop longue : {max} caractères au plus.',
   'admin.products.tags.error.many': '{max} étiquettes au plus par produit.',

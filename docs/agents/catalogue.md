@@ -46,6 +46,19 @@ it; `seo_title` has no limit. Both fold to one line the way the admin does,
 keeping the no-break spaces (U+00A0, U+2007, U+202F) a French file types
 before `:` and inside « » (ticket #218).
 
+The technical sheet (ticket #309, ADR 0038) has one column per field the
+shop's theme declares, `field.<key>`, product-scoped, with the same
+absent-or-empty rule key by key: the plan merges the file's columns over the
+row's `fields` object, so a key the file has no column for, or the theme no
+longer declares, stays. The keys are the theme's, so they are not in `COLUMNS`:
+`catalog/themeFields.mjs` imports the active theme's `productFields.ts` and
+`src/features/productFields/fields.ts` in a child Node with type stripping
+(the precedent is `shopctl admin`'s hash) and judges every cell with the
+admin's own rule — length, no image in Markdown — rather than a copy of it.
+Only a file with a `field.` column spawns it. The stored spelling (keys
+sorted, empties dropped) exists twice like the rules below, `readFields()` /
+`serializeFields()` in `plan.mjs`, pinned against the store's.
+
 A category `--create-categories` makes is top-level, and takes its place by the
 admin's rule (ticket #228, `src/features/categories/order.ts`): last when the
 merchant has ranged the top level, at its alphabetical place (position 0) when

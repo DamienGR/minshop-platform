@@ -4,6 +4,7 @@ import ProductCard from './ProductCard.astro';
 import ProductGallery from '../../features/storefront/controls/ProductGallery.astro';
 import ProductPurchaseForm from '../../features/storefront/controls/ProductPurchaseForm.astro';
 import { t } from '../../features/i18n';
+import { productFields } from './productFields';
 
 /**
  * Atelier — la fiche d'atelier.
@@ -30,6 +31,13 @@ interface Props {
 }
 
 const { model, purchase } = Astro.props;
+
+// La fiche technique (ticket #309) : les champs déclarés dans productFields.ts,
+// dans leur ordre, ceux que le marchand a remplis seulement. Rien ne s'affiche
+// pour un produit qui n'en a aucun.
+const sheet = productFields
+  .map((field) => ({ label: field.label, value: model.fields[field.key] }))
+  .filter((row) => row.value && row.value.text !== '');
 ---
 
 <a href={model.backHref} class="inline-block pt-2 text-[11px] uppercase tracking-[0.18em] text-faint hover:text-brand">
@@ -102,6 +110,26 @@ const { model, purchase } = Astro.props;
         <div class="atelier-rule mt-6 pb-6">
           <div class="markdown-content max-w-[38ch] text-[0.95rem]" set:html={model.descriptionHtml} />
         </div>
+      )
+    }
+
+    {
+      sheet.length > 0 && (
+        <section class="atelier-rule mt-6 pb-6" data-product-sheet>
+          <h2 class="text-[11px] uppercase tracking-[0.28em] text-faint">{t('product.fields')}</h2>
+          <dl class="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-[0.95rem]">
+            {sheet.map((row) => (
+              <>
+                <dt class="pt-[0.2em] text-[11px] uppercase tracking-[0.18em] text-faint">{row.label}</dt>
+                {row.value.html ? (
+                  <dd class="markdown-content" set:html={row.value.html} />
+                ) : (
+                  <dd>{row.value.text}</dd>
+                )}
+              </>
+            ))}
+          </dl>
+        </section>
       )
     }
 

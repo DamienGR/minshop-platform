@@ -36,6 +36,42 @@ const PRODUCT_FIELDS = ['name', 'slug', 'description', 'price_cents', 'stock', '
 const OPTIONAL_PRODUCT_FIELDS = ['tags', 'seo_title', 'seo_description'];
 const VARIANT_FIELDS = ['label', 'price_cents', 'stock', 'weight_grams', 'position', 'active'];
 
+/**
+ * The technical sheet as stored (ticket #309): the twin of `readStoredFields()`
+ * and `serializeStoredFields()` in src/features/productFields/fields.ts,
+ * pinned in test/scripts/catalog.test.mjs. One spelling per content — keys
+ * sorted, empties dropped, NULL for none — or a sheet saved in the admin and
+ * imported unchanged would read as a change on every run.
+ */
+export function readFields(stored) {
+  if (!stored) return new Map();
+  let parsed;
+  try {
+    parsed = JSON.parse(stored);
+  } catch {
+    return new Map();
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return new Map();
+  return new Map(Object.entries(parsed).filter(([, value]) => typeof value === 'string' && value !== ''));
+}
+
+export function serializeFields(values) {
+  const entries = [...values].filter(([, value]) => value !== '').sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return entries.length > 0 ? JSON.stringify(Object.fromEntries(entries)) : null;
+}
+
+/** The sheet a product should end with: the store's, each column of the file
+ *  over it — a value set, null removed — and the keys the file has no column
+ *  for left as they are. */
+function mergedFields(stored, fromFile) {
+  const values = readFields(stored);
+  for (const [key, value] of Object.entries(fromFile)) {
+    if (value === null) values.delete(key);
+    else values.set(key, value);
+  }
+  return serializeFields(values);
+}
+
 function refusal(subject, message, hint = null) {
   return { subject, message, hint };
 }
@@ -254,11 +290,12 @@ export function planImport(desired, store, options) {
       summary.productsCreated += 1;
       productChanges.push({ kind: 'product.create', subject: product.sku, detail: product.name });
       productStatements.push(
-        `INSERT INTO products (name, slug, sku, description, price_cents, currency, stock, active, variant_label, weight_grams, requires_shipping, tags, seo_title, seo_description, public_id, updated_at)\n` +
+        `INSERT INTO products (name, slug, sku, description, price_cents, currency, stock, active, variant_label, weight_grams, requires_shipping, tags, seo_title, seo_description, fields, public_id, updated_at)\n` +
           `  VALUES (${text(product.name)}, ${text(product.slug)}, ${text(product.sku)}, ${textOrNull(product.description)}, ` +
           `${integer(product.price_cents)}, ${text(currency.toLowerCase())}, ${integer(product.stock)}, ${integer(product.active)}, ` +
           `${textOrNull(product.variant_label)}, ${integerOrNull(product.weight_grams)}, ${integer(product.requires_shipping)}, ` +
           `${textOrNull(product.tags ?? null)}, ${textOrNull(product.seo_title ?? null)}, ${textOrNull(product.seo_description ?? null)}, ` +
+          `${textOrNull(product.fields ? mergedFields(null, product.fields) : null)}, ` +
           `${newPublicId('prod')}, datetime('now'));`,
       );
     } else {
@@ -270,6 +307,16 @@ export function planImport(desired, store, options) {
       const optionalSets = OPTIONAL_PRODUCT_FIELDS.filter(said)
         .map((field) => `, ${field} = ${textOrNull(product[field])}`)
         .join('');
+      // The sheet, merged column by column over what the store holds; compared
+      // in its stored spelling, so an unchanged sheet writes nothing.
+      let fieldsSet = '';
+      if (product.fields !== undefined) {
+        const merged = mergedFields(existing.fields, product.fields);
+        if (merged !== serializeFields(readFields(existing.fields))) {
+          differing.push('fields');
+          fieldsSet = `, fields = ${textOrNull(merged)}`;
+        }
+      }
       // An adopted row has no reference yet, so it needs the UPDATE even when
       // every other field already matches.
       if (differing.length > 0 || existing.sku !== product.sku) {
@@ -280,7 +327,7 @@ export function planImport(desired, store, options) {
             `description = ${textOrNull(product.description)}, price_cents = ${integer(product.price_cents)}, ` +
             `stock = ${integer(product.stock)}, active = ${integer(product.active)}, variant_label = ${textOrNull(product.variant_label)}, ` +
             `weight_grams = ${integerOrNull(product.weight_grams)}, requires_shipping = ${integer(product.requires_shipping)}` +
-            `${optionalSets}\n` +
+            `${optionalSets}${fieldsSet}\n` +
             ` WHERE id = ${integer(existing.id)};`,
         );
       }

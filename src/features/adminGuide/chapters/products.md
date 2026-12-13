@@ -61,6 +61,17 @@ Pour supprimer une option dont dépend un champ, remettez d’abord ce champ sur
 
 Des mots-clés que votre thème peut utiliser, par exemple pour afficher un badge. Séparez-les par des virgules.
 
+### Fiche technique
+
+Les caractéristiques que votre thème présente en tableau sur la fiche du produit : dimensions et matières, allergènes et conservation, cépages et millésime, selon votre commerce. C’est le thème qui choisit les champs : la section **Fiche technique** n’apparaît que s’il en déclare.
+
+1. Ouvrez le produit et remplissez les champs de la **Fiche technique**. La phrase grisée sous chacun dit quoi y écrire.
+2. Cliquez sur **Enregistrer les modifications**.
+
+Un champ laissé vide n’apparaît pas sur la boutique. Certains acceptent le Markdown (gras, listes), jamais d’image : les photos vont dans la galerie du produit.
+
+Certaines mentions sont obligatoires avant l’achat : les allergènes d’une denrée alimentaire vendue en ligne, les avertissements d’un jouet. Si votre thème leur donne un champ, remplissez-le pour chaque produit concerné.
+
 ### Référencement
 
 Ce que Google affiche de la fiche dans ses résultats. Laissés vides, les deux champs reprennent le texte grisé : le nom du produit suivi de celui de la boutique, puis le début de la description.

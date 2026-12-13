@@ -446,6 +446,9 @@ export class StoreMcp extends McpAgent<Env, Record<string, never>, SessionProps>
           // Empty: the storefront derives the title and description (ticket #216).
           seo_title: null,
           seo_description: null,
+          // The theme's technical sheet (ADR 0038): its fields are the theme's,
+          // filled in Admin or by the catalogue, not by an agent.
+          fields: null,
         };
         const rowId = await createProduct(db, input);
         const created = await getProduct(db, rowId);
@@ -490,6 +493,7 @@ export class StoreMcp extends McpAgent<Env, Record<string, never>, SessionProps>
           tags: cur.tags,
           seo_title: cur.seo_title,
           seo_description: cur.seo_description,
+          fields: cur.fields,
         };
         await updateProduct(db, cur.id, input);
         return result({ id: requirePublicId(cur.public_id, cur.id, 'product'), slug: cur.slug });

@@ -242,6 +242,38 @@ export interface ThemeText {
 }
 
 /**
+ * One line of a product's technical sheet (ticket #309, ADR 0038), declared in
+ * the theme's optional `src/themes/<id>/productFields.ts` — the allergens of a
+ * jar, the grapes of a wine, the dimensions of a bag. The merchant fills it in
+ * on each product (Admin → Produits, « Fiche technique »), and the product
+ * page receives it in `model.fields[key]`:
+ *
+ *     import type { ThemeProductField } from '../../features/storefront/models';
+ *     export const productFields = [
+ *       { key: 'dimensions', label: 'Dimensions', help: 'Hauteur × largeur, en cm.',
+ *         format: 'text', maxLength: 120 },
+ *     ] satisfies ThemeProductField[];
+ *
+ * There is no default: a field the merchant left empty arrives empty, and the
+ * template decides not to print it. The label and help are shown in the
+ * admin, so they are written for the merchant, in French.
+ */
+export interface ThemeProductField {
+  /** What the template reads, `model.fields.dimensions`, and the catalogue
+   *  column, `field.dimensions`: a lowercase letter, then letters and digits —
+   *  40 characters at most. */
+  key: string;
+  label: string;
+  /** One sentence under the field, for what to write there. */
+  help?: string;
+  /** `text`: one line, whitespace collapsed. `markdown`: rendered without HTML
+   *  (invariant 11), the way a description is; it takes no image. */
+  format: 'text' | 'markdown';
+  /** In characters, 5 000 at most. A longer value is refused at saving. */
+  maxLength: number;
+}
+
+/**
  * One gallery image. `anchor` is the in-page target the thumbnails link to and
  * the variant selector points at — a `pimg_` public ID (the object key only as
  * a pre-backfill fallback), never a row ID.
@@ -389,6 +421,14 @@ export interface ProductDetailModel {
    * shell's, every declared key present, `{}` for a theme that declares none.
    */
   texts: Record<string, ThemeText>;
+  /**
+   * The product's technical sheet (ticket #309): every field the theme
+   * declares in its `productFields.ts`, by key, `{ text: '', html: null }`
+   * where the merchant wrote nothing — the template skips an empty one. A
+   * `markdown` field arrives rendered in `html`. `{}` for a theme that
+   * declares none.
+   */
+  fields: Record<string, ThemeText>;
 }
 
 /**

@@ -6,6 +6,8 @@ import { formatWeightValue, type WeightUnit } from '../shipping/weight';
 import { attachmentActive } from '../digitalDelivery/rollout.ts';
 import { readTags } from './tags';
 import SeoFields from '../seo/SeoFields.astro';
+import ProductFieldsSection from '../productFields/ProductFieldsSection.astro';
+import { activeProductFields } from '../productFields/active';
 import { documentTitle } from '../seo/meta';
 import { markdownExcerpt } from '../pages/markdown';
 import { t, formatNumber } from '../i18n';
@@ -117,6 +119,8 @@ const seoFallbackDescription =
       >{product?.description ?? ''}</textarea>
       <p class="mt-1 text-xs text-gray-500">{t('admin.products.form.descriptionHint.before')} <code>/images/…</code> {t('admin.products.form.descriptionHint.after')}</p>
   </div>
+  {/* The theme's technical sheet (ticket #309); nothing when it declares none. */}
+  <ProductFieldsSection declared={activeProductFields} stored={product?.fields ?? null} />
 
   <div class="grid grid-cols-2 gap-4">
     <div>

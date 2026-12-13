@@ -10,6 +10,8 @@ import {
   setProductFile,
 } from '../../../../features/products/db';
 import { parseProductForm } from '../../../../features/products/form';
+import { parseProductFieldsForm } from '../../../../features/productFields/fields';
+import { activeProductFields } from '../../../../features/productFields/active';
 import { countStock, readShownStock } from '../../../../features/products/stockCount';
 import { zonesRequireWeight } from '../../../../features/shipping/calculator';
 import { shippingFor } from '../../../../features/shipping/effective';
@@ -160,6 +162,10 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
     requireWeight: zonesRequireWeight(shippingFor(settings).config),
   });
   if ('error' in parsed) return fail(parsed.error);
+  // The theme's technical sheet (ticket #309), merged with what the row holds:
+  // a key the theme no longer declares survives the save.
+  const sheet = parseProductFieldsForm(form, activeProductFields, existing.fields);
+  if ('error' in sheet) return fail(sheet.error);
 
   // Weights are checked before ANY write. applyVariantForm runs last, after the
   // image, product, and category mutations — reporting the error from there left
@@ -225,6 +231,7 @@ export const POST: APIRoute = async ({ request, params, redirect, locals }) => {
     ...parsed.data,
     image_key,
     slug,
+    fields: sheet.fields,
     stock: shownStock === null ? parsed.data.stock : null,
   });
   const stockCount =

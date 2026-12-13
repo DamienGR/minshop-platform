@@ -111,6 +111,8 @@ export async function createPhoneProduct(db: D1Database, data: PhoneProduct): Pr
     tags: null,
     seo_title: null,
     seo_description: null,
+    // The technical sheet is filled in at the desk (ticket #309).
+    fields: null,
   });
 
   for (const photo of photos) {

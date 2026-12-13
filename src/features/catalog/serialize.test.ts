@@ -25,6 +25,7 @@ const base: Product = {
   tags: null,
   seo_title: null,
   seo_description: null,
+  fields: null,
   updated_at: null,
   created_at: '2026-06-18 00:00:00',
 };

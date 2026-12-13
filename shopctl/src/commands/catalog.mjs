@@ -20,7 +20,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { CsvError, parseCsvRecords } from '../catalog/csv.mjs';
-import { buildCatalogue } from '../catalog/contract.mjs';
+import { buildCatalogue, hasSheetColumns, sheetCells } from '../catalog/contract.mjs';
+import { themeProductFields } from '../catalog/themeFields.mjs';
 import { oversizedForDelivery, resolveCatalogueImages, DELIVERY_MAX_WIDTH } from '../catalog/media.mjs';
 import { planImport } from '../catalog/plan.mjs';
 import { applyStatements, assertWranglerNamesShop, imagesBucket, jurisdictionFlags, putObject, readCatalogue } from '../catalog/store.mjs';
@@ -101,8 +102,10 @@ function connectRemote({ shop, env, values, reporter }) {
   return account;
 }
 
-/** Read the file and turn it into a catalogue, or into the list of what is wrong. */
-export function readCatalogueFile(path, { currency }) {
+/** Read the file and turn it into a catalogue, or into the list of what is wrong.
+ *  `root` is the shop's tree, whose theme declares the technical sheet: read
+ *  only when the file has a `field.` column (themeFields.mjs). */
+export function readCatalogueFile(path, { currency, root }) {
   if (!existsSync(path)) {
     throw inputError(`fichier introuvable : ${path}.`, 'Le chemin est relatif au répertoire courant.');
   }
@@ -116,7 +119,8 @@ export function readCatalogueFile(path, { currency }) {
     throw error;
   }
 
-  const built = buildCatalogue(parsed, { currency });
+  const productFields = hasSheetColumns(parsed) ? themeProductFields(root, sheetCells(parsed)) : undefined;
+  const built = buildCatalogue(parsed, { currency, productFields });
   const resolved = resolveCatalogueImages(built.products, { root: dirname(resolve(path)) });
   const issues = [...built.issues, ...resolved.issues].sort((a, b) => a.line - b.line);
   return { delimiter: parsed.delimiter, products: resolved.products, issues };
@@ -152,7 +156,7 @@ export function runCatalog(args, reporter) {
   if (extra.length > 0) throw usageError(`catalog ${subcommand} takes one file; got "${rest.join('", "')}".`);
 
   const path = resolve(process.cwd(), file);
-  const catalogue = readCatalogueFile(path, { currency });
+  const catalogue = readCatalogueFile(path, { currency, root: shop.root });
 
   const units = catalogue.products.reduce((total, product) => total + Math.max(1, product.variants.length), 0);
   const images = new Set(catalogue.products.flatMap((product) => product.media.map((media) => media.key)));

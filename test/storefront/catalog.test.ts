@@ -47,6 +47,7 @@ const product = (n: number, overrides: Partial<ListedProduct> = {}): ListedProdu
   tags: null,
   seo_title: null,
   seo_description: null,
+  fields: null,
   updated_at: null,
   created_at: '2026-01-01T00:00:00Z',
   card_variants: null,

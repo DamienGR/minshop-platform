@@ -42,7 +42,7 @@ const MIGRATIONS = resolve(ROOT, 'migrations');
 
 /** The same reads store.mjs performs, against the same column list. */
 const READS = {
-  products: 'SELECT id, sku, slug, name, description, price_cents, currency, stock, active, variant_label, weight_grams, requires_shipping, tags, seo_title, seo_description, image_key FROM products',
+  products: 'SELECT id, sku, slug, name, description, price_cents, currency, stock, active, variant_label, weight_grams, requires_shipping, tags, seo_title, seo_description, fields, image_key FROM products',
   variants: 'SELECT id, product_id, sku, label, price_cents, stock, weight_grams, position, active, image_id FROM product_variants',
   categories: 'SELECT id, slug, name FROM categories',
   productCategories: 'SELECT product_id, category_id FROM product_categories',
@@ -62,10 +62,22 @@ export function readStore(db) {
   return store;
 }
 
+/**
+ * The technical sheet a scenario declares (`productFields`, ticket #309),
+ * judged by the Worker's own module, as `themeFields.mjs` has it judged in
+ * the CLI: the runner is spawned with type stripping, and imports it only for
+ * a scenario that has a sheet.
+ */
+async function sheetFor(declared) {
+  if (!declared) return undefined;
+  const { judgeProductFieldValue, validProductFields } = await import('../../src/features/productFields/fields.ts');
+  return { fields: validProductFields(declared), judge: judgeProductFieldValue };
+}
+
 /** One import against the given database, returning what the CLI would report. */
-export function importOnce(db, { csv, currency, options = {}, interruptAfter = null }) {
+export function importOnce(db, { csv, currency, options = {}, interruptAfter = null, productFields }) {
   const parsed = parseCsvRecords(readFileSync(csv, 'utf8'));
-  const built = buildCatalogue(parsed, { currency });
+  const built = buildCatalogue(parsed, { currency, productFields });
   const resolved = resolveCatalogueImages(built.products, { root: dirname(resolve(csv)) });
   const issues = [...built.issues, ...resolved.issues];
   if (issues.length > 0) return { issues, refusals: [], warnings: [], statements: 0, uploads: [], summary: null };
@@ -93,7 +105,8 @@ export function importOnce(db, { csv, currency, options = {}, interruptAfter = n
   };
 }
 
-export function runScenario(scenario) {
+export async function runScenario(scenario) {
+  const productFields = await sheetFor(scenario.productFields);
   const db = new DatabaseSync(scenario.database ?? ':memory:');
   migrate(db);
   if (scenario.seed) for (const statement of scenario.seed) db.exec(statement);
@@ -113,6 +126,7 @@ export function runScenario(scenario) {
       currency: step.currency ?? scenario.currency ?? 'EUR',
       options: step.options ?? scenario.options ?? {},
       interruptAfter: step.interruptAfter ?? null,
+      productFields,
     }));
   }
 
@@ -143,7 +157,7 @@ export function runScenario(scenario) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const input = readFileSync(0, 'utf8');
   try {
-    process.stdout.write(JSON.stringify(runScenario(JSON.parse(input))));
+    process.stdout.write(JSON.stringify(await runScenario(JSON.parse(input))));
   } catch (error) {
     process.stdout.write(JSON.stringify({ error: error.message, stack: error.stack }));
     process.exitCode = 1;

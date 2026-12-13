@@ -68,6 +68,48 @@ export const COLUMNS = [
 const COLUMN_NAMES = COLUMNS.map((column) => column.name);
 const PRODUCT_SCOPED = COLUMNS.filter((column) => column.scope === 'product').map((column) => column.name);
 
+/**
+ * The technical sheet (ticket #309, ADR 0038): one column per field the shop's
+ * theme declares, `field.<key>`, of product scope. Not in COLUMNS, because the
+ * keys are the theme's: `themeFields.mjs` reads them, and judges each cell
+ * with the admin's own rule.
+ */
+export const FIELD_COLUMN = /^field\.([a-z][a-zA-Z0-9]*)$/;
+
+export const FIELD_COLUMN_DESCRIPTION =
+  'Une colonne par champ de la fiche technique que déclare le thème (« field.dimensions »), avec la règle des étiquettes : colonne absente, la valeur de la boutique reste ; cellule vide, elle est retirée. Le Markdown s\'écrit dans une cellule entre guillemets.';
+
+/** No sheet: what a file without `field.` columns is built with. */
+const NO_SHEET = { fields: [], judge: () => ({ error: 'aucun champ déclaré.' }) };
+
+/**
+ * Every sheet cell of a parsed file, once per distinct value, as the contract
+ * will read it (trimmed): what `themeProductFields()` judges in one go.
+ *
+ * @returns {Array<{ key: string, value: string }>}
+ */
+export function sheetCells(parsed) {
+  const seen = new Set();
+  const cells = [];
+  for (const column of parsed.columns) {
+    const key = FIELD_COLUMN.exec(column)?.[1];
+    if (!key) continue;
+    for (const row of parsed.rows) {
+      const value = (row.cells[column] ?? '').trim();
+      const id = `${key}\u0000${value}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      cells.push({ key, value });
+    }
+  }
+  return cells;
+}
+
+/** Whether a file says anything about the technical sheet. */
+export function hasSheetColumns(parsed) {
+  return parsed.columns.some((column) => column.startsWith('field.'));
+}
+
 /** The separator inside a multi-value cell. A comma would need quoting in half
  *  the rows of a CSV, which is exactly where a spreadsheet stops cooperating. */
 const LIST_SEPARATOR = '|';
@@ -243,15 +285,24 @@ function splitList(text) {
  * that stops at the first problem turns one pass into twenty.
  *
  * @param {{ columns: string[], rows: Array<{ line: number, cells: Record<string,string> }> }} parsed
- * @param {{ currency: string }} options
+ * @param {{ currency: string, productFields?: { fields: Array<{ key: string }>, judge: Function } }} options
+ *   `productFields`: the theme's sheet and the judge of a cell (themeFields.mjs);
+ *   a file with `field.` columns and no sheet has only unknown columns.
  * @returns {{ products: object[], issues: object[] }}
  */
-export function buildCatalogue(parsed, { currency }) {
+export function buildCatalogue(parsed, { currency, productFields = NO_SHEET }) {
   const issues = [];
 
-  const unknown = parsed.columns.filter((name) => !COLUMN_NAMES.includes(name));
+  const declaredKeys = productFields.fields.map((field) => field.key);
+  const sheetColumns = parsed.columns.filter((name) => declaredKeys.includes(FIELD_COLUMN.exec(name)?.[1]));
+  const unknown = parsed.columns.filter((name) => !COLUMN_NAMES.includes(name) && !sheetColumns.includes(name));
   for (const name of unknown) {
-    issues.push(issue(1, name, `colonne inconnue « ${name} ».`, `Colonnes du contrat : ${COLUMN_NAMES.join(', ')}.`));
+    const hint = !name.startsWith('field.')
+      ? `Colonnes du contrat : ${COLUMN_NAMES.join(', ')}.`
+      : declaredKeys.length > 0
+        ? `Champs de la fiche technique du thème : ${declaredKeys.map((key) => `field.${key}`).join(', ')}.`
+        : 'Le thème de la boutique ne déclare pas de fiche technique (productFields.ts).';
+    issues.push(issue(1, name, `colonne inconnue « ${name} ».`, hint));
   }
   for (const column of COLUMNS) {
     if (column.required && !parsed.columns.includes(column.name)) {
@@ -330,7 +381,7 @@ export function buildCatalogue(parsed, { currency }) {
     // product disagreeing on its name, its categories or its images, where the
     // importer would otherwise pick whichever row it happened to read last.
     let conflicted = false;
-    for (const name of PRODUCT_SCOPED) {
+    for (const name of [...PRODUCT_SCOPED, ...sheetColumns]) {
       const value = cell(name);
       if (!value) continue;
       if (group.product[name] === undefined) {
@@ -456,6 +507,21 @@ export function buildCatalogue(parsed, { currency }) {
       ));
     }
 
+    // The sheet, column by column, with the rule of the tags: an absent column
+    // says nothing, so the store's value stays; an empty cell removes it
+    // (null). Each value judged by the admin's own rule (themeFields.mjs).
+    let fields;
+    if (sheetColumns.length > 0) {
+      fields = {};
+      for (const column of sheetColumns) {
+        const key = FIELD_COLUMN.exec(column)[1];
+        const field = productFields.fields.find((candidate) => candidate.key === key);
+        const judged = productFields.judge(field, value(column));
+        if (judged.error) issues.push(issue(at(column), column, judged.error));
+        else fields[key] = judged.value === '' ? null : judged.value;
+      }
+    }
+
     const images = splitList(value('images')).map((path) => ({ path, line: at('images') }));
     if (new Set(images.map((image) => image.path)).size !== images.length) {
       issues.push(issue(at('images'), 'images', `« ${group.key} » répète une image.`));
@@ -485,6 +551,7 @@ export function buildCatalogue(parsed, { currency }) {
       categories,
       ...(tags !== undefined ? { tags: tags.length > 0 ? tags.join(',') : null } : {}),
       ...seo,
+      ...(fields !== undefined ? { fields } : {}),
       images,
       // With variants the product row is not the sellable unit: its price is
       // what a card shows ("from"), so it is the cheapest variant, and its stock

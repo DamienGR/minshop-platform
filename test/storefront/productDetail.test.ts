@@ -103,6 +103,7 @@ const detail = (overrides: Partial<ProductDetailModel> = {}): ProductDetailModel
   backHref: '/',
   error: null,
   texts: {},
+  fields: {},
   ...overrides,
 });
 

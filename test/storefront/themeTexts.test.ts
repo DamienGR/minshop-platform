@@ -83,6 +83,7 @@ const detail = (texts: Record<string, ThemeText>): ProductDetailModel => ({
   backHref: '/',
   error: null,
   texts,
+  fields: {},
 });
 
 const purchase: ProductPurchaseModel = {

@@ -239,6 +239,8 @@ src/
     pageModels/  declaration (a theme's page models: rules; pure) · zones (stored, form, resolution; pure)
                active (the theme's pageModels.ts + pages/*.astro) · PageZoneFields (the editor's zones)
     titleMarks/  marks (a theme's title codes: rules, plainTitle; pure) · active (the theme's titles.ts)
+    productFields/  fields (a theme's technical-sheet fields: rules, stored JSON, form, resolution; pure)
+               active (the theme's productFields.ts) · ProductFieldsSection (the product form's; ADR 0038)
     adminGuide/  guide (chapters → HTML, anchors, order; pure) · content (the build's chapters) · GuidePanel
                chapters/<section>.md (the core's; a shop's own in client/guide/*.md)
     adminShell/  footer (core version, support link)
@@ -434,6 +436,13 @@ today's config.
   `ProductDetail.astro` reads `model.texts[key]` — one record, read by
   middleware in its batch (ticket #225). A wording that belongs to every shop
   is a catalog key instead (`messages.ts`).
+- **A line of a product's technical sheet** (allergens, dimensions, grapes):
+  nothing in the core — the theme declares it in its own
+  `src/themes/<id>/productFields.ts` and draws `model.fields[key]` in
+  `ProductDetail.astro` (ADR 0038, `CUSTOMIZING.md`); the product form's
+  « Fiche technique » and the catalogue's `field.<key>` column follow.
+  `test/storefront/productFields.test.ts` holds every theme to the contract;
+  `atelier` carries the witness.
 - **A page model** (a page whose layout the theme imposes): nothing in the
   core — the theme declares it in its own `src/themes/<id>/pageModels.ts` and
   draws it in `pages/<key>.astro` (ADR 0031, `CUSTOMIZING.md`); the page

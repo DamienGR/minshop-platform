@@ -77,6 +77,8 @@ export const fr = {
   'product.share': 'Partager',
   'product.share.copied': 'Lien copié',
   'product.details': 'Détails',
+  // The heading over a theme's technical sheet (ticket #309).
+  'product.fields': 'Caractéristiques',
   'product.related': 'Vous aimerez aussi',
   'product.backToShop': 'Retour à la boutique',
   'product.gallery': 'Images du produit',

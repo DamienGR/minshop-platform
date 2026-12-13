@@ -4774,3 +4774,42 @@ la commande payée avec le code ; `test/browser/admin-discount-note.spec.mjs` :
 la bulle sous son « i », au survol, au focus et au toucher, dans la page sur
 un téléphone, sous son « i » quand le tableau a défilé de côté, et Échap.
 Livré dans le socle v0.15.0.
+
+### 13.46 La fiche technique, aux champs déclarés par le thème (ticket #309)
+
+Premier manque relevé par l'étude de la librairie de thèmes par catégorie
+(ticket de suivi #322, 2026-12-13) : allergènes, cépages, liste INCI,
+dimensions, ISBN, âge conseillé… que la description seule ne permet pas de
+mettre en tableau. Décisions du ticket prises comme il les proposait : par
+produit d'abord (pas par variante), rien sur la carte, rien dans le JSON-LD,
+pas de filtre. ADR 0038, proposé dans la même PR.
+
+- un thème déclare ses champs dans un `productFields.ts` facultatif (clé,
+  libellé, aide, `text` ou `markdown`, longueur), lu par le glob `#theme`
+  (`features/productFields/active.ts`) ; trente au plus ;
+- migration 0071 : `products.fields`, un objet JSON aux clés triées, NULL pour
+  aucune fiche, et un déclencheur qui avance la date de la page (0067) quand
+  la fiche change ;
+- la fiche produit de l'admin a une section « Fiche technique », un champ par
+  clé, absente sans déclaration ; une valeur trop longue ou une image dans un
+  champ Markdown refuse l'enregistrement ; une clé que le thème ne déclare
+  plus est gardée ;
+- `ProductDetailModel.fields` : chaque clé déclarée, `{ text, html }`, vide
+  quand rien n'est écrit ; le Markdown sans HTML (invariant 11) ;
+- le catalogue CSV a une colonne `field.<clé>` par champ, avec la règle des
+  étiquettes ; `shopctl catalog` lit la déclaration du thème actif et juge
+  chaque cellule par le module du socle, dans un Node enfant
+  (`catalog/themeFields.mjs`) ; `imports/README.md` décrit la famille de
+  colonnes ;
+- `atelier` porte le témoin (dimensions, matières), dessiné en tableau sous
+  la description, rien pour un produit sans fiche ; les trois autres thèmes
+  livrés n'en déclarent pas et ne changent pas ;
+- le guide (Produits) dit où remplir la fiche et rappelle les mentions
+  obligatoires (allergènes, avertissements d'un jouet).
+
+Tenu par `src/features/productFields/fields.test.ts`,
+`test/storefront/productFields.test.ts`,
+`test/storefront/productDetailLoader.test.ts` et
+`test/scripts/catalog.test.mjs` (colonnes, import réel contre les migrations,
+réimport sans écriture, écriture de l'objet identique des deux côtés,
+déclaration lue par le Node enfant).

@@ -19,12 +19,15 @@ import { resolveUnitWeight } from '../shipping/weight';
 import type { ShippingConfig } from '../shipping/calculator';
 import { breadcrumbList, jsonLdText, productStructuredData, productTrail } from '../seo/structuredData';
 import { t } from '../i18n';
+import { resolveProductFields } from '../productFields/fields';
+import { activeProductFields } from '../productFields/active';
 import type {
   ProductDetailModel,
   ProductPurchaseModel,
   ProductSeoModel,
   StorefrontGalleryImage,
   StorefrontImage,
+  ThemeProductField,
   ThemeText,
 } from './models';
 
@@ -79,6 +82,9 @@ export interface ProductDetailOptions {
    *  shell (`requestThemeTexts()`, ticket #225): the page reads none of its
    *  own. `{}` when the theme declares none. */
   texts?: Record<string, ThemeText>;
+  /** The technical-sheet fields to resolve (ticket #309): the active theme's
+   *  unless a test passes its own. */
+  productFields?: readonly ThemeProductField[];
 }
 
 function heroImage(
@@ -296,6 +302,9 @@ export async function loadProductDetail(
       backHref,
       error: options.searchParams.get('error'),
       texts: options.texts ?? {},
+      fields: resolveProductFields(options.productFields ?? activeProductFields, product.fields, {
+        baseUrl: options.imageBaseUrl,
+      }),
     },
     purchase: {
       productId: requirePublicId(product.public_id, product.id, 'product'),
