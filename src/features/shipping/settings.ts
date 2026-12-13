@@ -27,6 +27,7 @@ import {
   normalizeShippingInstructions,
   shippingInstructionsProblem,
 } from './instructions.ts';
+import { POSTAL_CODES_MAX, parsePostalCodeList, postalCodesText, validPostalCodes } from './postalCodes.ts';
 import { toMinorUnits } from '../../money.ts';
 import { currencyDecimals } from '../../money.ts';
 import { t } from '../i18n/index.ts';
@@ -36,11 +37,12 @@ export const SHIPPING_CONFIG_KEY = 'shipping_config';
 /** 1 = flat rates only. 2 adds pricing modes and the package-weight allowance.
  *  3 adds the pickup pricing mode. 4 adds the relay mode (ADR 0020). 5 adds a
  *  rate's own free-over threshold (ticket #220). 6 adds a rate's instructions
- *  for the buyer (ticket #237). Bumped so a rollback fails CLOSED on a document
- *  it cannot fully understand instead of silently dropping rates — or charging
- *  for one the merchant offered, or selling a pickup without saying where. The
- *  newest this core reads. */
-export const SHIPPING_SCHEMA_VERSION = 6;
+ *  for the buyer (ticket #237). 7 adds a rate's postal codes (ticket #317).
+ *  Bumped so a rollback fails CLOSED on a document it cannot fully understand
+ *  instead of silently dropping rates — or charging for one the merchant
+ *  offered, or selling a pickup without saying where, or a local delivery to
+ *  the whole country. The newest this core reads. */
+export const SHIPPING_SCHEMA_VERSION = 7;
 
 /**
  * The version a save writes: the lowest that holds the document, from 4 up.
@@ -49,9 +51,12 @@ export const SHIPPING_SCHEMA_VERSION = 6;
  * a document that offers a rate is closed to it, which is the point of 5. In
  * the same way, only a rate's instructions close a document to a core that
  * stops at 5 (socle v0.9.2 and before), which would sell the rate without them.
+ * And only a rate's postal codes close it to a core that stops at 6 (socle
+ * v0.17.0 and before), which would offer the rate to every address of its zone.
  */
 export function shippingSchemaFor(config: Pick<RuntimeShippingConfig, 'zones'>): number {
   const rates = config.zones.flatMap((zone) => zone.rates);
+  if (rates.some((rate) => (rate.postalCodes?.length ?? 0) > 0)) return 7;
   if (rates.some((rate) => Boolean(rate.instructions))) return 6;
   return rates.some((rate) => rate.freeOverCents != null) ? 5 : 4;
 }
@@ -72,6 +77,8 @@ export const SHIPPING_LIMITS = {
   rateLabel: 60,
   /** A rate's instructions, in characters (features/shipping/instructions.ts). */
   instructions: SHIPPING_INSTRUCTIONS_MAX,
+  /** A rate's postal codes or prefixes (features/shipping/postalCodes.ts). */
+  postalCodes: POSTAL_CODES_MAX,
   json: 64 * 1024,
   amountMinorUnits: 999_999_999,
 } as const;
@@ -84,6 +91,9 @@ export interface RuntimeShippingRate {
   /** What the buyer reads under the rate and on the order (schema 6),
    *  Markdown. Written only when set. */
   instructions?: string | null;
+  /** The codes or prefixes a home rate serves (schema 7). Written only when
+   *  some are set. */
+  postalCodes?: string[] | null;
 }
 
 export interface RuntimeShippingZone {
@@ -126,7 +136,8 @@ export interface ShippingValidationError {
     | 'bands'
     | 'upTo'
     | 'offer'
-    | 'instructions';
+    | 'instructions'
+    | 'postalCodes';
   message: string;
 }
 
@@ -403,6 +414,27 @@ export function validateShippingDocument(doc: RuntimeShippingConfig): ShippingVa
         }
       }
 
+      const postalCodes = rate?.postalCodes;
+      if (postalCodes != null && !(Array.isArray(postalCodes) && postalCodes.length === 0)) {
+        if (!validPostalCodes(postalCodes)) {
+          errors.push({
+            zoneIndex,
+            rateIndex,
+            field: 'postalCodes',
+            message: t('admin.shipping.error.postalCodes', { max: SHIPPING_LIMITS.postalCodes }),
+          });
+        } else if (rate?.pricing?.type === 'pickup' || rate?.pricing?.type === 'relay') {
+          // A pickup delivers nothing, and a relay rate's point is not the
+          // address: only a home delivery is limited to where it goes.
+          errors.push({
+            zoneIndex,
+            rateIndex,
+            field: 'postalCodes',
+            message: t('admin.shipping.error.postalCodesMode'),
+          });
+        }
+      }
+
       let pricing: RatePricing | undefined = rate?.pricing;
       if (pricing?.type === 'relay') {
         if (typeof pricing.offer !== 'string' || !RELAY_OFFER_CODE.test(pricing.offer)) {
@@ -521,6 +553,12 @@ export function parseRuntimeShippingConfig(
         if (instructions != null && (doc.schema < 6 || typeof instructions !== 'string')) {
           return { status: 'invalid', raw, error: t('admin.shipping.stored.rate') };
         }
+        // Postal codes are version 7's: a rate limited to some codes, read by a
+        // core that ignored them, would be offered to the whole zone.
+        const postalCodes = (rate as RuntimeShippingRate).postalCodes;
+        if (postalCodes != null && (doc.schema < 7 || !Array.isArray(postalCodes))) {
+          return { status: 'invalid', raw, error: t('admin.shipping.stored.rate') };
+        }
       }
     }
   } else if (typeof doc.enabled !== 'boolean') {
@@ -550,6 +588,9 @@ export function parseRuntimeShippingConfig(
             typeof rate?.freeOverCents === 'number' && { freeOverCents: rate.freeOverCents }),
           ...((doc.schema as number) >= 6 &&
             typeof rate?.instructions === 'string' && { instructions: rate.instructions }),
+          // Kept as stored, for the validator below to judge each code.
+          ...((doc.schema as number) >= 7 &&
+            Array.isArray(rate?.postalCodes) && { postalCodes: rate.postalCodes }),
         };
       }),
       freeOverCents: typeof zone?.freeOverCents === 'number' ? zone.freeOverCents : null,
@@ -599,6 +640,7 @@ export function validateBuildTimeShipping(cfg: ShippingConfig): string | null {
               pricing: rate.pricing,
               ...(rate.freeOverCents != null && { freeOverCents: rate.freeOverCents }),
               ...(rate.instructions != null && { instructions: rate.instructions }),
+              ...(rate.postalCodes != null && { postalCodes: [...rate.postalCodes] }),
             }
           : { label: rate.label, pricing: { type: 'flat' as const, amountCents: rate.amountCents } },
       ),
@@ -813,6 +855,9 @@ export interface ShippingFormRate {
   freeOverValue: string;
   /** « Instructions pour l'acheteur » (ticket #237), as typed; blank = none. */
   instructionsValue: string;
+  /** « Codes postaux desservis » (ticket #317), as typed; blank = the whole
+   *  zone. Only on a home rate, flat or by weight. */
+  postalCodesValue: string;
 }
 
 /** Whether a form rate is priced by weight bands, a relay rate's own included. */
@@ -874,6 +919,7 @@ function rateToForm(
     amountValue: price.type !== 'weight' ? amountToValue(price.amountCents, currency) : '',
     freeOverValue: rate.freeOverCents == null ? '' : amountToValue(rate.freeOverCents, currency),
     instructionsValue: rate.instructions ?? '',
+    postalCodesValue: postalCodesText(rate.postalCodes),
     bands:
       price.type === 'weight'
         ? price.bands.map((band) => ({
@@ -1109,6 +1155,23 @@ export function parseShippingForm(
       const instructionsValue = String(form.get(`${ratePrefix}[instructions]`) ?? '');
       const instructions = normalizeShippingInstructions(instructionsValue);
 
+      // A pickup or relay rate shows no « Codes postaux »: a value left from
+      // another mode goes, as « Offert dès » does from a pickup.
+      const postalCodesValue = mode === 'flat' || mode === 'weight' ? str(form, `${ratePrefix}[postal_codes]`) : '';
+      const postal = parsePostalCodeList(postalCodesValue);
+      if ('error' in postal) {
+        errors.push({
+          zoneIndex,
+          rateIndex,
+          field: 'postalCodes',
+          message:
+            postal.error === 'count'
+              ? t('admin.shipping.error.postalCodesCount', { max: SHIPPING_LIMITS.postalCodes })
+              : t('admin.shipping.error.postalCode', { code: postal.code ?? '' }),
+        });
+      }
+      const postalCodes = 'codes' in postal ? postal.codes : [];
+
       rates.push({
         token: rateToken,
         label,
@@ -1119,6 +1182,7 @@ export function parseShippingForm(
         bands,
         freeOverValue,
         instructionsValue,
+        postalCodesValue,
       });
       const price = byWeight
         ? ({ type: 'weight', bands: documentBands } as const)
@@ -1133,6 +1197,7 @@ export function parseShippingForm(
               : price,
         ...(rateFreeOverCents != null && { freeOverCents: rateFreeOverCents }),
         ...(instructions && { instructions }),
+        ...(postalCodes.length > 0 && { postalCodes }),
       });
     });
 

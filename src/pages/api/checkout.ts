@@ -20,7 +20,8 @@ import {
   claimOrderIdentity,
   deleteGuestAccessIfUnsettled,
 } from '../../features/orders/guestAccess.ts';
-import { lineUnitPriceCents } from '../../features/cart/key';
+import { chargedUnitPriceCents } from '../../features/cart/key';
+import { saleContext } from '../../features/products/saleContext';
 import { productImageUrl } from '../../features/products/image';
 import { applySubmittedQuantities, readCart, resolveCart, writeCart } from '../../features/cart/cart';
 import {
@@ -40,6 +41,7 @@ import {
   createConfigRatesCalculator,
   deliveryMethodOf,
   zoneHasInstructions,
+  zoneHasLocalRates,
   zoneOffersRelay,
   type ShippingOption,
 } from '../../features/shipping/calculator';
@@ -193,6 +195,9 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
 
   const form = await request.formData();
   const origin = url.origin;
+  // Read first: the shop's calendar day prices the lines (ticket #316).
+  const settings = await getStoreSettings(env.DB);
+  const { today } = saleContext(settings);
 
   let lines: LineDraft[] = [];
   // Buy now's personalisation, carried on to /checkout when a rail goes there.
@@ -252,7 +257,7 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
           product.name +
           (variant ? ` — ${variant.label}` : '') +
           (extras.length ? ` (${extras.map((e) => e.label).join(', ')})` : ''),
-        unitPriceCents: lineUnitPriceCents(product.price_cents, variant, extras),
+        unitPriceCents: chargedUnitPriceCents(product, variant, extras, today),
         availableStock: variant ? variant.stock : product.stock,
         variantId: variant?.id ?? null,
         customization: custom.entries,
@@ -266,7 +271,7 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
     // too, so the address step and a canceled payment see the same cart.
     const cart = readCart(cookies);
     if (applySubmittedQuantities(cart, form)) writeCart(cookies, cart, url.protocol === 'https:');
-    const { lines: cartLines } = await resolveCart(env.DB, cart);
+    const { lines: cartLines } = await resolveCart(env.DB, cart, today);
     lines = cartLines.map((l) => ({
       product: l.product,
       qty: l.qty,
@@ -300,7 +305,6 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
   // this guards a crafted POST). Otherwise resolve to a usable method (demo always).
   const requestedRaw = String(form.get('method') ?? '').trim();
   const requested = requestedRaw as PaymentMethod;
-  const settings = await getStoreSettings(env.DB);
   if (
     requestedRaw &&
     requestedRaw !== 'demo' &&
@@ -364,6 +368,8 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
   // alone (ADR 0020; Damien, 2026-10-30). The cart's destination picks the zone.
   // The same goes for a zone with a rate whose instructions the buyer must read
   // before paying (ticket #237): Stripe's page shows a rate's name, nothing under it.
+  // And for a zone with a rate limited to postal codes (ticket #317): Stripe's
+  // list is fixed before the address is known, /checkout quotes the address's code.
   const cartCountry =
     String(form.get('country') ?? '').trim().toUpperCase() || allowedCountries(effectiveShipping)[0] || '*';
   const cardThroughCheckout =
@@ -371,7 +377,8 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
     ((cfg.features.relayPoints &&
       boxtalConfigured(settings.configuredSecrets, vaultReady()) &&
       zoneOffersRelay(effectiveShipping, cartCountry)) ||
-      zoneHasInstructions(effectiveShipping, cartCountry));
+      zoneHasInstructions(effectiveShipping, cartCountry) ||
+      zoneHasLocalRates(effectiveShipping, cartCountry));
   // A basket that ships nothing goes there too while the shop issues invoices
   // (ADR 0036), on the rails whose own page asks no billing address: /checkout
   // asks it, and places the order from that step. Stripe's page asks its own,
@@ -874,7 +881,7 @@ async function handleJsonCheckout(request: Request, url: URL): Promise<Response>
         product.name +
         (variant ? ` — ${variant.label}` : '') +
         (extras.length ? ` (${extras.map((e) => e.label).join(', ')})` : ''),
-      unitPriceCents: lineUnitPriceCents(product.price_cents, variant, extras),
+      unitPriceCents: chargedUnitPriceCents(product, variant, extras, saleContext(jsonSettings).today),
       availableStock,
       variantId: variant?.id ?? null,
       variant,
@@ -917,16 +924,19 @@ async function handleJsonCheckout(request: Request, url: URL): Promise<Response>
   // Weight comes from the D1 rows resolved above; a request body never supplies it.
   const shipment = shipmentWeightFor(lines);
   const shippingOn = effectiveShipping.enabled && shipment.shippingRequired;
-  const quoteFor = (country: string) =>
+  // Stripe's hosted quote has no address yet, so a rate limited to postal
+  // codes stays out of it (ticket #317); an in-app rail quotes its ship_to's.
+  const quoteFor = (country: string, postalCode?: string) =>
     shipCalc.quoteFor({
       subtotalCents,
       country,
       itemWeightGrams: shipment.itemWeightGrams,
       missingWeight: shipment.missingWeight,
+      ...(postalCode && { postalCode }),
     });
   /** 422 with a reason an agent can act on, from the same quote the browser uses. */
   const productByRowId = new Map(lines.map((l) => [l.product.id, l.product]));
-  const shippingProblem = (country: string, quote: ReturnType<typeof quoteFor>) => {
+  const shippingProblem = (country: string, quote: ReturnType<typeof quoteFor>, postalCode?: string) => {
     if (quote.omitted.some((o) => o.reason === 'missing_weight')) {
       console.error(
         JSON.stringify({
@@ -958,6 +968,12 @@ async function handleJsonCheckout(request: Request, url: URL): Promise<Response>
           reason: 'overweight',
           shipment_weight_grams: quote.shipmentWeightGrams,
         },
+        422,
+      );
+    }
+    if (postalCode && quote.omitted.some((o) => o.reason === 'postal_code')) {
+      return cjson(
+        { error: `This store does not deliver to postal code ${postalCode} in ${country.toUpperCase()}.`, reason: 'postal_code' },
         422,
       );
     }
@@ -1047,9 +1063,9 @@ async function handleJsonCheckout(request: Request, url: URL): Promise<Response>
         400,
       );
     }
-    inAppQuote = quoteFor(shipTo.country);
+    inAppQuote = quoteFor(shipTo.country, shipTo.postal);
     const shipOptions = inAppQuote.options;
-    if (shipOptions.length === 0) return shippingProblem(shipTo.country, inAppQuote);
+    if (shipOptions.length === 0) return shippingProblem(shipTo.country, inAppQuote, shipTo.postal);
     const wantLabel =
       typeof (body as { shipping_label?: unknown }).shipping_label === 'string'
         ? (body as { shipping_label: string }).shipping_label

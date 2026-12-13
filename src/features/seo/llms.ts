@@ -2,6 +2,7 @@ import { plainTitle } from '../titleMarks/marks.ts';
 import { markdownExcerpt } from '../pages/markdown.ts';
 import { parseCardVariants } from '../products/cardVariants.ts';
 import { displayPrice } from '../products/displayPrice.ts';
+import { soldProduct, type ProductSaleColumns, type SaleContext } from '../products/sale.ts';
 import { formatMoney } from '../../money.ts';
 
 /**
@@ -33,13 +34,15 @@ export function llmsPageLine(
  * (ticket #280), then the start of its description, cut on a word.
  *
  * An AI that reads this file copies the price it finds, so it is the page's,
- * never the base price a product with variants is not sold at. The row comes
+ * never the base price a product with variants is not sold at, nor the
+ * regular price of one on sale (ticket #316): the price paid today, without
+ * the struck one. The row comes
  * from a listing that read its variants (`card_variants`). No availability:
  * the whole-catalogue response is cached under coarse tags, which a sale does
  * not purge (llms.txt.ts says why).
  */
 export function llmsProductLine(
-  product: {
+  product: ProductSaleColumns & {
     name: string;
     slug: string;
     description: string | null;
@@ -48,8 +51,10 @@ export function llmsProductLine(
   },
   origin: string,
   currency: string,
+  sale: SaleContext,
 ): string {
-  const price = displayPrice(product, parseCardVariants(product.card_variants));
+  const sold = soldProduct(product, parseCardVariants(product.card_variants), null, sale);
+  const price = displayPrice(sold.product, sold.variants);
   const amount = formatMoney(price.cents, currency);
   const desc = product.description ? markdownExcerpt(product.description, LLMS_DESCRIPTION_LENGTH) : '';
   return `- [${llmsLinkText(product.name)}](${origin}/products/${product.slug}): ${price.varies ? 'from ' : ''}${amount}${desc ? ` — ${desc}` : ''}`;

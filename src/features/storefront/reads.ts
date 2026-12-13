@@ -16,6 +16,7 @@ import {
   type ProductImageRow,
 } from '../products/db';
 import { cardVariantsForIdsSql, withCardVariants, type ListedProduct } from '../products/cardVariants';
+import { priceHistoryColumn } from '../products/sale';
 import {
   listExtrasStatement,
   listVariantsStatement,
@@ -88,6 +89,9 @@ export async function readDocumentRows(
 }
 
 export interface ProductPageRows {
+  /** What the product's reduction is compared with (ticket #316), as the
+   *  cards read it; null while none may be in force. */
+  priceHistory: string | null;
   categories: Category[];
   variants: ProductVariant[];
   extras: ProductExtra[];
@@ -108,7 +112,8 @@ export async function readProductPageRows(
   productId: number,
   relatedLimit: number,
 ): Promise<ProductPageRows> {
-  const [categories, variants, extras, customFields, images, related, tree] = await db.batch([
+  const [history, categories, variants, extras, customFields, images, related, tree] = await db.batch([
+    db.prepare(`SELECT ${priceHistoryColumn('p')} AS history FROM products p WHERE p.id = ?`).bind(productId),
     categoriesForProductStatement(db, productId),
     listVariantsStatement(db, productId),
     listExtrasStatement(db, productId),
@@ -118,6 +123,7 @@ export async function readProductPageRows(
     listVisibleCategoriesStatement(db),
   ]);
   return {
+    priceHistory: rows<{ history: string | null }>(history)[0]?.history ?? null,
     categories: rows<Category>(categories),
     variants: rows<ProductVariant>(variants),
     extras: rows<ProductExtra>(extras),
@@ -241,6 +247,7 @@ export function categoryPageStatement(
 export interface CardColumns {
   card_variants: string | null;
   card_second_image: string | null;
+  card_price_history: string | null;
 }
 
 /**
@@ -260,7 +267,10 @@ export async function readCardVariants(
     .bind(...ids)
     .all<{ id: number } & CardColumns>();
   return new Map(
-    (results ?? []).map((row) => [row.id, { card_variants: row.card_variants, card_second_image: row.card_second_image }]),
+    (results ?? []).map((row) => [
+      row.id,
+      { card_variants: row.card_variants, card_second_image: row.card_second_image, card_price_history: row.card_price_history },
+    ]),
   );
 }
 

@@ -377,8 +377,9 @@ describe('validateShippingDocument', () => {
     expect(parseRuntimeShippingConfig(serializeRuntimeShippingConfig(doc({ schema: 3 }))).status).toBe('valid');
     expect(parseRuntimeShippingConfig(serializeRuntimeShippingConfig(doc({ schema: 4 }))).status).toBe('valid');
     expect(parseRuntimeShippingConfig(serializeRuntimeShippingConfig(doc({ schema: 5 }))).status).toBe('valid');
-    expect(SHIPPING_SCHEMA_VERSION).toBe(6);
-    expect(parseRuntimeShippingConfig(serializeRuntimeShippingConfig(doc({ schema: 7 }))).status).toBe('invalid');
+    expect(parseRuntimeShippingConfig(serializeRuntimeShippingConfig(doc({ schema: 6 }))).status).toBe('valid');
+    expect(SHIPPING_SCHEMA_VERSION).toBe(7);
+    expect(parseRuntimeShippingConfig(serializeRuntimeShippingConfig(doc({ schema: 8 }))).status).toBe('invalid');
   });
   it('requires at least one band on a weight rate', () => {
     const empty = doc({
@@ -885,5 +886,122 @@ describe('fingerprintRawConfig', () => {
     expect(await fingerprintRawConfig('{ broken')).toBe(a);
     expect(await fingerprintRawConfig('{ broken ')).not.toBe(a);
     expect(a).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe('a rate limited to postal codes (ticket #317)', () => {
+  type Rate = RuntimeShippingConfig['zones'][number]['rates'][number];
+  const local = (postalCodes: unknown, over: Partial<Rate> = {}) =>
+    doc({
+      zones: [
+        {
+          name: 'France',
+          countries: ['FR'],
+          rates: [
+            { label: 'Colissimo', pricing: { type: 'flat', amountCents: 690 } },
+            {
+              label: 'Livraison à Figeac',
+              pricing: { type: 'flat', amountCents: 500 },
+              postalCodes: postalCodes as string[],
+              ...over,
+            },
+          ],
+          freeOverCents: null,
+        },
+      ],
+    });
+  const messages = (d: RuntimeShippingConfig) => validateShippingDocument(d).map((e) => e.message);
+
+  it('is written as version 7, and only then', () => {
+    expect(shippingSchemaFor(local(['46', '12700']))).toBe(7);
+    expect(shippingSchemaFor(local(['46'], { instructions: 'Le mardi.' }))).toBe(7);
+    expect(shippingSchemaFor(local(null))).toBe(4);
+    expect(shippingSchemaFor(local([]))).toBe(4);
+    expect(shippingSchemaFor(local(null, { instructions: 'Le mardi.' }))).toBe(6);
+  });
+
+  it('reads back whole from a version 7 document, and reaches the calculator', () => {
+    const parsed = parseRuntimeShippingConfig(serializeRuntimeShippingConfig(local(['46', '12700'])));
+    expect(parsed.status).toBe('valid');
+    if (parsed.status !== 'valid') return;
+    expect(parsed.config.zones[0]!.rates[1]!.postalCodes).toEqual(['46', '12700']);
+    expect(parsed.config.zones[0]!.rates[0]).not.toHaveProperty('postalCodes');
+    const { config } = effectiveShippingConfig(buildTime, parsed, null);
+    expect(config.zones[0]!.rates[1]).toMatchObject({ postalCodes: ['46', '12700'] });
+  });
+
+  it('is refused in an older document, which a rollback would offer to the whole zone', () => {
+    const older = parseRuntimeShippingConfig(serializeRuntimeShippingConfig({ ...local(['46']), schema: 6 }));
+    expect(older.status).toBe('invalid');
+    if (older.status === 'invalid') expect(older.error).toBe('La configuration de livraison contient un tarif mal formé.');
+    expect(parseRuntimeShippingConfig(serializeRuntimeShippingConfig(local('46'))).status).toBe('invalid');
+    expect(parseRuntimeShippingConfig(serializeRuntimeShippingConfig(local(['46 100']))).status).toBe('invalid');
+  });
+
+  it('stands on a home rate alone, flat or by weight', () => {
+    expect(messages(local(['46']))).toEqual([]);
+    expect(messages(local(['46'], { pricing: { type: 'weight', bands: [{ upToGrams: null, amountCents: 900 }] } }))).toEqual([]);
+    const mode = 'Seule une livraison à domicile se limite à des codes postaux\u202f: un retrait n’envoie rien, et un point relais n’est pas l’adresse.';
+    expect(messages(local(['46'], { pricing: { type: 'pickup', amountCents: 0 } }))).toEqual([mode]);
+    expect(
+      messages(local(['46'], { pricing: { type: 'relay', offer: 'MONR-CpourToi', price: { type: 'flat', amountCents: 390 } } })),
+    ).toEqual([mode]);
+    expect(messages(local(['46!']))).toEqual(['Les codes postaux de ce tarif sont mal formés (100 au plus, chiffres et lettres).']);
+  });
+
+  it('is checked in build-time configuration like in a saved one', () => {
+    const buildTimeLocal: ShippingConfig = {
+      enabled: true,
+      zones: [
+        {
+          countries: ['FR'],
+          rates: [{ label: 'Retrait', pricing: { type: 'pickup', amountCents: 0 }, postalCodes: ['46'] }],
+          freeOverCents: null,
+        },
+      ],
+    };
+    expect(validateBuildTimeShipping(buildTimeLocal)).toMatch(/^Seule une livraison à domicile/);
+  });
+
+  it('round-trips through the editor, normalized, and only on a home rate', () => {
+    expect(documentToForm(local(['46', '12700']), 'eur', 'g', formatWeightValue).zones[0]!.rates.map((r) => r.postalCodesValue)).toEqual([
+      '',
+      '46, 12700',
+    ]);
+    const form = (codes: string, mode = 'flat') =>
+      new TestForm()
+        .set('enabled', '1')
+        .set('revision', '1')
+        .set('zone_order', 'z_a')
+        .set('zone[z_a][name]', 'France')
+        .set('zone[z_a][countries][]', 'FR')
+        .set('zone[z_a][rate_order]', 'r_1')
+        .set('zone[z_a][rate][r_1][label]', 'Livraison à Figeac')
+        .set('zone[z_a][rate][r_1][mode]', mode)
+        .set('zone[z_a][rate][r_1][amount]', '5')
+        .set('zone[z_a][rate][r_1][postal_codes]', codes);
+    const options = { currency: 'eur', unit: 'g' as const };
+
+    const parsed = parseShippingForm(form('46 ; 12700, 46'), options);
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.document.zones[0]!.rates[0]).toMatchObject({ postalCodes: ['46', '12700'] });
+    expect(shippingSchemaFor(parsed.document)).toBe(7);
+
+    // Blank: the whole zone, and the document an older core reads.
+    const blank = parseShippingForm(form('  '), options);
+    expect(blank.document.zones[0]!.rates[0]).not.toHaveProperty('postalCodes');
+    expect(shippingSchemaFor(blank.document)).toBe(4);
+
+    // A pickup shows no field: a value left from another mode goes.
+    const pickup = parseShippingForm(form('46', 'pickup'), options);
+    expect(pickup.errors).toEqual([]);
+    expect(pickup.document.zones[0]!.rates[0]).not.toHaveProperty('postalCodes');
+
+    // Refused text is kept in the field for the merchant to correct.
+    const refused = parseShippingForm(form('46, Figeac!'), options);
+    expect(refused.errors.map((e) => [e.field, e.rateIndex, e.message])).toEqual([
+      ['postalCodes', 0, '«\u202fFigeac!\u202f» n’est pas un code postal\u202f: des chiffres et des lettres, sans espace ni autre signe, les codes séparés par des virgules.'],
+    ]);
+    expect(refused.model.zones[0]!.rates[0]!.postalCodesValue).toBe('46, Figeac!');
   });
 });

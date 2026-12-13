@@ -25,6 +25,12 @@ import {
   rowNetQuantity,
 } from '../../../../features/products/netQuantity';
 import { shippingFor } from '../../../../features/shipping/effective';
+import { formatMoney } from '../../../../money';
+import { displayPrice } from '../../../../features/products/displayPrice';
+import { parsePriceHistory, soldProduct } from '../../../../features/products/sale';
+import { saleStatus } from '../../../../features/products/saleForm';
+import { readPriceHistory } from '../../../../features/products/saleDb';
+import { saleContext } from '../../../../features/products/saleContext';
 import { t } from '../../../../features/i18n';
 
 // The route param is the prod_ public ID; numeric row ids are not accepted.
@@ -72,6 +78,21 @@ const priceStep = 1 / minorUnitsPerMajor(product.currency);
 const major = (cents: number) => toMajorUnits(cents, product.currency);
 const weightUnit = Astro.locals.settings?.weightUnit ?? 'g';
 const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).config);
+// The reduction's preview (ticket #316): what the storefront shows today, by
+// the same rules, from the active variants as the storefront lists them.
+const sale = saleContext(Astro.locals.settings);
+const sold = soldProduct(
+  product,
+  variants.filter((variant) => variant.active === 1),
+  parsePriceHistory(await readPriceHistory(env.DB, product.id)),
+  sale,
+);
+const salePreview = {
+  status: saleStatus(product, sale.today),
+  soldPrice: formatMoney(displayPrice(sold.product, sold.variants).cents, product.currency),
+  compareAtPrice: sold.announcement ? formatMoney(sold.announcement.compareAtCents, product.currency) : null,
+  discountPercent: sold.announcement?.discountPercent ?? null,
+};
 ---
 
 <AdminLayout title={t('admin.products.edit.title', { nom: product.name })} active="products">
@@ -98,6 +119,7 @@ const weightRequired = zonesRequireWeight(shippingFor(Astro.locals.settings).con
     formId="product-form"
     weightUnit={weightUnit}
     weightRequired={weightRequired}
+    salePreview={salePreview}
   />
 
   <section id="gallery" class="mt-12 scroll-mt-20 border-t border-line pt-8">

@@ -1,4 +1,5 @@
 import type { Product } from './db';
+import { priceHistoryColumn } from './sale.ts';
 
 /**
  * The variants a product card shows — a swatch per fabric, "5 tissus", the
@@ -39,8 +40,14 @@ export interface CardVariantRow {
 
 /** A product row as the storefront lists it: the row and, as JSON, its active
  *  variants. NULL from a query that did not ask for them. `card_second_image`
- *  is the second photo of its gallery (ticket #319), absent or NULL likewise. */
-export type ListedProduct = Product & { card_variants: string | null; card_second_image?: string | null };
+ *  is the second photo of its gallery (ticket #319), absent or NULL likewise.
+ *  `card_price_history` is what its reduction's reference is read from
+ *  (ticket #316), set only while a reduction may be in force. */
+export type ListedProduct = Product & {
+  card_variants: string | null;
+  card_second_image?: string | null;
+  card_price_history?: string | null;
+};
 
 /**
  * Each row's active variants, as a JSON array of arrays. The image join is
@@ -72,6 +79,12 @@ const CARD_SECOND_IMAGE_COLUMN = `(
 )`;
 
 /**
+ * What a row's reduction is compared with (ticket #316): its prices and past
+ * reductions, as JSON, only while a reduction may be in force. A row without
+ * one costs nothing more than the CASE that says so.
+ */
+const CARD_PRICE_HISTORY_COLUMN = priceHistoryColumn('page');
+/**
  * A product listing, each row carrying its active variants and the second
  * photo of its gallery.
  *
@@ -84,7 +97,8 @@ const CARD_SECOND_IMAGE_COLUMN = `(
  */
 export function withCardVariants(listing: string, order?: string): string {
   return `SELECT page.*, ${CARD_VARIANTS_COLUMN} AS card_variants,
-    ${CARD_SECOND_IMAGE_COLUMN} AS card_second_image FROM (${listing}) AS page${
+    ${CARD_SECOND_IMAGE_COLUMN} AS card_second_image,
+    ${CARD_PRICE_HISTORY_COLUMN} AS card_price_history FROM (${listing}) AS page${
     order ? ` ORDER BY ${order}` : ''
   }`;
 }
@@ -92,14 +106,16 @@ export function withCardVariants(listing: string, order?: string): string {
 /**
  * The same columns for rows that arrived without them — search results, whose
  * providers each write their own query. One statement for the whole page,
- * binding the ids once: `SELECT id, card_variants, card_second_image` for
+ * binding the ids once: `SELECT id, card_variants, card_second_image,
+ * card_price_history` for
  * `count` ids.
  */
 export function cardVariantsForIdsSql(count: number): string {
   const placeholders = Array.from({ length: count }, () => '?').join(', ');
   return `SELECT page.id AS id, ${CARD_VARIANTS_COLUMN} AS card_variants,
-    ${CARD_SECOND_IMAGE_COLUMN} AS card_second_image
-    FROM (SELECT id FROM products WHERE id IN (${placeholders})) AS page`;
+    ${CARD_SECOND_IMAGE_COLUMN} AS card_second_image,
+    ${CARD_PRICE_HISTORY_COLUMN} AS card_price_history
+    FROM (SELECT id, sale_percent, sale_starts_on, sale_ends_on FROM products WHERE id IN (${placeholders})) AS page`;
 }
 
 /** The second photo back from its column: tolerant, as the variants are — a

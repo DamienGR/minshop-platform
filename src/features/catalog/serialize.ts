@@ -4,6 +4,7 @@ import type { ProductCustomField } from '../products/customization';
 import { productImageUrl } from '../products/image';
 import { toMajorUnits } from '../../money';
 import { displayPrice } from '../products/displayPrice';
+import { activeSalePercent, salePriceCents } from '../products/sale';
 
 /** A purchasable variant in catalog form (price in both major + minor units). */
 export interface CatalogVariant {
@@ -93,7 +94,11 @@ export function toCatalogProduct(
   p: Product,
   categoryNames: string[],
   origin: string,
-  options?: {
+  options: {
+    /** Today in the shop's calendar (ticket #316): every price is the one
+     *  paid that day, a reduction in force taken off. No struck price: an
+     *  agent that copies a figure copies the one the checkout charges. */
+    today: string;
     variants?: ProductVariant[];
     /** A listing's active variants (`card_variants`), for the price and the
      *  availability, when the full variants are not embedded. */
@@ -103,13 +108,18 @@ export function toCatalogProduct(
     imageBaseUrl?: string;
   },
 ): CatalogProduct {
-  const variants = options?.variants;
-  const extras = options?.extras;
+  const percent = activeSalePercent(p, options.today);
+  const sold = <T extends { price_cents: number }>(row: T): T => ({
+    ...row,
+    price_cents: salePriceCents(row.price_cents, percent),
+  });
+  const variants = options.variants?.map(sold);
+  const extras = options.extras;
   // The variants the price and availability come from: the embedded ones, else
   // the listing's. A product read without either has none as far as we know.
-  const known = variants ?? options?.listedVariants ?? [];
+  const known = variants ?? options.listedVariants?.map(sold) ?? [];
   const hasVariants = known.length > 0;
-  const price = displayPrice(p, known);
+  const price = displayPrice(sold(p), known);
 
   const out: CatalogProduct = {
     id: requirePublicId(p.public_id, p.id, 'product'),
@@ -122,7 +132,7 @@ export function toCatalogProduct(
     in_stock: hasVariants ? known.some((v) => v.stock > 0) : p.stock > 0,
     variant_label: p.variant_label,
     categories: categoryNames,
-    image: new URL(productImageUrl(p.image_key, options?.imageBaseUrl ?? ''), origin).href,
+    image: new URL(productImageUrl(p.image_key, options.imageBaseUrl ?? ''), origin).href,
     url: new URL(`/products/${p.slug}`, origin).href,
   };
 
@@ -142,7 +152,7 @@ export function toCatalogProduct(
       price_delta: money(e.price_delta_cents, p.currency),
     }));
   }
-  if (options?.customFields) {
+  if (options.customFields) {
     // A field that goes with an extra the product no longer offers is never
     // asked (customization.ts): it is not described either.
     out.customization_fields = options.customFields

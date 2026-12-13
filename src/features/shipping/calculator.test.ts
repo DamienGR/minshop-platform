@@ -10,6 +10,7 @@ import {
   normalizeRate,
   zoneOffersRelay,
   zoneHasInstructions,
+  zoneHasLocalRates,
   deliveryMethodOf,
   parseDeliveryMethod,
   FREE_SHIPPING_LABEL,
@@ -707,5 +708,93 @@ describe('allowedCountries', () => {
   it('reports a catch-all zone so providers can expand it', () => {
     expect(hasCatchAllZone(cfg)).toBe(true);
     expect(hasCatchAllZone(weightCfg)).toBe(false);
+  });
+});
+
+describe('a rate limited to postal codes (ticket #317)', () => {
+  const local: ShippingConfig = {
+    enabled: true,
+    zones: [
+      {
+        countries: ['FR'],
+        rates: [
+          { label: 'Colissimo', pricing: { type: 'flat', amountCents: 690 } },
+          { label: 'Livraison à Figeac', pricing: { type: 'flat', amountCents: 500 }, postalCodes: ['46', '12700'] },
+          {
+            label: 'Tournée lourde',
+            pricing: { type: 'weight', bands: [{ upToGrams: 5000, amountCents: 900 }] },
+            postalCodes: ['46'],
+          },
+        ],
+        freeOverCents: 8000,
+      },
+      {
+        countries: ['BE'],
+        rates: [{ label: 'Bruxelles', pricing: { type: 'flat', amountCents: 400 }, postalCodes: ['1000'] }],
+        freeOverCents: 8000,
+      },
+    ],
+  };
+  const quote = (postalCode: string | undefined, over: { subtotalCents?: number; country?: string; itemWeightGrams?: number | null } = {}) =>
+    quoteShipping(local, {
+      subtotalCents: over.subtotalCents ?? 3000,
+      country: over.country ?? 'FR',
+      itemWeightGrams: over.itemWeightGrams === undefined ? 1000 : over.itemWeightGrams,
+      ...(postalCode !== undefined && { postalCode }),
+    });
+  const labels = (q: { options: { label: string }[] }) => q.options.map((o) => o.label);
+
+  it('is quoted to an address in a listed code, and priced as any other', () => {
+    expect(quote('46100').options).toEqual([
+      { label: 'Colissimo', amountCents: 690 },
+      { label: 'Livraison à Figeac', amountCents: 500 },
+      { label: 'Tournée lourde', amountCents: 900 },
+    ]);
+    expect(labels(quote('12700'))).toEqual(['Colissimo', 'Livraison à Figeac']);
+  });
+
+  it('is left out elsewhere in the zone, and said so', () => {
+    const toulouse = quote('31000');
+    expect(labels(toulouse)).toEqual(['Colissimo']);
+    expect(toulouse.omitted).toEqual([
+      { label: 'Livraison à Figeac', reason: 'postal_code' },
+      { label: 'Tournée lourde', reason: 'postal_code' },
+    ]);
+  });
+
+  it('is never quoted without an address: the cart, Stripe’s fixed list', () => {
+    expect(labels(quote(undefined))).toEqual(['Colissimo']);
+    expect(labels(quote(''))).toEqual(['Colissimo']);
+  });
+
+  it('keeps the other reasons a rate drops out', () => {
+    expect(quote('46100', { itemWeightGrams: null }).omitted).toEqual([{ label: 'Tournée lourde', reason: 'missing_weight' }]);
+    expect(quote('46100', { itemWeightGrams: 6000 }).omitted).toEqual([{ label: 'Tournée lourde', reason: 'overweight' }]);
+  });
+
+  it('opens the zone’s free shipping only where it delivers', () => {
+    expect(labels(quote('1000', { country: 'BE', subtotalCents: 9000 }))).toEqual([FREE_SHIPPING_LABEL, 'Bruxelles']);
+    const liege = quote('4000', { country: 'BE', subtotalCents: 9000 });
+    expect(liege.options).toEqual([]);
+    expect(liege.omitted).toEqual([{ label: 'Bruxelles', reason: 'postal_code' }]);
+  });
+
+  it('behaves as before on a rate without codes, or with an empty list', () => {
+    const empty: ShippingConfig = {
+      enabled: true,
+      zones: [{ countries: ['FR'], rates: [{ label: 'Colissimo', pricing: { type: 'flat', amountCents: 690 }, postalCodes: [] }], freeOverCents: null }],
+    };
+    expect(quoteShipping(empty, { subtotalCents: 3000, country: 'FR', itemWeightGrams: null }).options).toEqual([
+      { label: 'Colissimo', amountCents: 690 },
+    ]);
+    expect(zoneHasLocalRates(empty, 'FR')).toBe(false);
+  });
+
+  it('sends the card of the zone through /checkout, and only that zone’s', () => {
+    expect(zoneHasLocalRates(local, 'FR')).toBe(true);
+    expect(zoneHasLocalRates(local, 'be')).toBe(true);
+    expect(zoneHasLocalRates(local, 'US')).toBe(false);
+    expect(zoneHasLocalRates({ ...local, enabled: false }, 'FR')).toBe(false);
+    expect(zoneHasLocalRates(cfg, 'US')).toBe(false);
   });
 });

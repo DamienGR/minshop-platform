@@ -11,6 +11,7 @@ import { addCacheTags, productCacheTags } from '../../features/cache/tags';
 import { requestThemeTexts } from '../../features/themeTexts/request';
 import { t } from '../../features/i18n';
 import { shippingFor } from '../../features/shipping/effective';
+import { saleContext } from '../../features/products/saleContext';
 
 const loaded = await loadProductDetail(env.DB, {
   slug: Astro.params.slug,
@@ -19,6 +20,7 @@ const loaded = await loadProductDetail(env.DB, {
   imageBaseUrl: getConfig().images.baseUrl,
   delivery: Astro.locals.settings?.imageDelivery,
   currency: getConfig().currency,
+  sale: saleContext(Astro.locals.settings),
   origin: publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN),
   pathname: Astro.url.pathname,
   storeName: Astro.locals.settings?.storeName ?? getConfig().storeName,
@@ -37,6 +39,7 @@ if (loaded.status === 'not_found') {
 
 const { model, purchase, seo } = loaded;
 addCacheTags(Astro.response.headers, productCacheTags(loaded.cacheTagIds));
+if (loaded.cacheControl) Astro.response.headers.set('cache-control', loaded.cacheControl);
 if (loaded.backfillRelated) {
   // After the response is sent, so the shopper never waits on it.
   Astro.locals.cfContext?.waitUntil(loaded.backfillRelated());
@@ -231,6 +234,20 @@ if (loaded.backfillRelated) {
         el.textContent = text;
         el.hidden = text === '';
       };
+      // A reduction's announcement (ticket #316) follows the variant too, and
+      // steps aside while a paid add-on is ticked: the price shown is then no
+      // longer the one reduced.
+      const saleOut = document.querySelector('[data-sale-price]');
+      const compareOut = saleOut ? saleOut.querySelector('[data-compare-at-display]') : null;
+      const discountOut = saleOut ? saleOut.querySelector('[data-discount-percent]') : null;
+      const compareBase = firstText(compareOut);
+      const discountBase = firstText(discountOut);
+      const showSale = (compare, discount) => {
+        if (!(saleOut instanceof HTMLElement)) return;
+        if (compareOut) compareOut.textContent = compare;
+        if (discountOut) discountOut.textContent = discount;
+        saleOut.hidden = compare === '';
+      };
 
       // The variant the price last reflected, so a second read of the same
       // form (pageshow, below) does not pull back a gallery the shopper moved.
@@ -238,10 +255,16 @@ if (loaded.backfillRelated) {
       const update = (scroll) => {
         const v = form.querySelector('input[name="variant_id"]:checked');
         let cents = v ? Number(v.getAttribute('data-price')) : base;
+        let added = 0;
         for (const e of form.querySelectorAll('input[name="extra"]:checked')) {
-          cents += Number(e.getAttribute('data-price')) || 0;
+          added += Number(e.getAttribute('data-price')) || 0;
         }
+        cents += added;
         out.textContent = fmt.format(cents / divisor);
+        showSale(
+          added !== 0 ? '' : v ? v.getAttribute('data-compare-at') || '' : compareBase,
+          v ? v.getAttribute('data-discount') || '' : discountBase,
+        );
         showText(unitOut, v ? v.getAttribute('data-unit-price') || '' : unitBase);
         showText(netOut, v ? v.getAttribute('data-net-quantity') || '' : netBase);
         if (scroll && v) showImage(v.getAttribute('data-image-id') || '');

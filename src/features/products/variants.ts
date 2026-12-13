@@ -217,26 +217,34 @@ export async function createVariant(
 ): Promise<void> {
   // Default position appends to the end of the list (so new rows don't jump up top).
   const position = v.position ?? (await nextPosition(db, 'product_variants', productId));
+  // Its first price starts its history in the same batch (migration 0075,
+  // ticket #316): an INSERT is the writer's to record, a change the trigger's.
   await withPublicId('variant', (publicId) =>
-    db
-      .prepare(
-        `INSERT INTO product_variants (product_id, label, price_cents, stock, sku, image_id, position, weight_grams, net_quantity, net_unit, public_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .bind(
-        productId,
-        v.label,
-        v.price_cents,
-        v.stock,
-        v.sku,
-        v.image_id ?? null,
-        position,
-        v.weight_grams ?? null,
-        v.net_quantity ?? null,
-        v.net_unit ?? null,
-        publicId,
-      )
-      .run(),
+    db.batch([
+      db
+        .prepare(
+          `INSERT INTO product_variants (product_id, label, price_cents, stock, sku, image_id, position, weight_grams, net_quantity, net_unit, public_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(
+          productId,
+          v.label,
+          v.price_cents,
+          v.stock,
+          v.sku,
+          v.image_id ?? null,
+          position,
+          v.weight_grams ?? null,
+          v.net_quantity ?? null,
+          v.net_unit ?? null,
+          publicId,
+        ),
+      db
+        .prepare(
+          'INSERT INTO price_history (product_id, variant_id, price_cents) SELECT product_id, id, price_cents FROM product_variants WHERE public_id = ?',
+        )
+        .bind(publicId),
+    ]),
   );
   // A new variant changes the page (ticket #277); an edit or a removal moves
   // the date through migration 0067's triggers.

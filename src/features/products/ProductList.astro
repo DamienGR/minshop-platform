@@ -5,6 +5,7 @@ import { loadCatalogPage } from '../storefront/catalog';
 import { getConfig } from '../../config';
 import { requestThemeTexts } from '../themeTexts/request';
 import { activeHomeSelections } from '../homeSelections/active';
+import { saleContext } from './saleContext';
 import { t } from '../i18n';
 
 /**
@@ -31,6 +32,7 @@ const model = await loadCatalogPage(env.DB, {
   responseHeaders: Astro.response.headers,
   imageBaseUrl: getConfig().images.baseUrl,
   currency: getConfig().currency,
+  sale: saleContext(Astro.locals.settings),
   delivery: Astro.locals.settings?.imageDelivery,
   featuredProductId: Astro.locals.settings?.featuredProductId ?? null,
   // Read by middleware for the shell, in its batch (ticket #225).

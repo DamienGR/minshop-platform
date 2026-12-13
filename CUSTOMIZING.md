@@ -59,6 +59,8 @@ interface ProductCardModel {
   formattedPrice: string;  // already formatted in the store's currency;
                            // the lowest variant's when the product has variants
   priceVaries: boolean;    // variants at different prices: print "dès …"
+  compareAtPrice: string | null; // a reduction's struck price, "40,00 €"; null when none is announced
+  discountPercent: number | null; // 20 for « −20 % », with it
   unitPrice: string | null;   // "44,74 €/kg": print it near the price when set
   netQuantity: string | null; // "190 g", as the merchant typed it
   inStock: boolean;        // availability only — never a quantity
@@ -86,6 +88,20 @@ page shows each one with its variant. `tags` mean nothing to the core: the
 merchant types them on the product form (or the import's `tags` column), and
 your theme decides that `non-cousu` hides a line or `nouveau` draws a badge.
 The product page model carries the same `tags`.
+
+`formattedPrice` is the price paid today: when the merchant has put the
+product on sale (ticket #316), the reduction is already taken off, there as on
+the page, in the cart and at the checkout. `compareAtPrice` is the price it is
+announced against, the lowest of the 30 days before the reduction began, as
+French law requires; the core computes it from the shop's own price history,
+and leaves it null when that history holds no higher price, in which case the
+product shows its reduced price and nothing struck. Print both through
+`<SalePrice price={card} />` (`src/features/storefront/controls/`), which
+draws nothing without an announcement: the struck price in a `<del
+data-compare-at-price>`, read « Prix de référence » by a screen reader, and
+the percentage in `data-discount-percent`. A line of your own keeps those two
+markers. Never print `formattedPrice` against another figure: a struck price
+the core did not compute is the announcement the law forbids.
 
 `secondaryImage` (ticket #319) is the second photo of the product's gallery,
 in the gallery's order — the bag worn, the vase on a table — and null for a
@@ -281,6 +297,15 @@ rail can actually take money.
 `[data-unit-price-display]` and `[data-net-quantity-display]` on the chosen
 variant, as it keeps `[data-price-display]` on its price: give each element
 its first value and `hidden` when it has none, and the script does the rest.
+
+A reduction (ticket #316) follows the same way: `model.compareAtPrice` and
+`model.discountPercent` are the announcement of the price shown, and each of
+`purchase.variants` carries its own. Draw `<SalePrice price={model}
+variants={purchase.variants} />` beside the price: the script keeps
+`[data-sale-price]`, `[data-compare-at-display]` and `[data-discount-percent]`
+on the chosen variant, hides the line for one that announces nothing, and
+while a paid option is ticked, since the price shown then is no longer the one
+reduced. The JSON-LD says the price paid alone.
 
 `model.texts` holds the theme's texts (see "Texts the merchant edits"): the
 line under the price, a delivery and payment fold. `model.fields` holds the

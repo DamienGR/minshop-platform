@@ -60,3 +60,6 @@ Utiliser [`0000-template.md`](0000-template.md) pour un nouvel ADR.
 | [0037](0037-gestion-au-telephone.md) | La gestion au téléphone, une section de l'administration installable | Accepté |
 | [0038](0038-fiche-technique-du-theme.md) | La fiche technique d'un produit, aux champs déclarés par le thème | Proposé |
 | [0039](0039-vente-d-alcool.md) | La vente d'alcool : la case de majorité, le bandeau et le message sanitaire | Proposé |
+| [0040](0040-cartes-cadeaux-a-solde.md) | Les cartes cadeaux à solde, vendues par la boutique | Proposé |
+| [0041](0041-variantes-a-deux-axes.md) | Des variantes à deux axes : taille et couleur | Proposé |
+| [0042](0042-date-et-creneau-a-la-commande.md) | Choisir une date et un créneau de retrait ou de livraison locale | Proposé |

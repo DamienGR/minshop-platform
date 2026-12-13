@@ -1,6 +1,7 @@
 import type { Category } from '../categories/db';
 import { t } from '../i18n';
 import { buildProductCard, buildStorefrontImage, type StorefrontImageOptions } from './productCard';
+import type { SaleContext } from '../products/sale';
 import type {
   CategoryPageModel,
   SearchPageModel,
@@ -29,6 +30,8 @@ const CATEGORY_IMAGE_SIZES = '(min-width: 1200px) 1152px, calc(100vw - 48px)';
 /** What a page's images need: the store's delivery, and its currency for prices. */
 export interface ListingImageOptions extends Pick<StorefrontImageOptions, 'baseUrl' | 'delivery'> {
   currency: string;
+  /** Today in the shop's calendar, for the reductions (ticket #316). */
+  sale: SaleContext;
 }
 
 type CardRow = Parameters<typeof buildProductCard>[0];
@@ -46,6 +49,7 @@ function cards(rows: CardRow[], options: ListingImageOptions, firstIsPriority: b
       baseUrl: options.baseUrl,
       delivery: options.delivery,
       currency: options.currency,
+      sale: options.sale,
       sizes: LISTING_CARD_SIZES,
       priority: firstIsPriority && i === 0,
     }),

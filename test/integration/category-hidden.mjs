@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { Miniflare } from 'miniflare';
 import { applyMigrations } from '../helpers/d1-schema.mjs';
 
+/** A day with no reduction in force on these rows (ticket #316). */
+const SALE = { today: '2026-01-15', timeZone: 'Europe/Paris' };
+
 /**
  * A hidden category (ticket #240, migration 0062), against a real D1 with every
  * migration applied. Hidden means the whole branch: its page is a 404, and it
@@ -104,6 +107,7 @@ try {
       imageBaseUrl: '',
       delivery: undefined,
       currency: 'eur',
+      sale: SALE,
       eyebrow: 'Boutique',
       heading: 'Tout',
     });

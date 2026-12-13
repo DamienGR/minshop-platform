@@ -209,12 +209,14 @@ src/
     products/  db · form · image · ProductForm.astro · sort · search · stock · slug
                customization (the buyer's free text, pure) · customFields (its fields, admin editor)
                netQuantity (net quantity, price per kilo or litre; pure, twin in the catalogue)
+               sale (a reduction, its 30-day reference; pure) · saleForm · saleDb · saleContext (today) · ProductSaleSection
     orders/    db · number · reservations (atomic checkout stock holds)
     payments/  provider (port) · stripe · opennode · lightning-provider · index (factory)
                bankTransfer (IBAN, reference, delay; pure) · bank-transfer-provider
                bankTransferStore (the transfers awaited) · bankTransferNotify (their e-mails)
                lightning/  backend (port) · phoenixd · lnbits · index · rate · pending
     shipping/  calculator (zones + ShippingCalculator port) · provider (label, relay-point, quote ports)
+               postalCodes (a rate's codes or prefixes, local delivery; pure; ticket #317)
                recipient (the phone checkout asks once Boxtal buys the labels)
                relay (the point /checkout lists: cached search, served-code check, snapshot)
                labels (Shippo, disabled: ADR 0020) · labelStore (label state machine)
@@ -535,7 +537,10 @@ today's config.
   point it lists rides the reservation to the order (`relay_point`). A card
   payment to a zone with a relay rate goes through it too (`zoneOffersRelay`):
   Stripe then gets the chosen rate alone, and the address rides the
-  reservation (`ship_address`).
+  reservation (`ship_address`). A home rate limited to postal codes
+  (`postalCodes`, ticket #317) is quoted only to a caller that passes the
+  address's `postalCode`, and takes the card through /checkout the same way
+  (`zoneHasLocalRates`).
 - **A migration:** `npx wrangler d1 migrations create minshop-db <name>` → edit →
   `npm run db:migrate` (local). A deployed environment is migrated by
   `shopctl deploy`, which backs production up first — never migrate it by hand.

@@ -28,14 +28,20 @@ const base: Product = {
   fields: null,
   net_quantity: null,
   net_unit: null,
+  sale_percent: null,
+  sale_starts_on: null,
+  sale_ends_on: null,
   updated_at: null,
   created_at: '2026-06-18 00:00:00',
 };
 const ORIGIN = 'https://shop.example.com';
 
+/** A day without any reduction in force on these rows. */
+const TODAY = '2026-01-15';
+
 describe('toCatalogProduct', () => {
   it('builds the public shape with absolute urls', () => {
-    const c = toCatalogProduct(base, ['Apparel'], ORIGIN);
+    const c = toCatalogProduct(base, ['Apparel'], ORIGIN, { today: TODAY });
     expect(c).toMatchObject({
       id: 'prod_k7m2qx8vn6',
       slug: 'canvas-tote-bag',
@@ -49,7 +55,7 @@ describe('toCatalogProduct', () => {
   });
 
   it('reports price in both major and minor units, currency upper-cased', () => {
-    expect(toCatalogProduct(base, [], ORIGIN).price).toEqual({
+    expect(toCatalogProduct(base, [], ORIGIN, { today: TODAY }).price).toEqual({
       amount: 24,
       cents: 2400,
       currency: 'USD',
@@ -58,7 +64,7 @@ describe('toCatalogProduct', () => {
 
   it('scales price by the product currency (JPY has no minor unit)', () => {
     const jpy = { ...base, price_cents: 3000, currency: 'jpy' };
-    expect(toCatalogProduct(jpy, [], ORIGIN).price).toEqual({
+    expect(toCatalogProduct(jpy, [], ORIGIN, { today: TODAY }).price).toEqual({
       amount: 3000,
       cents: 3000,
       currency: 'JPY',
@@ -67,13 +73,13 @@ describe('toCatalogProduct', () => {
 
   it('marks out-of-stock and falls back to the placeholder image', () => {
     const oos = { ...base, stock: 0, image_key: null };
-    const c = toCatalogProduct(oos, [], ORIGIN);
+    const c = toCatalogProduct(oos, [], ORIGIN, { today: TODAY });
     expect(c.in_stock).toBe(false);
     expect(c.image).toBe('https://shop.example.com/placeholder.png');
   });
 
   it('omits variants/extras when not provided (list shape)', () => {
-    const c = toCatalogProduct(base, [], ORIGIN);
+    const c = toCatalogProduct(base, [], ORIGIN, { today: TODAY });
     expect(c.variant_label).toBeNull();
     expect(c.variants).toBeUndefined();
     expect(c.extras).toBeUndefined();
@@ -88,7 +94,7 @@ describe('toCatalogProduct', () => {
     const extras = [
       { id: 9, public_id: 'xtra_q3vr8jm2np', product_id: 4, label: 'Gift wrap', price_delta_cents: 500, position: 0, active: 1 },
     ];
-    const c = toCatalogProduct(p, [], ORIGIN, { variants, extras });
+    const c = toCatalogProduct(p, [], ORIGIN, { today: TODAY, variants, extras });
     expect(c.variant_label).toBe('Size');
     expect(c.in_stock).toBe(true); // L is in stock
     expect(c).not.toHaveProperty('stock');
@@ -106,7 +112,7 @@ describe('toCatalogProduct', () => {
 
   it('says the price the page shows on the list shape too, from the listing’s variants', () => {
     const p = { ...base, price_cents: 4500, stock: 0, variant_label: 'Taille' };
-    const c = toCatalogProduct(p, [], ORIGIN, {
+    const c = toCatalogProduct(p, [], ORIGIN, { today: TODAY,
       listedVariants: [
         { price_cents: 3300, stock: 0 },
         { price_cents: 3000, stock: 2 },
@@ -119,6 +125,6 @@ describe('toCatalogProduct', () => {
   });
 
   it('says a single price does not vary', () => {
-    expect(toCatalogProduct(base, [], ORIGIN).price_varies).toBe(false);
+    expect(toCatalogProduct(base, [], ORIGIN, { today: TODAY }).price_varies).toBe(false);
   });
 });

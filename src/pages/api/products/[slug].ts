@@ -1,3 +1,5 @@
+import { saleContext } from '../../../features/products/saleContext';
+import { saleCacheControl } from '../../../features/cache/public';
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { getProductBySlug } from '../../../features/products/db';
@@ -16,7 +18,7 @@ export const OPTIONS: APIRoute = () => catalogPreflight();
 
 /** GET /api/products/:slug — one product as catalog JSON (with variants, extras
     and personalisation fields). 404 if missing/inactive. */
-export const GET: APIRoute = async ({ params, url }) => {
+export const GET: APIRoute = async ({ params, url, locals }) => {
   const product = params.slug ? await getProductBySlug(env.DB, params.slug) : null;
   if (!product || product.active !== 1) {
     return catalogJson({ error: 'Product not found' }, 404);
@@ -27,12 +29,15 @@ export const GET: APIRoute = async ({ params, url }) => {
     listExtras(env.DB, product.id),
     listCustomFields(env.DB, product.id),
   ]);
+  const sale = saleContext(locals.settings);
   const response = catalogJson(
     toCatalogProduct(
       product,
       cats.map((c) => c.name),
       publicOrigin(url.origin, env.CANONICAL_ORIGIN),
       {
+        // The prices paid today (ticket #316), in the shop's calendar.
+        today: sale.today,
         variants,
         extras,
         customFields,
@@ -41,5 +46,7 @@ export const GET: APIRoute = async ({ params, url }) => {
     ),
   );
   addCacheTags(response.headers, productCacheTags([product.public_id]));
+  const shortTtl = saleCacheControl([product], sale);
+  if (shortTtl) response.headers.set('cache-control', shortTtl);
   return response;
 };

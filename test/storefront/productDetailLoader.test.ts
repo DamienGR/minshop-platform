@@ -74,6 +74,7 @@ const load = (options: Partial<Parameters<typeof loadProductDetail>[1]> = {}) =>
     imageBaseUrl: '',
     delivery: undefined,
     currency: 'usd',
+    sale: { today: '2026-01-15', timeZone: 'Europe/Paris' },
     origin: 'https://shop.example.com',
     pathname: '/products/sample-tee',
     storeName: 'Atelier Fil',
@@ -362,7 +363,7 @@ describe('the product page’s own address', () => {
     expect(loaded.status).toBe('ok');
     if (loaded.status !== 'ok') return;
     expect(loaded.model.href).toBe('/products/sample-tee');
-    const card = buildProductCard({ ...rows.product, card_variants: null } as never, { currency: 'usd' });
+    const card = buildProductCard({ ...rows.product, card_variants: null } as never, { currency: 'usd', sale: { today: '2026-01-15', timeZone: 'Europe/Paris' } });
     expect(loaded.model.href).toBe(card.href);
   });
 });

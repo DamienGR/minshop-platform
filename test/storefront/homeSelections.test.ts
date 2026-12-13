@@ -47,7 +47,7 @@ const model = (selections: Record<string, HomeSelectionModel>, route: CatalogPag
   eyebrow: 'Boutique',
   heading: 'Tout',
   categories: [],
-  products: [buildProductCard(product(1, 'du-catalogue'), { currency: 'eur' })],
+  products: [buildProductCard(product(1, 'du-catalogue'), { currency: 'eur', sale: { today: '2026-01-15', timeZone: 'Europe/Paris' } })],
   featured: null,
   texts: {},
   selections,
@@ -78,7 +78,7 @@ const filled = (theme: string) => {
       declared.map((selection, index) => [
         selection.key,
         [product(10 + 2 * index, `${selection.key}-a`), product(11 + 2 * index, `${selection.key}-b`)].map((p) =>
-          buildProductCard(p, { currency: 'eur' }),
+          buildProductCard(p, { currency: 'eur', sale: { today: '2026-01-15', timeZone: 'Europe/Paris' } }),
         ),
       ]),
     ),
@@ -114,7 +114,7 @@ describe('a home and its selections', () => {
     async (theme) => {
       const component = catalogs[`../../src/themes/${theme}/Catalog.astro`].default;
       const stray = {
-        coffrets: { title: 'Titre égaré', href: '/categories/x', products: [buildProductCard(product(9, 'egare'), { currency: 'eur' })] },
+        coffrets: { title: 'Titre égaré', href: '/categories/x', products: [buildProductCard(product(9, 'egare'), { currency: 'eur', sale: { today: '2026-01-15', timeZone: 'Europe/Paris' } })] },
       };
       expect(await render(component, model(stray))).toBe(await render(component, model({})));
     },

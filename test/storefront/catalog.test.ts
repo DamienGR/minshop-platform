@@ -50,6 +50,9 @@ const product = (n: number, overrides: Partial<ListedProduct> = {}): ListedProdu
   fields: null,
   net_quantity: null,
   net_unit: null,
+  sale_percent: null,
+  sale_starts_on: null,
+  sale_ends_on: null,
   updated_at: null,
   created_at: '2026-01-01T00:00:00Z',
   card_variants: null,
@@ -64,7 +67,7 @@ const model = (overrides: Partial<CatalogPageModel> = {}): CatalogPageModel => (
     { text: 'Apparel', href: '/categories/apparel', description: null, image: null, children: [] },
   ],
   // Mirrors the loader: only the first card is the page's likely LCP image.
-  products: [product(1), product(2)].map((p, i) => buildProductCard(p, { currency: 'eur', priority: i === 0 })),
+  products: [product(1), product(2)].map((p, i) => buildProductCard(p, { currency: 'eur', sale: { today: '2026-01-15', timeZone: 'Europe/Paris' }, priority: i === 0 })),
   featured: null,
   texts: {},
   selections: {},
@@ -350,7 +353,7 @@ describe('the store-owned catalog', () => {
     const bare = await render(Catalog, model());
     const featured = await render(
       Catalog,
-      model({ featured: buildProductCard(product(9), { currency: 'eur', priority: true }) }),
+      model({ featured: buildProductCard(product(9), { currency: 'eur', sale: { today: '2026-01-15', timeZone: 'Europe/Paris' }, priority: true }) }),
     );
 
     expect(featured).toBe(bare);

@@ -1,0 +1,91 @@
+---
+import { SALE_PERCENT_MAX } from './sale';
+import { SALE_FORM_MARKER, type SaleStatus } from './saleForm';
+import type { ProductSaleColumns } from './sale';
+import { t, formatDateTime } from '../i18n';
+
+/**
+ * « Réduction » on a product's edit page (ticket #316): a percentage off
+ * every price of the product, from a first day to an optional last one. The
+ * merchant never types the struck price: the shop reads it from the prices of
+ * the 30 days before, and the preview says what the storefront announces.
+ *
+ * Edit page only: a product has no history before it exists, and the create
+ * route never writes these columns (saleDb.ts).
+ */
+export interface SalePreview {
+  status: SaleStatus;
+  /** The price the storefront shows today, reduced, formatted. */
+  soldPrice: string;
+  /** The struck price and the percentage it announces; null when the 30
+   *  days hold no higher price, and the storefront strikes nothing. */
+  compareAtPrice: string | null;
+  discountPercent: number | null;
+}
+
+interface Props {
+  product: ProductSaleColumns;
+  preview: SalePreview;
+  inputClass: string;
+}
+
+const { product, preview, inputClass } = Astro.props;
+// A calendar day, read at noon UTC so no zone moves it (as Admin → Codes promo).
+const day = (d: string) => formatDateTime(new Date(`${d}T12:00:00Z`), { dateStyle: 'long' }, 'UTC');
+const statusText: Record<Exclude<SaleStatus, 'none'>, string> = {
+  upcoming: t('admin.products.sale.status.upcoming', { date: product.sale_starts_on ? day(product.sale_starts_on) : '' }),
+  active: t('admin.products.sale.status.active', { prix: preview.soldPrice }),
+  ended: t('admin.products.sale.status.ended'),
+};
+---
+
+<fieldset class="rounded-md border border-line p-4" id="sale">
+  <legend class="px-1 text-sm font-medium">{t('admin.products.sale.title')}</legend>
+  <input type="hidden" name={SALE_FORM_MARKER} value="1" />
+  <p class="text-xs text-muted">{t('admin.products.sale.hint')}</p>
+
+  <div class="mt-3 grid grid-cols-3 gap-3">
+    <div>
+      <label class="block text-sm font-medium" for="sale_percent">{t('admin.products.sale.percent')}</label>
+      <input
+        id="sale_percent"
+        name="sale_percent"
+        type="number"
+        min="1"
+        max={SALE_PERCENT_MAX}
+        step="1"
+        inputmode="numeric"
+        value={product.sale_percent ?? ''}
+        class={inputClass}
+      />
+    </div>
+    <div>
+      <label class="block text-sm font-medium" for="sale_starts_on">{t('admin.products.sale.startsOn')}</label>
+      <input id="sale_starts_on" name="sale_starts_on" type="date" value={product.sale_starts_on ?? ''} class={inputClass} />
+    </div>
+    <div>
+      <label class="block text-sm font-medium" for="sale_ends_on">{t('admin.products.sale.endsOn')}</label>
+      <input id="sale_ends_on" name="sale_ends_on" type="date" value={product.sale_ends_on ?? ''} class={inputClass} />
+    </div>
+  </div>
+  <p class="mt-1 text-xs text-muted">{t('admin.products.sale.datesHint')}</p>
+
+  {
+    preview.status !== 'none' && (
+      <div class="mt-3 rounded-md bg-surface px-3 py-2 text-sm" data-sale-preview>
+        <p>{statusText[preview.status]}</p>
+        {preview.status === 'active' &&
+          (preview.compareAtPrice !== null && preview.discountPercent !== null ? (
+            <p class="mt-1 text-muted">
+              {t('admin.products.sale.reference', {
+                prix: preview.compareAtPrice,
+                pourcentage: String(preview.discountPercent),
+              })}
+            </p>
+          ) : (
+            <p class="mt-1 text-muted">{t('admin.products.sale.noReference')}</p>
+          ))}
+      </div>
+    )
+  }
+</fieldset>

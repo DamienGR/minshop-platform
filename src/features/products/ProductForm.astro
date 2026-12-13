@@ -12,6 +12,7 @@ import { documentTitle } from '../seo/meta';
 import { markdownExcerpt } from '../pages/markdown';
 import { t, formatNumber } from '../i18n';
 import { NET_UNITS, netQuantityFieldValue, rowNetQuantity } from './netQuantity';
+import ProductSaleSection, { type SalePreview } from './ProductSaleSection.astro';
 
 interface Props {
   action: string;
@@ -32,6 +33,9 @@ interface Props {
   /** True when every enabled zone prices by weight, so a blank weight would make
    *  this product unsellable. Shown as a requirement rather than discovered later. */
   weightRequired?: boolean;
+  /** The reduction's preview (ticket #316), from the edit page: the section
+   *  shows only there, a product without history having nothing to compare. */
+  salePreview?: SalePreview | null;
 }
 
 const {
@@ -45,6 +49,7 @@ const {
   formId,
   weightUnit = 'g',
   weightRequired = false,
+  salePreview = null,
 } = Astro.props;
 const selected = new Set(selectedCategoryIds);
 // New products default to the store currency; edits keep their own.
@@ -137,6 +142,8 @@ const seoFallbackDescription =
       {product && <input type="hidden" name="stock_seen" value={product.stock} />}
     </div>
   </div>
+
+  {product && salePreview && <ProductSaleSection product={product} preview={salePreview} inputClass={inputClass} />}
 
   {/* The net quantity (ticket #310): the storefront computes the price per
       kilo or per litre from it. Not the packed weight, which ships. */}

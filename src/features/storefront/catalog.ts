@@ -13,6 +13,8 @@ import type { ListedProduct } from '../products/cardVariants';
 import { addCacheTags, productCacheTags } from '../cache/tags';
 import type { ImageDelivery } from '../products/image';
 import { buildProductCard, buildStorefrontImage, type StorefrontImageOptions } from './productCard';
+import type { SaleContext } from '../products/sale';
+import { saleCacheControl } from '../cache/public';
 import type {
   CatalogPageModel,
   StorefrontPaginationItem,
@@ -206,6 +208,8 @@ export interface CatalogPageOptions {
   delivery: ImageDelivery | undefined;
   /** The store's configured currency, for price display. */
   currency: string;
+  /** Today in the shop's calendar, for the reductions (ticket #316). */
+  sale: SaleContext;
   eyebrow: string;
   heading: string;
   /** The merchant's choice (Admin → Réglages, ticket #164), from the settings
@@ -256,6 +260,13 @@ export async function loadCatalogPage(
 
   // A row's product sold out or retired purges the home with it.
   const selected = [...read.selectionProducts.values()].flat();
+  // A reduction among them that changes tonight shortens the page's shared
+  // TTL to midnight (ticket #316): no write purges it then.
+  const shortTtl = saleCacheControl(
+    [...products, ...(read.featured ? [read.featured] : []), ...selected],
+    options.sale,
+  );
+  if (shortTtl) options.responseHeaders.set('cache-control', shortTtl);
   addCacheTags(
     options.responseHeaders,
     productCacheTags(
@@ -267,6 +278,7 @@ export async function loadCatalogPage(
       baseUrl: options.imageBaseUrl,
       delivery: options.delivery,
       currency: options.currency,
+      sale: options.sale,
       sizes: CARD_SIZES,
     });
 
@@ -284,6 +296,7 @@ export async function loadCatalogPage(
         baseUrl: options.imageBaseUrl,
         delivery: options.delivery,
         currency: options.currency,
+        sale: options.sale,
         sizes: CARD_SIZES,
         // Only the first card is the page's likely LCP image.
         priority: index === 0,
@@ -296,6 +309,7 @@ export async function loadCatalogPage(
           baseUrl: options.imageBaseUrl,
           delivery: options.delivery,
           currency: options.currency,
+          sale: options.sale,
           sizes: FEATURED_SIZES,
           priority: true,
         })

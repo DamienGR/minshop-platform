@@ -1,5 +1,29 @@
+import { secondsToMidnight } from '../i18n/format';
+import { saleChangesTonight, type ProductSaleColumns, type SaleContext } from '../products/sale';
+
 export const PUBLIC_CACHE_CONTROL = 'public, max-age=0, s-maxage=600';
 export const PRIVATE_CACHE_CONTROL = 'private, no-store';
+
+/** The shared TTL of PUBLIC_CACHE_CONTROL, in seconds. */
+const PUBLIC_TTL = 600;
+
+/**
+ * The directive of a page that shows these products (ticket #316): the shared
+ * one, unless a reduction among them starts or ends at the shop's next
+ * midnight and that comes sooner than ten minutes. The price then changes
+ * without any write to purge the page, and the checkout already charges the
+ * new one: the edge must not keep showing the old one past midnight. Null
+ * leaves the shared directive to the middleware.
+ */
+export function saleCacheControl(
+  products: readonly ProductSaleColumns[],
+  context: SaleContext,
+  now: Date = new Date(),
+): string | null {
+  if (!products.some((product) => saleChangesTonight(product, context.today))) return null;
+  const seconds = secondsToMidnight(now, context.timeZone);
+  return seconds < PUBLIC_TTL ? `public, max-age=0, s-maxage=${Math.max(seconds, 1)}` : null;
+}
 
 export function isPublicCatalogApi(pathname: string): boolean {
   return pathname === '/api/products' || pathname.startsWith('/api/products/');

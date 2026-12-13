@@ -1,0 +1,55 @@
+---
+import { t } from '../../i18n';
+
+/**
+ * A reduction's announcement beside a price (ticket #316): the reference
+ * price struck through, « Prix de référence : » for a screen reader, and the
+ * percentage off. The reference is the lowest price of the 30 days before the
+ * reduction began, computed by the core (features/products/sale.ts): a theme
+ * prints it, never another figure.
+ *
+ * On a card, pass the card (`price={card}`): nothing renders without an
+ * announcement. On the product page, pass the variants too
+ * (`variants={purchase.variants}`): the page's script then keeps the line on
+ * the chosen variant by its markers (`[data-sale-price]`,
+ * `[data-compare-at-display]`, `[data-discount-percent]`), hides it for one
+ * that announces nothing, and while a paid add-on is ticked, since the price
+ * shown then is no longer the one reduced.
+ *
+ * A theme may draw its own line instead: keep `<del data-compare-at-price>`
+ * and `data-discount-percent`, and on the product page the three markers
+ * above (CUSTOMIZING.md).
+ */
+interface Announced {
+  compareAtPrice: string | null;
+  discountPercent: number | null;
+}
+interface Props {
+  price: Announced;
+  variants?: readonly Announced[];
+  class?: string;
+}
+
+const { price, variants, class: className = '' } = Astro.props;
+const live = variants !== undefined && variants.some((variant) => variant.compareAtPrice !== null);
+const shown = price.compareAtPrice !== null;
+const discount = price.discountPercent === null ? '' : t('product.price.discount', { pourcentage: String(price.discountPercent) });
+---
+
+{
+  (shown || live) && (
+    <span
+      class:list={['flex flex-wrap items-baseline gap-x-2 tabular-nums', className]}
+      data-sale-price={live ? '' : undefined}
+      hidden={!shown}
+    >
+      <del data-compare-at-price class="text-faint">
+        <span class="sr-only">{t('product.price.reference')}</span>{' '}
+        <span data-compare-at-display>{price.compareAtPrice}</span>
+      </del>
+      <span data-discount-percent class="font-medium text-accent">
+        {discount}
+      </span>
+    </span>
+  )
+}

@@ -19,7 +19,8 @@ import {
   claimOrderIdentity,
   deleteGuestAccessIfUnsettled,
 } from '../features/orders/guestAccess';
-import { lineUnitPriceCents } from '../features/cart/key';
+import { chargedUnitPriceCents } from '../features/cart/key';
+import { saleContext } from '../features/products/saleContext';
 import {
   quoteShipping,
   allowedCountries,
@@ -180,7 +181,7 @@ if (productPublicId) {
           product.name +
           (variant ? ` — ${variant.label}` : '') +
           (extras.length ? ` (${extras.map((e) => e.label).join(', ')})` : ''),
-        unitPriceCents: lineUnitPriceCents(product.price_cents, variant, extras),
+        unitPriceCents: chargedUnitPriceCents(product, variant, extras, saleContext(Astro.locals.settings).today),
         variantId: variant?.id ?? null,
         customization: custom.entries,
         variant,
@@ -188,7 +189,7 @@ if (productPublicId) {
     ];
   }
 } else {
-  const { lines: cartLines } = await resolveCart(env.DB, readCart(Astro.cookies));
+  const { lines: cartLines } = await resolveCart(env.DB, readCart(Astro.cookies), saleContext(Astro.locals.settings).today);
   lines = cartLines.map((l) => ({
     product: l.product,
     qty: l.qty,
@@ -552,6 +553,9 @@ if (submitted) {
       itemWeightGrams: shipment.itemWeightGrams,
       missingWeight: shipment.missingWeight,
       ...(relay && { relayOffers: relay.offers }),
+      // A rate limited to postal codes is quoted to this address alone, and
+      // the final post quotes it again: a forged choice is not in `options`.
+      postalCode: addr.postal,
     });
     options = quote.options;
     // A relay rate stays on offer only where its search returns a point: a
@@ -611,6 +615,8 @@ if (submitted) {
         );
       } else if (overweight) {
         errors.push(t('checkout.error.overweight'));
+      } else if (quote.omitted.some((o) => o.reason === 'postal_code')) {
+        errors.push(t('checkout.error.noShippingToPostalCode', { code: addr.postal }));
       } else {
         // Named when it is a real code; a malformed one is echoed as typed,
         // because Intl.DisplayNames throws on it.

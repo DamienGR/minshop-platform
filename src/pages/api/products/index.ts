@@ -1,3 +1,5 @@
+import { saleContext } from '../../../features/products/saleContext';
+import { saleCacheControl } from '../../../features/cache/public';
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { listProducts, countProducts } from '../../../features/products/db';
@@ -23,7 +25,7 @@ export const OPTIONS: APIRoute = () => catalogPreflight();
  *   ?offset=<n>     pagination offset
  * Returns active products only. Absolute image + product urls.
  */
-export const GET: APIRoute = async ({ url }) => {
+export const GET: APIRoute = async ({ url, locals }) => {
   const { query: q, limit, offset } = parseCatalogListQuery(url.searchParams);
   const origin = publicOrigin(url.origin, env.CANONICAL_ORIGIN);
 
@@ -46,16 +48,21 @@ export const GET: APIRoute = async ({ url }) => {
     categoriesForProducts(env.DB, ids),
     readCardVariants(env.DB, ids),
   ]);
+  // The prices paid today (ticket #316), in the shop's calendar.
+  const sale = saleContext(locals.settings);
+  const { today } = sale;
   const products = page.map((p) =>
     toCatalogProduct(
       p,
       (categories.get(p.id) ?? []).map((c) => c.name),
       origin,
-      { imageBaseUrl, listedVariants: parseCardVariants(cardVariants.get(p.id)?.card_variants) },
+      { today, imageBaseUrl, listedVariants: parseCardVariants(cardVariants.get(p.id)?.card_variants) },
     ),
   );
 
   const response = catalogJson({ products, total, limit, offset, query: q || null });
   addCacheTags(response.headers, productCacheTags(page.map((product) => product.public_id)));
+  const shortTtl = saleCacheControl(page, sale);
+  if (shortTtl) response.headers.set('cache-control', shortTtl);
   return response;
 };

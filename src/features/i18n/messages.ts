@@ -94,6 +94,11 @@ export const fr = {
   'product.gallery.image': 'Image {position} sur {total}',
   // A photo of the gallery that opens large (ticket #320): what the link does.
   'product.gallery.enlarge': 'Agrandir la photo\u202f: {photo}',
+  // A reduction announced against the lowest price of the 30 days before it
+  // (ticket #316): the struck price is read « Prix de référence », the badge
+  // says how much is off.
+  'product.price.reference': 'Prix de référence\u202f:',
+  'product.price.discount': '−{pourcentage}\u202f%',
   'product.digitalDelivery': 'Téléchargement numérique',
   'product.error.chooseOption': 'Choisissez : {option}.',
   'product.customization': 'Personnalisation',
@@ -236,6 +241,7 @@ export const fr = {
   'checkout.error.missingWeight': 'Nous ne pouvons pas calculer les frais de livraison pour l’un de ces articles pour le moment. Contactez-nous pour finaliser cette commande.',
   'checkout.error.missingWeightFor': 'Nous ne pouvons pas calculer les frais de livraison pour {produits} pour le moment. Contactez-nous pour finaliser cette commande.',
   'checkout.error.noShippingToCountry': 'Nous ne livrons pas encore vers {pays}.',
+  'checkout.error.noShippingToPostalCode': 'Nous ne livrons pas encore au code postal {code}.',
   'checkout.error.noCardShippingToCountry': 'Le paiement par carte ne permet pas la livraison vers {pays}.',
   'checkout.error.unavailable': 'Le paiement est momentanément indisponible. Réessayez dans un instant.',
   'checkout.error.lightningUnavailable': 'Lightning est momentanément indisponible. Réessayez dans un instant, ou choisissez un autre moyen de paiement.',
