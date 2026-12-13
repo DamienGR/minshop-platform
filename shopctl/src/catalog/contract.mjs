@@ -51,8 +51,10 @@ export const COLUMNS = [
   { name: 'name', scope: 'product', required: false, description: 'Nom affiché. Obligatoire sur la première ligne d\'un produit.' },
   { name: 'slug', scope: 'product', required: false, description: 'Segment d\'URL. Vide : dérivé du nom.' },
   { name: 'description', scope: 'product', required: false, description: 'Texte de la fiche, en Markdown.' },
-  { name: 'variant_group', scope: 'product', required: false, description: 'Nom du groupe de variantes affiché à l\'acheteur (« Taille »). Obligatoire dès qu\'une ligne porte une variante.' },
-  { name: 'variant', scope: 'unit', required: false, description: 'Libellé de la variante (« M »). Vide : produit simple.' },
+  { name: 'option1_name', scope: 'product', required: false, description: 'Nom du premier choix affiché à l\'acheteur (« Taille »). Obligatoire dès qu\'une ligne porte une variante. Ancien nom accepté : variant_group.' },
+  { name: 'option1', scope: 'unit', required: false, description: 'Valeur de la variante sur le premier choix (« M »). Vide : produit simple. Ancien nom accepté : variant.' },
+  { name: 'option2_name', scope: 'product', required: false, description: 'Nom du second choix (« Couleur »), pour un produit qui se décline sur deux axes. Obligatoire dès qu\'une ligne porte option2.' },
+  { name: 'option2', scope: 'unit', required: false, description: 'Valeur de la variante sur le second choix (« Bleu ») : la variante est alors la combinaison « M · Bleu ». Renseignée sur toutes les variantes du produit, ou sur aucune.' },
   { name: 'price', scope: 'unit', required: true, description: 'Prix TTC en unités majeures. « 19,90 » ou « 19.90 ».' },
   { name: 'stock', scope: 'unit', required: true, description: 'Quantité disponible, entier positif ou nul.' },
   { name: 'weight_grams', scope: 'unit', required: false, description: 'Poids emballé en grammes. Vide = inconnu, ce qui n\'est pas zéro.' },
@@ -68,6 +70,51 @@ export const COLUMNS = [
 ];
 
 const COLUMN_NAMES = COLUMNS.map((column) => column.name);
+
+/**
+ * The columns' former names (ADR 0041): a file written for one axis says
+ * `variant_group` and `variant`, read as the first axis's name and value.
+ */
+export const COLUMN_ALIASES = { variant_group: 'option1_name', variant: 'option1' };
+
+/**
+ * The variants' limits, twins of OPTION_TEXT_MAX and MAX_COMBINATIONS in
+ * src/features/products/options.ts, pinned in test/scripts/catalog.test.mjs:
+ * the admin refuses past them, and a file must not write what it would refuse.
+ */
+export const OPTION_TEXT_MAX = 60;
+export const MAX_COMBINATIONS = 120;
+
+/** A variant's label, its values in the axes' order: the twin of composeVariantLabel(). */
+export function variantLabel(option1, option2) {
+  return option2 ? `${option1} · ${option2}` : option1;
+}
+
+/**
+ * The file as the contract reads it: a former column name becomes its new
+ * one, and `named` gives back the name the file uses, for the issues to
+ * point at the header the merchant wrote. Both names in one file is refused.
+ */
+function withAliases(parsed) {
+  const issues = [];
+  const renamed = new Map();
+  for (const [former, current] of Object.entries(COLUMN_ALIASES)) {
+    if (!parsed.columns.includes(former)) continue;
+    if (parsed.columns.includes(current)) {
+      issues.push(issue(1, former, `les colonnes « ${former} » et « ${current} » disent la même chose.`, `Gardez « ${current} », le nom d'aujourd'hui.`));
+    } else {
+      renamed.set(former, current);
+    }
+  }
+  const named = (name) => [...renamed].find(([, current]) => current === name)?.[0] ?? name;
+  if (renamed.size === 0) return { parsed, named, issues };
+  const columns = parsed.columns.map((name) => renamed.get(name) ?? name);
+  const rows = parsed.rows.map((row) => ({
+    ...row,
+    cells: Object.fromEntries(Object.entries(row.cells).map(([name, value]) => [renamed.get(name) ?? name, value])),
+  }));
+  return { parsed: { ...parsed, columns, rows }, named, issues };
+}
 const PRODUCT_SCOPED = COLUMNS.filter((column) => column.scope === 'product').map((column) => column.name);
 
 /**
@@ -339,8 +386,8 @@ function splitList(text) {
  *   a file with `field.` columns and no sheet has only unknown columns.
  * @returns {{ products: object[], issues: object[] }}
  */
-export function buildCatalogue(parsed, { currency, productFields = NO_SHEET }) {
-  const issues = [];
+export function buildCatalogue(file, { currency, productFields = NO_SHEET }) {
+  const { parsed, named, issues } = withAliases(file);
 
   const declaredKeys = productFields.fields.map((field) => field.key);
   const sheetColumns = parsed.columns.filter((name) => declaredKeys.includes(FIELD_COLUMN.exec(name)?.[1]));
@@ -392,13 +439,23 @@ export function buildCatalogue(parsed, { currency, productFields = NO_SHEET }) {
     skuLines.set(sku, row.line);
 
     const parent = cell('product');
-    const variant = cell('variant');
+    const variant = cell('option1');
+    const second = cell('option2');
     if (parent && !SKU_PATTERN.test(parent)) {
       issues.push(issue(row.line, 'product', `« ${parent} » n'est pas une référence produit utilisable.`));
       continue;
     }
     if (parent && !variant) {
-      issues.push(issue(row.line, 'variant', `la ligne rattache « ${sku} » au produit « ${parent} » sans nommer de variante.`, 'Un produit parent n\'a de sens que si ses lignes sont des variantes distinctes.'));
+      issues.push(issue(row.line, named('option1'), `la ligne rattache « ${sku} » au produit « ${parent} » sans nommer de variante.`, 'Un produit parent n\'a de sens que si ses lignes sont des variantes distinctes.'));
+      continue;
+    }
+    if (second && !variant) {
+      issues.push(issue(row.line, 'option2', `la ligne donne une valeur au second choix (« ${second} ») sans le premier.`, 'Renseignez option1 : la variante est la combinaison des deux.'));
+      continue;
+    }
+    const tooLong = [variant, second].find((value) => [...value].length > OPTION_TEXT_MAX);
+    if (tooLong) {
+      issues.push(issue(row.line, tooLong === variant ? named('option1') : 'option2', `« ${tooLong} » dépasse ${OPTION_TEXT_MAX} caractères.`, 'La boutique refuse une valeur de variante plus longue.'));
       continue;
     }
     if (variant && !parent) {
@@ -423,7 +480,11 @@ export function buildCatalogue(parsed, { currency, productFields = NO_SHEET }) {
       groups.set(key, group);
     }
     if (group.hasVariants !== isVariantRow) {
-      issues.push(issue(row.line, 'variant', `« ${key} » mélange une ligne avec variante et une ligne sans.`, 'Un produit a des variantes ou n\'en a pas ; il ne peut pas avoir les deux.'));
+      issues.push(issue(row.line, named('option1'), `« ${key} » mélange une ligne avec variante et une ligne sans.`, 'Un produit a des variantes ou n\'en a pas ; il ne peut pas avoir les deux.'));
+      continue;
+    }
+    if (group.units.length > 0 && Boolean(group.units[0].option2) !== Boolean(second)) {
+      issues.push(issue(row.line, 'option2', `« ${key} » mélange des variantes à un choix et à deux choix.`, 'Sur un produit à deux choix, chaque variante porte ses deux valeurs.'));
       continue;
     }
     if (!isVariantRow && group.units.length > 0) {
@@ -454,7 +515,13 @@ export function buildCatalogue(parsed, { currency, productFields = NO_SHEET }) {
     }
     if (conflicted) continue;
 
-    const unit = { sku, line: row.line, label: variant || null };
+    const unit = {
+      sku,
+      line: row.line,
+      label: variant ? variantLabel(variant, second || null) : null,
+      option1: variant || null,
+      option2: second || null,
+    };
 
     const price = parsePrice(cell('price'), currency);
     if (price.error) issues.push(issue(row.line, 'price', price.error));
@@ -523,13 +590,29 @@ export function buildCatalogue(parsed, { currency, productFields = NO_SHEET }) {
       continue;
     }
 
-    const variantGroup = value('variant_group');
+    const variantGroup = value('option1_name');
     if (group.hasVariants && !variantGroup) {
-      issues.push(issue(group.line, 'variant_group', `« ${group.key} » a des variantes sans nom de groupe.`, 'C\'est le libellé que l\'acheteur lit au-dessus du choix : « Taille », « Couleur ».'));
+      issues.push(issue(group.line, named('option1_name'), `« ${group.key} » a des variantes sans nom de groupe.`, 'C\'est le libellé que l\'acheteur lit au-dessus du choix : « Taille », « Couleur ».'));
       continue;
     }
     if (!group.hasVariants && variantGroup) {
-      issues.push(issue(at('variant_group'), 'variant_group', `« ${group.key} » nomme un groupe de variantes mais n'en a aucune.`));
+      issues.push(issue(at('option1_name'), named('option1_name'), `« ${group.key} » nomme un groupe de variantes mais n'en a aucune.`));
+      continue;
+    }
+    // The second axis (ADR 0041): named exactly when its values are given.
+    const secondGroup = value('option2_name');
+    const twoAxes = group.units.some((unit) => unit.option2);
+    if (twoAxes && !secondGroup) {
+      issues.push(issue(group.line, 'option2_name', `« ${group.key} » donne des valeurs au second choix sans le nommer.`, 'Renseignez option2_name : « Couleur », « Métal ».'));
+      continue;
+    }
+    if (!twoAxes && secondGroup) {
+      issues.push(issue(at('option2_name'), 'option2_name', `« ${group.key} » nomme un second choix mais aucune variante n'y a de valeur.`));
+      continue;
+    }
+    const longName = [variantGroup, secondGroup].find((value) => [...value].length > OPTION_TEXT_MAX);
+    if (longName) {
+      issues.push(issue(longName === variantGroup ? at('option1_name') : at('option2_name'), longName === variantGroup ? named('option1_name') : 'option2_name', `« ${longName} » dépasse ${OPTION_TEXT_MAX} caractères.`));
       continue;
     }
 
@@ -597,8 +680,13 @@ export function buildCatalogue(parsed, { currency, productFields = NO_SHEET }) {
 
     const units = group.units;
     if (units.length === 0) continue;
-    if (group.hasVariants && new Set(units.map((unit) => unit.label)).size !== units.length) {
-      issues.push(issue(group.line, 'variant', `« ${group.key} » a deux variantes du même libellé.`, 'Deux lignes portant « M » laissent l\'acheteur choisir entre deux options identiques.'));
+    // Two values are one when they differ only by case, as the admin judges.
+    if (group.hasVariants && new Set(units.map((unit) => unit.label.toLowerCase())).size !== units.length) {
+      issues.push(issue(group.line, named('option1'), `« ${group.key} » a deux variantes du même libellé.`, 'Deux lignes portant « M » laissent l\'acheteur choisir entre deux options identiques.'));
+      continue;
+    }
+    if (units.length > MAX_COMBINATIONS) {
+      issues.push(issue(group.line, named('option1'), `« ${group.key} » a ${units.length} variantes ; ${MAX_COMBINATIONS} au plus.`));
       continue;
     }
     // A group whose units did not all parse describes a product whose price or
@@ -614,6 +702,7 @@ export function buildCatalogue(parsed, { currency, productFields = NO_SHEET }) {
       slug,
       description: value('description') || null,
       variant_label: group.hasVariants ? variantGroup : null,
+      option2_name: twoAxes ? secondGroup : null,
       active: active.value ?? 1,
       requires_shipping: shipping.value ?? 1,
       categories,
@@ -641,6 +730,8 @@ export function buildCatalogue(parsed, { currency, productFields = NO_SHEET }) {
         ? units.map((unit, position) => ({
             sku: unit.sku,
             label: unit.label,
+            option1: unit.option1,
+            option2: unit.option2,
             price_cents: unit.price_cents,
             stock: unit.stock,
             weight_grams: unit.weight_grams,

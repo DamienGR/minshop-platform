@@ -34,7 +34,26 @@ const PRODUCT_FIELDS = ['name', 'slug', 'description', 'price_cents', 'stock', '
 /** The fields a catalogue may leave out (contract.mjs): absent, a product
  *  carries them as undefined, and the plan neither compares nor writes them. */
 const OPTIONAL_PRODUCT_FIELDS = ['tags', 'seo_title', 'seo_description', 'net_quantity', 'net_unit'];
-const VARIANT_FIELDS = ['label', 'price_cents', 'stock', 'weight_grams', 'position', 'active', 'net_quantity', 'net_unit'];
+const VARIANT_FIELDS = ['label', 'option1', 'option2', 'price_cents', 'stock', 'weight_grams', 'position', 'active', 'net_quantity', 'net_unit'];
+
+/**
+ * The statements that make a product's axes what the file says (ADR 0041):
+ * the first is `variant_label`, the second `option2_name`; a name absent
+ * clears its axis. `productId` is a SQL expression (a new product's id is
+ * found by its reference).
+ */
+function optionStatements(productId, product) {
+  return [
+    [1, product.variant_label],
+    [2, product.option2_name ?? null],
+  ].map(([position, name]) =>
+    name
+      ? `INSERT INTO product_options (product_id, position, name) SELECT ${productId}, ${position}, ${text(name)} WHERE true\n` +
+        // WHERE: SQLite reads an upsert after a bare SELECT as a join's ON.
+        `  ON CONFLICT (product_id, position) DO UPDATE SET name = excluded.name;`
+      : `DELETE FROM product_options WHERE product_id = ${productId} AND position = ${position};`,
+  );
+}
 /** A variant's, on the same terms (ticket #310). */
 const OPTIONAL_VARIANT_FIELDS = ['net_quantity', 'net_unit'];
 
@@ -136,6 +155,14 @@ export function planImport(desired, store, options) {
   // gallery, clearing the photo of every variant that pointed at it.
   const mediaBySource = index(store.media, 'source_key');
   const storedKey = (key) => (mediaByKey.has(key) ? key : (mediaBySource.get(key)?.[0]?.image_key ?? key));
+  // A product's axis names by position (ADR 0041); a store read before
+  // migration 0077 has none, and its `variant_label` stands for the first.
+  const optionsByProduct = new Map();
+  for (const option of store.productOptions ?? []) {
+    const axes = optionsByProduct.get(option.product_id) ?? new Map();
+    axes.set(option.position, option.name);
+    optionsByProduct.set(option.product_id, axes);
+  }
   const variantsByProduct = new Map();
   for (const variant of store.variants) {
     const bucket = variantsByProduct.get(variant.product_id) ?? [];
@@ -344,6 +371,16 @@ export function planImport(desired, store, options) {
 
     const productId = existing ? integer(existing.id) : productIdBySku(product.sku);
 
+    // ── Axes (ADR 0041), written only when they change ─────────────────────
+    const storedAxes = existing ? (optionsByProduct.get(existing.id) ?? new Map()) : new Map();
+    const axesMatch =
+      (storedAxes.get(1) ?? existing?.variant_label ?? null) === (product.variant_label ?? null) &&
+      (storedAxes.get(2) ?? null) === (product.option2_name ?? null);
+    if (!axesMatch) {
+      if (existing) productChanges.push({ kind: 'product.update', subject: product.sku, detail: 'choix' });
+      productStatements.push(...optionStatements(productId, product));
+    }
+
     // ── Variants ────────────────────────────────────────────────────────────
     const currentBySku = new Map(currentVariants.filter((variant) => variant.sku).map((variant) => [variant.sku, variant]));
     for (const variant of product.variants) {
@@ -353,8 +390,9 @@ export function planImport(desired, store, options) {
         summary.variantsCreated += 1;
         productChanges.push({ kind: 'variant.create', subject: variant.sku, detail: variant.label });
         productStatements.push(
-          `INSERT INTO product_variants (product_id, label, price_cents, stock, sku, position, active, weight_grams, net_quantity, net_unit, public_id)\n` +
-            `  SELECT ${productId}, ${text(variant.label)}, ${integer(variant.price_cents)}, ${integer(variant.stock)}, ${text(variant.sku)}, ` +
+          `INSERT INTO product_variants (product_id, label, option1, option2, price_cents, stock, sku, position, active, weight_grams, net_quantity, net_unit, public_id)\n` +
+            `  SELECT ${productId}, ${text(variant.label)}, ${text(variant.option1)}, ${textOrNull(variant.option2)}, ` +
+            `${integer(variant.price_cents)}, ${integer(variant.stock)}, ${text(variant.sku)}, ` +
             `${integer(variant.position)}, 1, ${integerOrNull(variant.weight_grams)}, ` +
             `${realOrNull(variant.net_quantity ?? null)}, ${textOrNull(variant.net_unit ?? null)}, ${newPublicId('var')}\n` +
             `   WHERE NOT EXISTS (SELECT 1 FROM product_variants WHERE sku = ${text(variant.sku)});`,
@@ -377,7 +415,8 @@ export function planImport(desired, store, options) {
         .map((field) => `, ${field} = ${optionalLiteral(field, variant[field])}`)
         .join('');
       productStatements.push(
-        `UPDATE product_variants SET label = ${text(variant.label)}, price_cents = ${integer(variant.price_cents)}, ` +
+        `UPDATE product_variants SET label = ${text(variant.label)}, option1 = ${text(variant.option1)}, ` +
+          `option2 = ${textOrNull(variant.option2)}, price_cents = ${integer(variant.price_cents)}, ` +
           `stock = ${integer(variant.stock)}, position = ${integer(variant.position)}, active = 1, ` +
           `weight_grams = ${integerOrNull(variant.weight_grams)}${variantSets}\n WHERE id = ${integer(current.id)};`,
       );

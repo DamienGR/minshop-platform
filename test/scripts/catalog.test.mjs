@@ -9,9 +9,14 @@ import { deflateSync } from 'node:zlib';
 import { dirname, join, resolve } from 'node:path';
 
 import { CsvError, parseCsv, parseCsvRecords, sniffDelimiter } from '../../shopctl/src/catalog/csv.mjs';
+import * as workerOptions from '../../src/features/products/options.ts';
 import {
   COLUMNS,
+  COLUMN_ALIASES,
+  MAX_COMBINATIONS,
   NET_UNITS,
+  OPTION_TEXT_MAX,
+  variantLabel,
   buildCatalogue,
   normalizeTags,
   parseCount,
@@ -106,8 +111,11 @@ function row(overrides = {}) {
     price: '19,90', stock: '3', weight_grams: '240', requires_shipping: '', active: '', categories: '', images: '',
     ...overrides,
   };
+  // A test written with the former names (variant_group, variant) fills the
+  // columns they now stand for (ADR 0041).
+  const former = Object.fromEntries(Object.entries(COLUMN_ALIASES).map(([old, current]) => [current, old]));
   return COLUMNS.map((column) => {
-    const value = cells[column.name] ?? '';
+    const value = cells[column.name] ?? cells[former[column.name]] ?? '';
     return /[",\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
   }).join(',');
 }
@@ -967,8 +975,8 @@ describe('la fiche technique que déclare le thème (ticket #309)', () => {
 
   it('une colonne de fiche est de portée produit', () => {
     const { file, cleanup } = catalogue(withSheet([
-      { sku: 'TOTE-S', product: 'TOTE', variant_group: 'Taille', variant: 'S', 'field.dimensions': '30 cm' },
-      { sku: 'TOTE-M', product: 'TOTE', variant: 'M', 'field.dimensions': '40 cm' },
+      { sku: 'TOTE-S', product: 'TOTE', option1_name: 'Taille', option1: 'S', 'field.dimensions': '30 cm' },
+      { sku: 'TOTE-M', product: 'TOTE', option1: 'M', 'field.dimensions': '40 cm' },
     ]));
     expect(messages(readSheet(file).issues)).toMatch(/deux valeurs pour « field\.dimensions »/);
     cleanup();
@@ -1087,7 +1095,7 @@ describe('la quantité nette, d’où la boutique tire le prix au kilo (ticket #
     bad.cleanup();
 
     const header = COLUMNS.filter((column) => column.name !== 'net_quantity').map((column) => column.name);
-    const unitOnly = parseCsvRecords(`${header.join(',')}\nTOTE-01,,Cabas,,,,,"19,90",3,240,g,,,,,,,\n`);
+    const unitOnly = parseCsvRecords(`${header.join(',')}\nTOTE-01,,Cabas,,,,,,,"19,90",3,240,g,,,,,,,\n`);
     expect(messages(buildCatalogue(unitOnly, { currency: 'EUR' }).issues)).toMatch(/« net_unit » sans « net_quantity »/);
   });
 
@@ -1288,5 +1296,77 @@ describe('le rapport de wrangler est lu, pas deviné', () => {
 
   it('refuse une sortie qui ne contient aucun document', () => {
     expect(() => extractJson('Error: no such database')).toThrow(/JSON/);
+  });
+});
+
+describe('les variantes à deux axes (ADR 0041)', () => {
+  const tee = (sku, size, colour, extra = {}) =>
+    row({ sku, product: 'TEE', name: 'Tee', slug: 'tee', option1_name: 'Taille', option2_name: 'Couleur', option1: size, option2: colour, ...extra });
+  it('lit une combinaison par ligne, son libellé composé des deux valeurs', () => {
+    const { file, cleanup } = catalogue([tee('TEE-S-B', 'S', 'Bleu'), tee('TEE-M-B', 'M', 'Bleu'), tee('TEE-S-R', 'S', 'Rouge')]);
+    const { products, issues } = read(file);
+    expect(issues).toEqual([]);
+    expect(products[0]).toMatchObject({ variant_label: 'Taille', option2_name: 'Couleur' });
+    expect(products[0].variants.map((v) => [v.label, v.option1, v.option2])).toEqual([
+      ['S · Bleu', 'S', 'Bleu'],
+      ['M · Bleu', 'M', 'Bleu'],
+      ['S · Rouge', 'S', 'Rouge'],
+    ]);
+    cleanup();
+  });
+  it('refuse un second choix sans nom, un mélange, une valeur sans la première et une combinaison répétée', () => {
+    const cases = [
+      [[tee('A', 'S', 'Bleu', { option2_name: '' })], /second choix sans le nommer/],
+      [[tee('A', 'S', 'Bleu'), tee('B', 'M', '')], /mélange des variantes à un choix et à deux choix/],
+      [[tee('A', '', 'Bleu')], /sans le premier|sans nommer de variante/],
+      [[tee('A', 'S', 'Bleu'), tee('B', 's', 'bleu')], /deux variantes du même libellé/],
+      [[tee('A', 'x'.repeat(OPTION_TEXT_MAX + 1), 'Bleu')], new RegExp(`dépasse ${OPTION_TEXT_MAX} caractères`)],
+      [[row({ sku: 'A', option2_name: 'Couleur' })], /nomme un second choix/],
+    ];
+    for (const [rows, expected] of cases) {
+      const { file, cleanup } = catalogue(rows);
+      expect(messages(read(file).issues)).toMatch(expected);
+      cleanup();
+    }
+  });
+  it('lit encore variant_group et variant, mais pas avec leurs nouveaux noms', () => {
+    const header = 'sku;product;name;variant_group;variant;price;stock';
+    const old = buildCatalogue(parseCsvRecords(`${header}\nT-S;T;Tee;Taille;S;10;1\nT-M;T;Tee;;M;10;1\n`), { currency: 'EUR' });
+    expect(old.issues).toEqual([]);
+    expect(old.products[0]).toMatchObject({ variant_label: 'Taille', option2_name: null });
+    expect(old.products[0].variants.map((v) => v.option1)).toEqual(['S', 'M']);
+    // An issue points at the header the file wrote.
+    const missing = buildCatalogue(parseCsvRecords(`${header}\nT-S;T;Tee;;S;10;1\n`), { currency: 'EUR' });
+    expect(missing.issues.map((found) => found.column)).toEqual(['variant_group']);
+    const both = buildCatalogue(parseCsvRecords('sku;variant;option1;price;stock\nA;;;10;1\n'), { currency: 'EUR' });
+    expect(messages(both.issues)).toMatch(/« variant » et « option1 » disent la même chose/);
+  });
+  it('écrit les axes et les valeurs, puis ne récrit rien au réimport', () => {
+    const { file, cleanup } = catalogue([tee('TEE-S-B', 'S', 'Bleu'), tee('TEE-S-R', 'S', 'Rouge')]);
+    const oneAxis = catalogue([
+      row({ sku: 'TEE-S-B', product: 'TEE', name: 'Tee', slug: 'tee', option1_name: 'Taille', option1: 'S' }),
+    ]);
+    try {
+      const result = scenario({
+        imports: [{ csv: file }, { csv: file }, { csv: oneAxis.file, options: { allowRemoveVariants: true } }],
+        queries: { options: 'SELECT position, name FROM product_options ORDER BY position' },
+      });
+      expect(result.runs[0].issues).toEqual([]);
+      expect(result.runs[1].statements).toBe(0);
+      const [product] = result.catalogue;
+      expect(product.variants.filter((v) => v.active === 1).map((v) => [v.label, v.option1, v.option2])).toEqual([['S', 'S', null]]);
+      // Back to one axis: the second's name is cleared.
+      expect(result.queries.options).toEqual([{ position: 1, name: 'Taille' }]);
+    } finally {
+      cleanup();
+      oneAxis.cleanup();
+    }
+  });
+  it('tient les limites et le libellé de la boutique', () => {
+    expect(OPTION_TEXT_MAX).toBe(workerOptions.OPTION_TEXT_MAX);
+    expect(MAX_COMBINATIONS).toBe(workerOptions.MAX_COMBINATIONS);
+    for (const [a, b] of [['M', 'Bleu'], ['M', null], ['Écru', 'Lin lavé']]) {
+      expect(variantLabel(a, b)).toBe(workerOptions.composeVariantLabel(a, b));
+    }
   });
 });
