@@ -4813,6 +4813,7 @@ Tenu par `src/features/productFields/fields.test.ts`,
 `test/scripts/catalog.test.mjs` (colonnes, import réel contre les migrations,
 réimport sans écriture, écriture de l'objet identique des deux côtés,
 déclaration lue par le Node enfant).
+Livré dans le socle v0.19.0.
 
 ### 13.47 Le prix au kilo ou au litre, tiré de la quantité nette (ticket #310)
 
@@ -4851,6 +4852,7 @@ Tenu par `src/features/products/netQuantity.test.ts`,
 `test/storefront/productDetailLoader.test.ts`, `test/scripts/catalog.test.mjs`
 et `test/integration/product-weight.mjs` (la saisie de l'admin jusqu'à la page
 de la boutique).
+Livré dans le socle v0.19.0.
 
 ### 13.48 La vente d'alcool (ticket #311, ADR 0039)
 
@@ -4885,6 +4887,7 @@ hors du socle (ARPP, pas la loi).
 Tenu par `src/features/legal/alcohol.test.ts`, `test/scripts/manifest.test.mjs`
 et `test/integration/alcohol.mjs` (chaque chemin de la commande, l'export, et
 une boutique qui n'en vend pas).
+Livré dans le socle v0.19.0.
 
 ### 13.49 La page catégorie et la page de recherche dessinées par le thème (ticket #312)
 
@@ -4918,6 +4921,7 @@ est celui de l'ancien `Pagination` à l'identique.
 Tenu par `test/storefront/listingPages.test.ts` (chaque gabarit de chaque
 thème et ceux du socle, pleins puis vides) et par les suites d'intégration des
 catégories et de l'indexation, inchangées.
+Livré dans le socle v0.19.0.
 
 ### 13.50 Les sélections de l'accueil (ticket #313)
 
@@ -4956,6 +4960,7 @@ Tenu par `src/features/homeSelections/selections.test.ts`,
 `test/storefront/homeSelections.test.ts` (chaque déclaration, chaque accueil
 rempli, vide et sur `/products`) et `test/integration/theme-data.mjs` (le SQL
 sur un vrai D1).
+Livré dans le socle v0.19.0.
 
 ### 13.51 La deuxième photo de la carte (ticket #319)
 
@@ -4979,6 +4984,7 @@ qui porte déjà ceux des autres contrats.
 Tenu par `test/storefront/productCard.test.ts` (sous chaque thème : rien ne
 change pour un thème qui ne la lit pas) et `test/integration/theme-data.mjs`
 (l'ordre de la galerie, la recherche, un appel par liste).
+Livré dans le socle v0.19.0.
 
 ### 13.52 Agrandir la photo de la fiche (ticket #320)
 
@@ -5003,6 +5009,7 @@ Tenu par `test/storefront/productDetail.test.ts` (le lien, le groupe, un
 seul dialogue, la photo prioritaire intacte, chaque thème) et
 `test/browser/product-lightbox.spec.mjs` sous `atelier` (ouverture, clavier,
 Échap, retour du focus, vignettes, sans JavaScript).
+Livré dans le socle v0.19.0.
 
 ### 13.53 Des polices embarquées, servies par la boutique (ticket #321)
 
@@ -5035,6 +5042,7 @@ licence), `test/storefront/themeFonts.test.mjs` (chaque thème ne précharge
 que ce que sa feuille déclare) et `test/browser/theme-fonts.spec.mjs` sous
 chaque thème (rien d'un autre domaine, le fichier préchargé chargé une fois,
 la serif d'atelier en usage).
+Livré dans le socle v0.19.0.
 
 ### 13.54 Le prix barré, la règle des 30 jours (ticket #316)
 
@@ -5083,6 +5091,7 @@ Tenu par `sale.test.ts` (la règle, dont le cas du ticket : 40 € puis 35 €,
 `test/integration/sale-prices.mjs` sur un D1 réel (écrivains et
 déclencheurs, le cas du ticket relu par la colonne de la vitrine, le panier,
 une restauration à l'identique).
+Livré dans le socle v0.19.0.
 
 ### 13.55 La livraison locale, un tarif limité à des codes postaux (ticket #317)
 
@@ -5122,6 +5131,7 @@ Tenu par `postalCodes.test.ts`, `calculator.test.ts` et `settings.test.ts`
 version 7 sur un D1 réel) et `test/integration/shipping-local.mjs` sur le
 Worker construit (l'éditeur, les tarifs proposés, le choix forgé refusé sans
 réservation, le JSON, la carte jusqu'à la commande).
+Livré dans le socle v0.19.0.
 
 ### 13.56 Un catalogue d'exemple par catégorie, pour la galerie (ticket #323)
 
@@ -5153,6 +5163,7 @@ jeu écrit à l'exécution appliqué deux fois aux vraies migrations par
 `node:sqlite` (`test/helpers/gallery-sqlite.mjs`). Le chargeur réel a été
 essayé sur le Worker construit : accueil, catégorie, page « La marque » et
 ses photos servis.
+Livré dans le socle v0.19.0.
 
 ### 13.57 Les captures de chaque thème, au bureau et au téléphone (ticket #324)
 
@@ -5186,6 +5197,7 @@ Tenu par `test/scripts/gallery-capture.test.mjs` (les fiches livrées, les
 vues, la taille écrite, le manifeste) et par le test de `shopctl new`, dont
 la liste des fichiers ajoutés exclut la fiche. Essayé sur les quatre thèmes
 avec des jeux de démonstration.
+Livré dans le socle v0.19.0.
 
 ### 13.58 La page catalogue des thèmes (ticket #325)
 
@@ -5197,6 +5209,7 @@ côté de l'outil de captures. « Choisir ce thème » mène à une adresse donn
 à la commande, qui doit transmettre le thème ; sa cible (contact, devis,
 commande) reste au choix de l'agence, comme la présentation de l'offre et
 de ses prix, à côté de la page.
+Livré dans le socle v0.19.0.
 
 - `npm run gallery:page -- --captures <dossier> --out <dossier> --choose
   <adresse avec {theme} ou {nom}>` écrit `index.html` et copie ses images ;
