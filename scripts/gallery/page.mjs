@@ -103,8 +103,19 @@ function themeCard(theme, { imagesBase, choose, first }) {
   );
 }
 
+/*
+ * The block's style follows the site's stylesheet in the page, so a site
+ * restyling it with `.galerie-themes{…}` would lose on order. Its colours
+ * (the --g-* variables) and its box are therefore declared at zero
+ * specificity, under :where(), and any rule of the site wins. The rules
+ * inside keep their weight: at zero, a site's `h1`, `img` or `ul` would
+ * undo the gallery's layout. The font is the site's (the page alone sets
+ * its own), and the block paints its own background, so the default
+ * colours stay readable on a dark site.
+ */
 const STYLE = `
-.galerie-themes{--g-encre:#1f1d1a;--g-doux:#5f5a52;--g-fond:#faf8f4;--g-filet:#ddd6ca;--g-accent:#8a3b1f;color:var(--g-encre);font:1rem/1.5 system-ui,sans-serif;max-width:72rem;margin:0 auto;padding:2rem 1rem}
+:where(.galerie-themes){--g-encre:#1f1d1a;--g-doux:#5f5a52;--g-fond:#faf8f4;--g-filet:#ddd6ca;--g-accent:#8a3b1f;max-width:72rem;margin:0 auto;padding:2rem 1rem}
+.galerie-themes{color:var(--g-encre);background:var(--g-fond);font-size:1rem;line-height:1.5}
 .galerie-themes h1{font-size:clamp(1.75rem,4vw,2.5rem);line-height:1.15;margin:0 0 1rem}
 .galerie-filtre{border:0;margin:0 0 2rem;padding:0;display:flex;flex-wrap:wrap;gap:.5rem}
 .galerie-filtre legend{font-weight:600;margin-bottom:.5rem;width:100%}
@@ -213,6 +224,7 @@ export function galleryPage(manifest, options) {
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${title}</title>`,
+    '<style>body{margin:0;font-family:system-ui,sans-serif;background:#faf8f4}</style>',
     '</head>',
     '<body>',
     '<main>',

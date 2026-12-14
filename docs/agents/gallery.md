@@ -199,6 +199,16 @@ renders it, pure, held by `test/scripts/gallery-page.test.mjs`.
   `<!-- galerie-themes -->` where the gallery goes, so the page wears the
   site's header, footer and style; the gallery's own style is scoped under
   `.galerie-themes`. Without a template, the page stands alone. A template
-  without the marker is refused rather than written without its themes.
+  without the marker is refused rather than written without its themes;
+  one holding nothing else gives the block alone, for a site that includes
+  it in its own page (Eleventy's `{% include %}`).
+- **Restyling it**: the gallery takes the site's font, and paints its own
+  light background. Its colours (`--g-encre`, `--g-doux`, `--g-fond`,
+  `--g-filet`, `--g-accent`) and its box (`max-width`, `margin`,
+  `padding`) are declared under `:where()`, so one ordinary rule of the
+  site wins, whatever the order:
+  `.galerie-themes{--g-encre:#ede9e0;--g-fond:#0d1214;--g-accent:#cba24f;max-width:none}`.
+  The rules inside keep their weight: past the colours, restyle with
+  selectors that win (`main .galerie-choisir{…}`).
 - The offer and its prices are not on this page: they belong beside it, on
   the agency's site.

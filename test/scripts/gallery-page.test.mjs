@@ -94,6 +94,14 @@ describe('the page', () => {
     expect(() => galleryPage(MANIFEST, { choose: CHOOSE, template: '<html></html>' })).toThrow(TEMPLATE_MARKER);
   });
 
+  it('lets a site restyle it with ordinary rules: colours and box at zero specificity, the font its own', () => {
+    const page = galleryPage(MANIFEST, { choose: CHOOSE, template: `<main>${TEMPLATE_MARKER}</main>` });
+    expect(page).toContain(':where(.galerie-themes){--g-encre:#1f1d1a;');
+    expect(page).toContain('.galerie-themes{color:var(--g-encre);background:var(--g-fond);');
+    expect(page).not.toMatch(/font(-family)?:[^;}]*system-ui/);
+    expect(html).toMatch(/<style>body\{[^}]*font-family:system-ui/);
+  });
+
   it('shows no filter for a single category', () => {
     expect(galleryPage({ ...MANIFEST, themes: [MANIFEST.themes[0]] }, { choose: CHOOSE })).not.toContain('galerie-filtre"><legend>');
   });
