@@ -6,7 +6,8 @@
  * It works without JavaScript: the category filter is radio buttons and CSS
  * (`:has()`; a browser without it shows every theme), each view is a link to
  * its image. A few lines of script then open that image in a dialog instead,
- * as the storefront's lightbox does (src/features/pages/Lightbox.astro).
+ * as the storefront's lightbox does (src/features/pages/Lightbox.astro), with
+ * the previous and next views of its theme, while the page behind stays still.
  * Light despite a hundred views: thumbnails, declared sizes, lazy loading,
  * and the other views inside a closed `<details>`, which loads nothing.
  */
@@ -58,6 +59,8 @@ const image = (src, width, height, alt, eager = false) =>
   `${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
 
 const altFor = (theme, view) => `Le thème ${theme.name}, ${view.label.toLocaleLowerCase('fr')}, ${DEVICE_ALT[view.device] ?? view.device}`;
+/** What the dialog says above a view: which theme, which view, which screen. */
+const legendFor = (theme, view) => `${theme.name} · ${view.label}, ${DEVICE_ALT[view.device] ?? view.device}`;
 
 function themeCard(theme, { imagesBase, choose, first }) {
   const desk = theme.views.find((view) => view.view === MAIN_VIEW && view.device === 'bureau') ?? theme.views[0];
@@ -81,7 +84,7 @@ function themeCard(theme, { imagesBase, choose, first }) {
           .filter((view) => view.device === device)
           .map(
             (view) =>
-              `<li><a href="${escapeHtml(src(view.file))}" data-galerie-vue>` +
+              `<li><a href="${escapeHtml(src(view.file))}" data-galerie-vue data-galerie-legende="${escapeHtml(legendFor(theme, view))}">` +
               image(src(view.thumb.file), view.thumb.width, view.thumb.height, altFor(theme, view)) +
               `<span>${escapeHtml(view.label)}</span></a></li>`,
           )
@@ -112,6 +115,10 @@ function themeCard(theme, { imagesBase, choose, first }) {
  * undo the gallery's layout. The font is the site's (the page alone sets
  * its own), and the block paints its own background, so the default
  * colours stay readable on a dark site.
+ *
+ * The open view covers the screen, opaque as the storefront's lightbox: the
+ * page's words showing through would sit under its legend. White on #111
+ * whatever the site, since a capture is seen best on a dark ground.
  */
 const STYLE = `
 :where(.galerie-themes){--g-encre:#1f1d1a;--g-doux:#5f5a52;--g-fond:#faf8f4;--g-filet:#ddd6ca;--g-accent:#8a3b1f;max-width:72rem;margin:0 auto;padding:2rem 1rem}
@@ -140,11 +147,26 @@ const STYLE = `
 .galerie-vues img{aspect-ratio:3/4;object-fit:cover;object-position:top}
 .galerie-choisir{display:inline-block;background:var(--g-encre);color:var(--g-fond);padding:.6rem 1.2rem;text-decoration:none;font-weight:600}
 .galerie-choisir:focus-visible,.galerie-themes a:focus-visible{outline:2px solid var(--g-accent);outline-offset:2px}
-.galerie-dialog{border:0;padding:0;max-width:min(96vw,90rem);max-height:94vh;overflow:auto;background:var(--g-fond)}
-.galerie-dialog::backdrop{background:rgb(0 0 0/.75)}
-.galerie-dialog img{display:block;max-width:100%;height:auto}
-.galerie-dialog button{position:fixed;top:calc(3vh + .5rem);right:calc(2vw + .5rem);font-size:1.5rem;line-height:1;padding:.25rem .6rem;background:var(--g-encre);color:var(--g-fond);border:0;cursor:pointer}
+.galerie-dialog{box-sizing:border-box;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;border:0;padding:4rem .75rem 4.5rem;overflow:auto;overscroll-behavior:contain;background:#111;color:#fff}
+.galerie-dialog::backdrop{background:transparent}
+.galerie-dialog [hidden]{display:none}
+html:has(.galerie-dialog[open]){overflow:hidden;scrollbar-gutter:stable}
+.galerie-dialog[open]{display:flex;flex-direction:column}
+.galerie-dialog img{display:block;flex:none;max-width:min(100%,90rem);height:auto;margin:auto}
+.galerie-position{position:fixed;top:0;left:0;right:0;margin:0;padding:.75rem 4.5rem .75rem 1rem;background:#111;font-size:.875rem;line-height:1.3}
+.galerie-dialog button{position:fixed;display:grid;place-items:center;width:2.75rem;height:2.75rem;padding:0;border:0;border-radius:999px;background:rgb(255 255 255/.16);color:#fff;cursor:pointer}
+.galerie-dialog button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.galerie-dialog svg{width:1.5rem;height:1.5rem;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.galerie-fermer{top:.5rem;right:.75rem}
+.galerie-precedente,.galerie-suivante{bottom:.75rem}
+.galerie-precedente{left:.75rem}
+.galerie-suivante{right:.75rem}
+@media (min-width:40rem){.galerie-dialog{padding:3.5rem 4.5rem}.galerie-precedente,.galerie-suivante{top:50%;bottom:auto;transform:translateY(-50%)}}
 `;
+
+/** The dialog's buttons, drawn as the storefront's lightbox draws them. */
+const icon = (path) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
+const ICONS = { fermer: icon('M6 6l12 12M18 6L6 18'), precedente: icon('M15 5l-7 7 7 7'), suivante: icon('M9 5l7 7-7 7') };
 
 /** One rule per category present: the others hide while it is chosen. */
 function filterStyle(categories) {
@@ -158,20 +180,67 @@ const SCRIPT = `
   const dialog = document.querySelector('[data-galerie-dialog]');
   if (!dialog || typeof dialog.showModal !== 'function') return;
   const picture = dialog.querySelector('img');
+  const position = dialog.querySelector('[data-galerie-position]');
+  const previous = dialog.querySelector('[data-galerie-precedente]');
+  const next = dialog.querySelector('[data-galerie-suivante]');
+  // The views of the theme being shown, in the order of its list, and which one is on screen.
+  let row = [];
+  let current = 0;
   let opener = null;
-  document.addEventListener('click', (event) => {
-    const link = event.target.closest('a[data-galerie-vue]');
-    if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    opener = link;
+  const show = (index) => {
+    current = (index + row.length) % row.length;
+    const link = row[current];
     picture.src = link.href;
     picture.alt = link.querySelector('img')?.alt ?? '';
+    const alone = row.length < 2;
+    previous.hidden = alone;
+    next.hidden = alone;
+    position.textContent = (link.dataset.galerieLegende ?? '') + (alone ? '' : ' · ' + (current + 1) + '\\u00a0/\\u00a0' + row.length);
+    dialog.scrollTop = 0;
+  };
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest('a[data-galerie-vue]');
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    // The card's main picture is also in the theme's list: it opens the row at that view.
+    const views = [...(link.closest('.galerie-theme')?.querySelectorAll('.galerie-vues a[data-galerie-vue]') ?? [])];
+    const at = views.findIndex((view) => view.href === link.href);
+    row = at === -1 ? [link] : views;
+    opener = link;
+    show(Math.max(at, 0));
     dialog.showModal();
   });
   const close = () => dialog.close();
   dialog.querySelector('[data-galerie-fermer]').addEventListener('click', close);
+  previous.addEventListener('click', () => show(current - 1));
+  next.addEventListener('click', () => show(current + 1));
+  dialog.addEventListener('keydown', (event) => {
+    if (row.length < 2) return;
+    if (event.key === 'ArrowLeft') show(current - 1);
+    else if (event.key === 'ArrowRight') show(current + 1);
+    else return;
+    event.preventDefault();
+  });
+  // On a phone, a swipe sideways turns the view; one finger only, so a pinch still zooms.
+  let startX = null;
+  let startY = 0;
+  dialog.addEventListener('touchstart', (event) => {
+    startX = event.touches.length === 1 ? event.touches[0].clientX : null;
+    startY = event.touches.length === 1 ? event.touches[0].clientY : 0;
+  }, { passive: true });
+  dialog.addEventListener('touchend', (event) => {
+    // Zoomed in, the finger moves around the picture: it turns nothing.
+    if (startX === null || row.length < 2 || (window.visualViewport?.scale ?? 1) > 1) return;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - startX;
+    const dy = touch.clientY - startY;
+    startX = null;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    show(current + (dx < 0 ? 1 : -1));
+  }, { passive: true });
+  // The dialog covers the screen: a click beside the picture closes it, as a backdrop would.
   dialog.addEventListener('click', (event) => { if (event.target === dialog) close(); });
-  dialog.addEventListener('close', () => { picture.removeAttribute('src'); opener?.focus(); });
+  dialog.addEventListener('close', () => { picture.removeAttribute('src'); opener?.focus(); opener = null; });
 })();
 `;
 
@@ -196,7 +265,12 @@ export function galleryBlock(manifest, { choose, title = DEFAULT_TITLE, intro = 
     filter,
     `<div class="galerie-liste">\n${cards}\n</div>`,
     '<dialog class="galerie-dialog" data-galerie-dialog aria-label="Vue agrandie">' +
-      '<button type="button" data-galerie-fermer aria-label="Fermer">×</button><img alt=""></dialog>',
+      '<p class="galerie-position" data-galerie-position aria-live="polite"></p>' +
+      `<button type="button" class="galerie-fermer" data-galerie-fermer aria-label="Fermer">${ICONS.fermer}</button>` +
+      '<img alt="">' +
+      `<button type="button" class="galerie-precedente" data-galerie-precedente aria-label="Vue précédente">${ICONS.precedente}</button>` +
+      `<button type="button" class="galerie-suivante" data-galerie-suivante aria-label="Vue suivante">${ICONS.suivante}</button>` +
+      '</dialog>',
     `<script>${SCRIPT}</script>`,
     '</section>',
   ]

@@ -67,8 +67,23 @@ describe('the page', () => {
   });
 
   it('links each view to its image, so a click opens it without JavaScript', () => {
-    expect(html).toContain('<a href="images/market/produit-1440.webp" data-galerie-vue>');
+    expect(html).toContain('<a href="images/market/produit-1440.webp" data-galerie-vue data-galerie-legende=');
     expect(html).toContain('<a class="galerie-principale" href="images/market/accueil-1440.webp" data-galerie-vue>');
+  });
+
+  it('opens a view with the previous and next ones of its theme, and says which it is', () => {
+    expect(html).toContain('data-galerie-legende="Marché &amp; &lt;Cie&gt; · Fiche produit, au bureau"');
+    expect(html).toContain('<p class="galerie-position" data-galerie-position aria-live="polite"></p>');
+    expect(html).toContain('<button type="button" class="galerie-precedente" data-galerie-precedente aria-label="Vue précédente">');
+    expect(html).toContain('<button type="button" class="galerie-suivante" data-galerie-suivante aria-label="Vue suivante">');
+    expect(html).toContain("querySelectorAll('.galerie-vues a[data-galerie-vue]')");
+    expect(html).toContain("event.key === 'ArrowLeft'");
+    expect(html).toContain("event.key === 'ArrowRight'");
+  });
+
+  it('keeps the page behind still while a view is open', () => {
+    expect(html).toContain('html:has(.galerie-dialog[open]){overflow:hidden;scrollbar-gutter:stable}');
+    expect(html).toMatch(/\.galerie-dialog\{[^}]*overscroll-behavior:contain/);
   });
 
   it('stays light: thumbnails with their size, lazy but for the first picture', () => {
