@@ -22,6 +22,7 @@
  * Pure: settlement builds it, the tests pin it, the PDF draws it.
  */
 import { calendarDate } from '../i18n/format.ts';
+import { t } from '../i18n/index.ts';
 import type { SellerIdentity } from './seller.ts';
 import type { InvoiceKind } from './number.ts';
 
@@ -38,7 +39,9 @@ export interface DocumentAddress {
   country: string | null;
 }
 
-export type LineNature = 'goods' | 'service';
+/** A gift card sold (ADR 0040) is a voucher: neither goods nor a service,
+ *  and no VAT at the sale. */
+export type LineNature = 'goods' | 'service' | 'voucher';
 
 export interface DocumentLine {
   designation: string;
@@ -85,6 +88,9 @@ export interface InvoiceDocument {
   lines: DocumentLine[];
   shipping: { label: string | null; totalCents: number; netCents: number } | null;
   discount: { code: string | null; totalCents: number; netCents: number } | null;
+  /** What a gift card paid of the total (ADR 0040); absent from a document
+   *  written before, which is read as none. */
+  giftCard?: { totalCents: number } | null;
   totals: {
     /** What the buyer paid, TTC. */
     totalCents: number;
@@ -114,12 +120,14 @@ export interface InvoiceInput {
   shippingAddress: DocumentAddress | null;
   orderReference: string;
   paymentMethod: string | null;
-  items: Array<{ name: string; priceCents: number; quantity: number; digital: boolean }>;
+  items: Array<{ name: string; priceCents: number; quantity: number; digital: boolean; giftCard?: boolean }>;
   shippingLabel: string | null;
   shippingCents: number;
   discountCode: string | null;
   discountCents: number;
   totalCents: number;
+  /** What a gift card paid of `totalCents` (ADR 0040); 0 or absent for none. */
+  giftCardCents?: number;
   vat: { rateBps: number | null; amountCents: number | null; exemption: 'franchise' | null };
   /** The exemption's mention as the catalog says it today, or null. */
   exemptionMention: string | null;
@@ -176,10 +184,12 @@ export function buildInvoiceDocument(input: InvoiceInput): InvoiceDocument {
     designation: item.name.replace(/\s+/g, ' ').trim(),
     quantity: item.quantity,
     unitCents: item.priceCents,
-    unitNetCents: netCents(item.priceCents, rate),
+    // A card sold carries no VAT: its net is its price.
+    unitNetCents: item.giftCard ? item.priceCents : netCents(item.priceCents, rate),
     totalCents: item.priceCents * item.quantity,
-    nature: item.digital ? 'service' : 'goods',
+    nature: item.giftCard ? 'voucher' : item.digital ? 'service' : 'goods',
   }));
+  const vouchers = lines.some((line) => line.nature === 'voucher');
   const shipped = lines.some((line) => line.nature === 'goods') || input.shippingCents > 0;
   const served = lines.some((line) => line.nature === 'service');
   const billing = documentAddress(input.billingAddress);
@@ -216,6 +226,7 @@ export function buildInvoiceDocument(input: InvoiceInput): InvoiceDocument {
       input.discountCents > 0
         ? { code: input.discountCode, totalCents: input.discountCents, netCents: netCents(input.discountCents, rate) }
         : null,
+    ...((input.giftCardCents ?? 0) > 0 && { giftCard: { totalCents: input.giftCardCents! } }),
     totals: {
       totalCents: input.totalCents,
       netCents: input.totalCents - vatCents,
@@ -226,6 +237,7 @@ export function buildInvoiceDocument(input: InvoiceInput): InvoiceDocument {
     mentions: [
       ...(exemption && input.exemptionMention ? [input.exemptionMention] : []),
       ...(input.slotSentence ? [input.slotSentence] : []),
+      ...(vouchers ? [t('invoice.voucherMention')] : []),
     ],
     nature: shipped && served ? 'mixed' : served ? 'services' : 'goods',
     corrects: null,

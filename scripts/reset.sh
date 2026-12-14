@@ -59,6 +59,8 @@ DELETE FROM product_variants;
 DELETE FROM price_history;
 DELETE FROM sale_history;
 DELETE FROM pending_payments;
+DELETE FROM gift_card_ledger;
+DELETE FROM gift_cards;
 DELETE FROM orders;
 DELETE FROM products;
 DELETE FROM categories;

@@ -26,6 +26,7 @@ import {
 } from '../../../features/shipping/boxtal/orderLabel.ts';
 import { shouldSendCustomerOrderEmail } from '../../../features/email/orderPolicy';
 import RefundPanel from '../../../features/refunds/RefundPanel.astro';
+import { getGiftCard, giftCardRecredited, giftCardsSoldBy } from '../../../features/giftCards/db';
 import ProductImage from '../../../features/products/ProductImage.astro';
 import { formatWeight } from '../../../features/shipping/weight';
 import { parseOrderOrLegacyPublicId } from '../../../features/ids/publicId';
@@ -52,6 +53,7 @@ const PAYMENT_LABELS: Record<string, MessageKey> = {
   opennode: 'admin.orders.method.opennode',
   bank_transfer: 'admin.orders.method.bankTransfer',
   demo: 'admin.orders.method.demoNoCharge',
+  gift_card: 'admin.orders.method.giftCard',
 };
 const paymentLabel = order.payment_method
   ? (PAYMENT_LABELS[order.payment_method] ? t(PAYMENT_LABELS[order.payment_method]) : order.payment_method)
@@ -173,7 +175,12 @@ const itemsTotalCents = items.reduce((sum, it) => sum + it.price_cents * it.quan
 const mismatch =
   items.length > 0 &&
   itemsTotalCents + order.shipping_cents - order.discount_cents + order.tax_cents !==
-    order.amount_total_cents;
+    order.amount_total_cents + order.gift_card_cents;
+// The gift card that paid part of the order (ADR 0040), whether its share went
+// back to it, and the cards the order sold.
+const spentCard = order.gift_card_id != null ? await getGiftCard(env.DB, order.gift_card_id) : null;
+const cardRecredited = spentCard ? await giftCardRecredited(env.DB, order.id) : false;
+const soldCards = await giftCardsSoldBy(env.DB, order.id);
 
 const ship = order.ship_address
   ? (JSON.parse(order.ship_address) as {
@@ -300,6 +307,21 @@ const willEmailCustomer =
       )
     }
     {
+      order.gift_card_cents > 0 && (
+        <div data-gift-card-paid>
+          <dt class="text-xs uppercase tracking-widest text-gray-400">{t('admin.orders.detail.giftCard')}</dt>
+          <dd>
+            &minus;{formatPrice(order.gift_card_cents, order.currency)}
+            {spentCard && (
+              <a href={`/admin/gift-cards/${spentCard.public_id}`} class="text-accent hover:underline">
+                {' '}· {spentCard.code}
+              </a>
+            )}
+          </dd>
+        </div>
+      )
+    }
+    {
       order.tax_cents > 0 && (
         <div>
           <dt class="text-xs uppercase tracking-widest text-gray-400">{t('admin.orders.detail.tax')}</dt>
@@ -409,6 +431,58 @@ const willEmailCustomer =
   }
 
   <RefundPanel order={order} timeZone={timeZone} />
+
+  {/* A card's share goes back to it by the merchant's gesture, once (ADR 0040):
+      a refund through the rail returns what the rail charged, never the card's. */}
+  {
+    spentCard && (
+      <div class="mb-8 rounded-lg border border-line p-5" data-gift-card-recredit>
+        <h2 class="mb-3 text-xs uppercase tracking-widest text-gray-400">{t('admin.orders.giftCard.heading')}</h2>
+        {cardRecredited ? (
+          <p class="text-sm">
+            {t('admin.orders.giftCard.recredited', {
+              code: spentCard.code,
+              montant: formatPrice(order.gift_card_cents, order.currency),
+            })}
+          </p>
+        ) : (
+          <form
+            method="POST"
+            action={`/api/admin/orders/${order.public_id}`}
+            onsubmit={`return confirm('${t('admin.orders.giftCard.confirm')}')`}
+          >
+            <input type="hidden" name="_action" value="recredit_gift_card" />
+            <p class="mb-3 max-w-prose text-sm text-gray-500">
+              {t('admin.orders.giftCard.hint', {
+                code: spentCard.code,
+                montant: formatPrice(order.gift_card_cents, order.currency),
+              })}
+            </p>
+            <button type="submit" class="rounded-md border border-line px-4 py-2 text-xs font-medium uppercase tracking-wider hover:border-brand hover:text-brand">
+              {t('admin.orders.giftCard.recredit')}
+            </button>
+          </form>
+        )}
+      </div>
+    )
+  }
+  {
+    soldCards.length > 0 && (
+      <div class="mb-8 rounded-lg border border-line p-5" data-gift-cards-sold>
+        <h2 class="mb-3 text-xs uppercase tracking-widest text-gray-400">{t('admin.orders.giftCard.sold')}</h2>
+        <ul class="space-y-1 text-sm">
+          {soldCards.map((card) => (
+            <li>
+              <a href={`/admin/gift-cards/${card.public_id}`} class="font-mono text-accent hover:underline">{card.code}</a>
+              {' '}· {formatPrice(card.initial_cents, card.currency)}
+              {card.active !== 1 && <span class="text-gray-500"> · {t('admin.giftCards.status.off')}</span>}
+            </li>
+          ))}
+        </ul>
+        <p class="mt-3 max-w-prose text-xs text-gray-500">{t('admin.orders.giftCard.soldHint')}</p>
+      </div>
+    )
+  }
 
   <div class="mb-8 rounded-lg border border-line p-5">
     <h2 class="mb-3 text-xs uppercase tracking-widest text-gray-400">

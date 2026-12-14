@@ -1,3 +1,4 @@
+import { giftCardTerms } from '../giftCards/terms';
 import { env } from 'cloudflare:workers';
 import type { WebhookResult } from '../payments/provider';
 import { recordPaidOrder, getOrderByProviderSessionId } from './db';
@@ -128,7 +129,13 @@ export async function recordPaidWebhookOrder(
   // for this shop (ADR 0036); the demo never takes a number.
   const orderId = await recordPaidOrder(
     env.DB,
-    { ...paidOrder, paymentMethod, invoicing: await invoicingContext(settings, paymentMethod) },
+    {
+      ...paidOrder,
+      paymentMethod,
+      invoicing: await invoicingContext(settings, paymentMethod),
+      // The last day of a gift card the order sells, in the shop's calendar.
+      giftCardTerms: giftCardTerms(settings?.timeZone),
+    },
     purgeStockProductCache,
   );
   if (!orderId) {

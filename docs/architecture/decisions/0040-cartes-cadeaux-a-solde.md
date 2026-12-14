@@ -98,6 +98,73 @@ expiré.
 - **Les cartes vendues en magasin physique** : le registre le permettrait,
   mais aucun écran ne les émet.
 
+## Mise en oeuvre (v0.22.0, plan §13.61)
+
+Six écarts au texte ci-dessus :
+
+- **le passage en caisse JSON refuse la carte** (400, `reason:
+  'gift_card'`) au lieu de l'accepter : il renvoie l'acheteur vers un moyen
+  de paiement sans passer par `/checkout`, qui seul connaît la livraison
+  dont dépend la part de la carte. Dépenser une carte demande la page de
+  commande de la boutique ; l'ouverture au JSON est reportée ;
+- **la carte ne paie la livraison que si elle paie toute la commande** :
+  elle arrive aux moyens de paiement comme une remise (le code promo et la
+  carte additionnés), et un coupon Stripe ne réduit que les articles.
+  Sinon elle paie les articles, code promo déduit, et le moyen de paiement
+  règle le reste (`giftCardSpend()`, `features/giftCards/card.ts`, pur) ;
+- **le recrédit est un geste du commerçant**, « Recréditer la carte
+  cadeau » sur la fiche de la commande, pas l'effet d'un remboursement : un
+  remboursement peut être partiel, venir du tableau de bord de Stripe ou
+  être noté à la main, et la part de la carte serait devinée. Un mouvement
+  par commande au plus (`UNIQUE` sur le registre). Les cartes qu'une
+  commande remboursée avait vendues se désactivent depuis leur page ;
+- **une commande qui ne contient que des cartes n'a pas de facture** :
+  rien n'y est livré ni soumis à la TVA ; la facture vient avec les
+  articles que la carte paiera. Une commande mixte a la sienne, la ligne de
+  la carte hors TVA avec la mention du bon à usages multiples (à confirmer
+  par l'expert-comptable, avec le reste de « À valider ») ;
+- **le code est envoyé par l'e-mail de confirmation** et affiché sur la page
+  de commande derrière le jeton d'accès, pas par `digitalDelivery` : il
+  n'y a pas de fichier à servir, et la confirmation part déjà ;
+- **la carte de l'ADR 0033 devient le « bon d'achat »** (« Nouveau bon
+  d'achat ») : un code offert, à usage unique, qui reste une remise et
+  dont la TVA se calcule carte déduite. Son formulaire s'ouvre sur la durée
+  des cartes vendues (`discounts.giftValidityMonths`), ce qui fait une
+  partie de #261.
+
+Précisions prises en codant :
+
+- **un champ, deux emplacements** : le code promo garde le sien ; la carte
+  voyage à part, dans un cookie `gift_card` sur le panier et dans un champ
+  caché `gift_card_code` d'étape en étape, jamais dans une URL. Une seconde
+  carte est refusée. Un code tapé sans tirets, ou avec O, I ou L à la place
+  de 0 et 1, est reconnu (`canonicalGiftCardCode()`) ;
+- **l'interrupteur « Codes promo »** éteint les codes, pas les cartes
+  vendues : le champ reste affiché tant qu'une carte est active ;
+- **un code promo ne réduit que les articles qui ne sont pas des cartes** ;
+- **tout panier qui porte une carte passe par `/checkout`** (307, comme le
+  code promo), qui connaît la livraison avant de partager le paiement ; un
+  panier sans livraison y demande l'adresse de facturation, quel que soit
+  le moyen ;
+- **payée entièrement par la carte**, la commande est enregistrée dans la
+  requête par le règlement commun (`recordPaidWebhookOrder`, moyen
+  `gift_card`, montant encaissé 0) ; elle n'a ni TVA à part ni moyen de
+  paiement à rembourser ;
+- **un règlement tardif**, arrivé après l'expiration de sa réservation,
+  écrit quand même la dépense : l'argent est encaissé, et le solde peut
+  devenir négatif, visible dans l'admin ;
+- **la date de fin** est le même jour, N mois plus tard, ramené au dernier
+  jour du mois s'il n'existe pas (31 août et six mois : fin février) ; 0
+  mois, pas de date de fin. L'e-mail et la page de commande l'écrivent ;
+- **les pages de paiement par virement et de démonstration** montrent la
+  part de la carte dans leur ligne « Remise » ; la page Stripe nomme le
+  coupon « Carte cadeau » (ou « CODE + Carte cadeau ») ;
+- **ni le CSV du catalogue ni `shopctl privacy`** ne portent la carte : une
+  carte se crée dans l'admin, et son code ne désigne personne. Le rapport
+  trimestriel (ADR 0035) compte ce que les moyens de paiement ont encaissé,
+  cartes vendues comprises : le distinguer attend l'avis de
+  l'expert-comptable.
+
 ## Conséquences
 
 - une version mineure : deux tables, une colonne de dépense sur la

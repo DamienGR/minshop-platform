@@ -1,0 +1,146 @@
+---
+import { env } from 'cloudflare:workers';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { getConfig, formatPrice } from '../../../config';
+import { calendarDayLabel, giftCardState, type GiftCardState } from '../../../features/giftCards/card';
+import { getGiftCardRow, listGiftCardMovements } from '../../../features/giftCards/db';
+import { parsePublicId } from '../../../features/ids/publicId';
+import { calendarDate, formatDateTime } from '../../../features/i18n/format';
+import { t, type MessageKey } from '../../../features/i18n';
+
+// One sold gift card (ADR 0040): its balance, what reserves part of it, every
+// movement of its ledger with the order it belongs to, and the two things the
+// merchant may change: whether it is on, and its last day.
+const publicId = parsePublicId(Astro.params.id, 'giftCard');
+const card = publicId ? await getGiftCardRow(env.DB, publicId) : null;
+if (!card) return new Response(t('admin.giftCards.notFound'), { status: 404 });
+
+const config = getConfig();
+const timeZone = Astro.locals.settings?.timeZone ?? config.timeZone;
+const today = calendarDate(new Date(), timeZone);
+const movements = await listGiftCardMovements(env.DB, card.id);
+// Judged on the ledger: a card a checkout holds whole is not spent yet.
+const state = giftCardState(card, { today, balanceCents: card.balance_cents });
+const money = (cents: number) => formatPrice(cents, card.currency);
+const saved = Astro.url.searchParams.has('saved');
+const error = Astro.url.searchParams.get('error');
+
+const STATE: Record<GiftCardState, { key: MessageKey; class: string }> = {
+  active: { key: 'admin.giftCards.status.active', class: 'bg-green-50 text-green-700' },
+  off: { key: 'admin.giftCards.status.off', class: 'bg-surface text-gray-500' },
+  expired: { key: 'admin.giftCards.status.expired', class: 'bg-surface text-gray-500' },
+  empty: { key: 'admin.giftCards.status.empty', class: 'bg-surface text-gray-500' },
+};
+const MOVEMENT: Record<string, MessageKey> = {
+  issue: 'admin.giftCards.movement.issue',
+  spend: 'admin.giftCards.movement.spend',
+  recredit: 'admin.giftCards.movement.recredit',
+};
+const title = t('admin.giftCards.title', { code: card.code });
+---
+
+<AdminLayout title={title} active="discounts">
+  <a href="/admin/discounts#gift-cards" class="text-sm text-gray-500 hover:text-brand">&larr; {t('admin.giftCards.back')}</a>
+  <div class="mt-4 mb-6 flex flex-wrap items-center gap-3">
+    <h1 class="font-serif text-3xl tracking-tight">{title}</h1>
+    <span class={`rounded px-2 py-0.5 text-xs font-medium ${STATE[state].class}`} data-gift-card-state>{t(STATE[state].key)}</span>
+  </div>
+
+  {error && <p class="mb-6 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+  {
+    saved && !error && (
+      <p role="status" class="mb-6 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
+        {t('admin.giftCards.saved')}
+      </p>
+    )
+  }
+
+  <dl class="mb-8 grid max-w-2xl grid-cols-2 gap-4 text-sm sm:grid-cols-4">
+    <div>
+      <dt class="text-xs uppercase tracking-widest text-gray-400">{t('admin.giftCards.column.initial')}</dt>
+      <dd class="tabular-nums">{money(card.initial_cents)}</dd>
+    </div>
+    <div>
+      <dt class="text-xs uppercase tracking-widest text-gray-400">{t('admin.giftCards.column.balance')}</dt>
+      <dd class="font-medium tabular-nums" data-gift-card-balance>{money(card.balance_cents)}</dd>
+      {card.held_cents > 0 && <dd class="text-xs text-gray-500">{t('admin.giftCards.held', { montant: money(card.held_cents) })}</dd>}
+    </div>
+    <div>
+      <dt class="text-xs uppercase tracking-widest text-gray-400">{t('admin.giftCards.column.endsOn')}</dt>
+      <dd>{card.ends_on ? calendarDayLabel(card.ends_on) : t('admin.giftCards.noEnd')}</dd>
+    </div>
+    <div>
+      <dt class="text-xs uppercase tracking-widest text-gray-400">{t('admin.giftCards.column.order')}</dt>
+      <dd>
+        {card.order_public_id ? (
+          <a href={`/admin/orders/${card.order_public_id}`} class="text-accent hover:underline">
+            {formatDateTime(new Date(`${card.created_at.replace(' ', 'T')}Z`), { dateStyle: 'medium' }, timeZone)}
+          </a>
+        ) : (
+          '—'
+        )}
+      </dd>
+    </div>
+  </dl>
+
+  <h2 class="mb-3 text-xs uppercase tracking-widest text-gray-400">{t('admin.giftCards.movements')}</h2>
+  <div class="mb-8 sm:overflow-x-auto">
+    <table class="admin-table w-full max-w-2xl text-left text-sm">
+      <thead>
+        <tr class="border-b border-line text-xs uppercase tracking-widest text-gray-400">
+          <th class="py-2 pr-4 font-medium">{t('admin.giftCards.column.date')}</th>
+          <th class="py-2 pr-4 font-medium">{t('admin.giftCards.column.movement')}</th>
+          <th class="py-2 pr-4 text-right font-medium">{t('admin.giftCards.column.amount')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          movements.map((m) => (
+            <tr class="border-b border-line" data-gift-card-movement={m.kind}>
+              <td data-label={t('admin.giftCards.column.date')} class="py-2 pr-4 text-gray-500">
+                {formatDateTime(new Date(`${m.created_at.replace(' ', 'T')}Z`), { dateStyle: 'medium', timeStyle: 'short' }, timeZone)}
+              </td>
+              <td data-label={t('admin.giftCards.column.movement')} class="py-2 pr-4">
+                {m.order_public_id ? (
+                  <a href={`/admin/orders/${m.order_public_id}`} class="text-accent hover:underline">{t(MOVEMENT[m.kind] ?? 'admin.giftCards.movement.spend')}</a>
+                ) : (
+                  t(MOVEMENT[m.kind] ?? 'admin.giftCards.movement.spend')
+                )}
+              </td>
+              <td data-label={t('admin.giftCards.column.amount')} class="py-2 pr-4 text-right tabular-nums">
+                {m.amount_cents > 0 ? '+' : '−'}{money(Math.abs(m.amount_cents))}
+              </td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="mb-8 max-w-2xl rounded-lg border border-line p-5">
+    <form method="POST" action={`/api/admin/gift-cards/${card.public_id}`} class="flex flex-wrap items-end gap-3">
+      <input type="hidden" name="_action" value="ends_on" />
+      <label class="block text-sm">
+        <span class="font-medium">{t('admin.giftCards.endsOnLabel')}</span>
+        <input
+          type="date"
+          name="ends_on"
+          value={card.ends_on ?? ''}
+          class="mt-1 rounded-md border border-line px-3 py-2 focus:border-brand focus:outline-none"
+        />
+      </label>
+      <button type="submit" class="rounded-md bg-brand px-4 py-2 text-xs font-medium uppercase tracking-wider text-white hover:bg-brand-hover">
+        {t('admin.giftCards.saveEndsOn')}
+      </button>
+    </form>
+    <p class="mt-2 text-xs text-gray-500">{t('admin.giftCards.endsOnHint')}</p>
+
+    <form method="POST" action={`/api/admin/gift-cards/${card.public_id}`} class="mt-6 border-t border-line pt-4">
+      <input type="hidden" name="_action" value="toggle" />
+      <button type="submit" class="rounded-md border border-line px-4 py-2 text-xs font-medium uppercase tracking-wider hover:border-brand hover:text-brand">
+        {card.active === 1 ? t('admin.giftCards.switchOff') : t('admin.giftCards.switchOn')}
+      </button>
+      <p class="mt-2 text-xs text-gray-500">{t('admin.giftCards.offHint')}</p>
+    </form>
+  </div>
+</AdminLayout>

@@ -1,3 +1,4 @@
+import { giftCardTerms } from '../../giftCards/terms';
 import { env } from 'cloudflare:workers';
 import {
   markPendingSettled,
@@ -80,7 +81,11 @@ export async function settleLightningOnLoad(
     // Node unreachable — the page's refresh loop will retry.
   }
   if (!paid) return false;
-  const order = { ...pendingToPaidOrder(pending), invoicing: await invoicingContext(settings, 'lightning') };
+  const order = {
+    ...pendingToPaidOrder(pending),
+    invoicing: await invoicingContext(settings, 'lightning'),
+    giftCardTerms: giftCardTerms(settings?.timeZone),
+  };
   const orderId = await recordPaidOrder(env.DB, order, purgeStockProductCache);
   let settledOrderId = orderId;
   if (!orderId) {

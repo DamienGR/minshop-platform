@@ -6,6 +6,14 @@ import {
 } from '../products/stock.ts';
 import { generatePublicId } from '../ids/publicId.ts';
 import { orderVat } from '../legal/vat.ts';
+import { calendarDate } from '../i18n/format.ts';
+import { giftCardEndsOn, vatBaseCents } from '../giftCards/card.ts';
+import {
+  giftCardSettlementStatements,
+  mintCardsToIssue,
+  soldGiftCards,
+  soldGiftCardsCents,
+} from '../giftCards/settlement.ts';
 import type { DeliveryMethod } from '../shipping/calculator.ts';
 import { serializeCustomization, withCustomization, type CustomizationEntry } from '../products/customization.ts';
 import { publicIdToken } from '../ids/publicId.ts';
@@ -46,6 +54,10 @@ export interface Order {
   /** The code that took it off (ADR 0033), as the buyer had it applied; null
    *  for none and for an order older than migration 0065. */
   discount_code: string | null;
+  /** What a gift card paid (migration 0078, ADR 0040), and which card; 0 and
+   *  null for none. `amount_total_cents` is what the payment method charged. */
+  gift_card_cents: number;
+  gift_card_id: number | null;
   tax_cents: number;
   currency: string;
   status: string; // payment status (e.g. 'paid' | 'refunded')
@@ -262,6 +274,13 @@ export interface PaidOrderInput {
    * the module switched on for this shop, the seller complete, a real rail.
    */
   invoicing?: InvoicingContext | null;
+  /**
+   * The shop's terms for a gift card the order sells (ADR 0040): its calendar
+   * and the months a card lasts. Absent, a card sold has no last day: every
+   * settling caller passes them (`giftCardTerms()`, features/giftCards/terms.ts).
+   * Passed in, never read here: this module loads without the build's config.
+   */
+  giftCardTerms?: { timeZone: string; validityMonths: number };
 }
 
 /**
@@ -581,7 +600,7 @@ export async function recordPaidOrder(
   const carried = o.reservationId
     ? await db
         .prepare(
-          'SELECT terms_version, terms_accepted_at, vat_rate_bps, vat_exemption, relay_point, ship_address, bill_address, customization, buyer_comment, discount_code_id, discount_code, age_confirmed_at, fulfillment_rate, fulfillment_date, fulfillment_slot FROM checkout_reservations WHERE public_id = ?',
+          'SELECT terms_version, terms_accepted_at, vat_rate_bps, vat_exemption, relay_point, ship_address, bill_address, customization, buyer_comment, discount_code_id, discount_code, age_confirmed_at, fulfillment_rate, fulfillment_date, fulfillment_slot, items, gift_card_id, gift_card_cents FROM checkout_reservations WHERE public_id = ?',
         )
         .bind(o.reservationId)
         .first<{
@@ -600,8 +619,21 @@ export async function recordPaidOrder(
           fulfillment_rate: string | null;
           fulfillment_date: string | null;
           fulfillment_slot: string | null;
+          items: string | null;
+          gift_card_id: number | null;
+          gift_card_cents: number | null;
         }>()
     : null;
+  // A gift card (ADR 0040) is a means of payment the reservation carries: the
+  // rails received its amount folded into the discount (they charge the rest),
+  // so it comes back out of the discount here, and the order records the two
+  // apart. The cards the order sells come from the reservation's snapshot,
+  // which every rail's settlement shares.
+  const giftCents = carried?.gift_card_id != null ? Math.max(0, carried.gift_card_cents ?? 0) : 0;
+  const discountCents = Math.max(0, (o.discountCents ?? 0) - giftCents);
+  const sold = soldGiftCards(carried?.items);
+  const soldCardProducts = new Set(sold.lines.map((line) => line.productId));
+  const cardsToIssue = sold.lines.length > 0 ? await mintCardsToIssue(db, sold.lines) : [];
   const orderValues = [
     o.providerSessionId,
     publicId,
@@ -612,7 +644,7 @@ export async function recordPaidOrder(
     o.shippingInstructions ?? null,
     o.shippingWeightGrams ?? null,
     o.deliveryMethod ?? null,
-    o.discountCents ?? 0,
+    discountCents,
     o.taxCents ?? 0,
     o.currency,
     o.shippingAddress ? JSON.stringify(o.shippingAddress) : (carried?.ship_address ?? null),
@@ -622,11 +654,23 @@ export async function recordPaidOrder(
     o.providerPaymentId ?? null,
   ] as const;
   const settlementStatuses = "('active', 'payment_pending', 'expired', 'failed')";
-  // Taken on the total the buyer actually paid, not summed per line; an exempt
-  // reservation records 0 and its exemption (ADR 0024).
-  const vat = carried
-    ? orderVat(o.amountTotalCents, { rateBps: carried.vat_rate_bps, exemption: carried.vat_exemption })
-    : null;
+  // Taken on the total, not summed per line; an exempt reservation records 0
+  // and its exemption (ADR 0024). The total is the full price of the articles
+  // (ADR 0040): what the buyer paid, plus what a card paid, less the cards the
+  // order sells, which carry no VAT. An order of cards alone records no split.
+  const carriedVat = carried ? { rateBps: carried.vat_rate_bps, exemption: carried.vat_exemption } : null;
+  const vat = !carried
+    ? null
+    : sold.only && !carried.vat_exemption
+      ? { rateBps: null, amountCents: null, exemption: null }
+      : orderVat(
+          vatBaseCents({
+            paidCents: o.amountTotalCents,
+            giftCardCents: giftCents,
+            cardLinesCents: soldGiftCardsCents(sold.lines),
+          }),
+          carriedVat,
+        );
   const carriedValues = [
     carried?.terms_version ?? null,
     carried?.terms_accepted_at ?? null,
@@ -643,17 +687,18 @@ export async function recordPaidOrder(
     carried?.fulfillment_date ?? null,
     carried?.fulfillment_slot ?? null,
   ] as const;
+  const giftValues = [giftCents > 0 ? carried!.gift_card_id : null, giftCents] as const;
   // The billing address: the one the buyer typed at /checkout, carried by the
   // reservation, or the one Stripe's page collected. Neither, and the invoice
   // takes the delivery address.
   const billAddress = carried?.bill_address ?? (o.billingAddress ? JSON.stringify(o.billingAddress) : null);
   const orderColumns =
-    'provider_session_id, public_id, email, amount_total_cents, shipping_cents, shipping_label, shipping_instructions, shipping_weight_grams, delivery_method, discount_cents, tax_cents, currency, ship_address, status, payment_method, settlement_token, provider_payment_id, terms_version, terms_accepted_at, vat_rate_bps, vat_amount_cents, vat_exemption, relay_point, buyer_comment, discount_code_id, discount_code, age_confirmed_at, fulfillment_rate, fulfillment_date, fulfillment_slot, bill_address';
+    'provider_session_id, public_id, email, amount_total_cents, shipping_cents, shipping_label, shipping_instructions, shipping_weight_grams, delivery_method, discount_cents, tax_cents, currency, ship_address, status, payment_method, settlement_token, provider_payment_id, terms_version, terms_accepted_at, vat_rate_bps, vat_amount_cents, vat_exemption, relay_point, buyer_comment, discount_code_id, discount_code, age_confirmed_at, fulfillment_rate, fulfillment_date, fulfillment_slot, bill_address, gift_card_id, gift_card_cents';
   const insertOrder = o.reservationId
     ? db
         .prepare(
           `INSERT INTO orders (${orderColumns})
-           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
             WHERE EXISTS (
               SELECT 1 FROM checkout_reservations
                WHERE public_id = ? AND status IN ${settlementStatuses}
@@ -661,11 +706,11 @@ export async function recordPaidOrder(
            ON CONFLICT(provider_session_id) DO NOTHING
            RETURNING id`,
         )
-        .bind(...orderValues, ...carriedValues, billAddress, o.reservationId)
+        .bind(...orderValues, ...carriedValues, billAddress, ...giftValues, o.reservationId)
     : db
         .prepare(
           `INSERT INTO orders (${orderColumns})
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, NULL, ?, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ?)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, NULL, ?, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ?, NULL, 0)
            ON CONFLICT(provider_session_id) DO NOTHING
            RETURNING id`,
         )
@@ -747,8 +792,8 @@ export async function recordPaidOrder(
         .prepare(
           `INSERT INTO order_items
              (order_id, product_id, variant_id, name, price_cents, quantity,
-              public_id, file_key, file_name, file_mime, file_size_bytes, customization)
-           SELECT id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM orders
+              public_id, file_key, file_name, file_mime, file_size_bytes, customization, gift_card)
+           SELECT id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM orders
             WHERE provider_session_id = ? AND settlement_token = ?`,
         )
         .bind(
@@ -763,6 +808,7 @@ export async function recordPaidOrder(
           it.fileMime ?? null,
           it.fileSizeBytes ?? null,
           serializeCustomization(it.customization),
+          it.productId != null && soldCardProducts.has(it.productId) ? 1 : 0,
           o.providerSessionId,
           settlementToken,
         ),
@@ -868,10 +914,27 @@ export async function recordPaidOrder(
     }
   }
 
+  // The card that paid, and the cards sold (ADR 0040), with the order or not
+  // at all. A late settlement writes its spend all the same: the order is
+  // paid, and a balance taken twice meanwhile shows as a negative one.
+  stmts.push(
+    ...giftCardSettlementStatements(db, {
+      providerSessionId: o.providerSessionId,
+      settlementToken,
+      spend: giftCents > 0 ? { giftCardId: carried!.gift_card_id!, cents: giftCents } : null,
+      issue: cardsToIssue,
+      currency: o.currency,
+      endsOn: o.giftCardTerms
+        ? giftCardEndsOn(calendarDate(new Date(), o.giftCardTerms.timeZone), o.giftCardTerms.validityMonths)
+        : null,
+    }),
+  );
+
   // The invoice (ADR 0036), written with the order or not at all. Only for an
   // order whose reservation carried its VAT: the legacy path, which predates
-  // reservations, records no split for an invoice to print.
-  if (o.invoicing && carried && vat && vatIsKnown(vat)) {
+  // reservations, records no split for an invoice to print. An order of gift
+  // cards alone takes none: a voucher sold is no supply (ADR 0040).
+  if (o.invoicing && carried && vat && vatIsKnown(vat) && !sold.only) {
     const document = buildInvoiceDocument({
       specimen: o.invoicing.specimen,
       issuedAt: new Date(),
@@ -889,12 +952,15 @@ export async function recordPaidOrder(
         priceCents: item.priceCents,
         quantity: item.quantity,
         digital: !!item.fileKey,
+        giftCard: item.productId != null && soldCardProducts.has(item.productId),
       })),
       shippingLabel: o.shippingLabel ?? null,
       shippingCents: o.shippingCents ?? 0,
       discountCode: carried.discount_code ?? null,
-      discountCents: o.discountCents ?? 0,
-      totalCents: o.amountTotalCents,
+      discountCents,
+      // The full price: a card paid part of it (ADR 0040), printed under it.
+      totalCents: o.amountTotalCents + giftCents,
+      giftCardCents: giftCents,
       vat,
       exemptionMention: o.invoicing.exemptionMention,
       slotSentence: orderSlotSentence({

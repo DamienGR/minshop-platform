@@ -70,6 +70,8 @@ const RECEIPT_KEYS: Record<string, MessageKey> = {
   opennode: 'payment.method.opennode',
   bank_transfer: 'payment.method.bankTransfer',
   demo: 'payment.method.demo',
+  // An order a gift card paid in full (ADR 0040): no rail was called.
+  gift_card: 'payment.method.giftCard',
 };
 
 export function paymentMethodName(method: string): string {

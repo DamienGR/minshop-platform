@@ -29,8 +29,10 @@ import { paymentMethodCopy } from '../features/payments/labels';
 import { t } from '../features/i18n';
 import { DISCOUNT_CODE_FIELD, discountLabel } from '../features/discounts/code';
 import { readAppliedCode } from '../features/discounts/cookie';
-import { checkDiscountCode } from '../features/discounts/db';
-import { discountFieldShown, discountsOn } from '../features/discounts/enabled';
+import { discountsOn } from '../features/discounts/enabled';
+import { GIFT_CARD_FIELD, maskGiftCardCode } from '../features/giftCards/card';
+import { codeFieldShown, judgeCodeFields } from '../features/giftCards/codeField';
+import { readAppliedCard } from '../features/giftCards/cookie';
 import DiscountCodeField from '../features/discounts/DiscountCodeField.astro';
 import AgeConfirmation from '../features/legal/AgeConfirmation.astro';
 
@@ -48,6 +50,8 @@ interface DisplayLine {
   unitPriceCents: number;
   qty: number;
   customization: CustomizationEntry[];
+  /** A gift card sold (ADR 0040): a discount code never applies to it. */
+  giftCard: boolean;
 }
 
 // Buy-now identifiers are prefixed public IDs (prod_/var_/xtra_); numeric row
@@ -114,6 +118,7 @@ if (isBuyNow && productPublicId) {
       unitPriceCents: chargedUnitPriceCents(product, variant, extras, saleContext(Astro.locals.settings).today),
       qty: 1,
       customization: custom.entries,
+      giftCard: product.gift_card === 1,
     },
   ];
   weightLines = [{ product, variant, qty: 1 }];
@@ -151,6 +156,7 @@ if (isBuyNow && productPublicId) {
     unitPriceCents: l.unitPriceCents,
     qty: l.qty,
     customization: l.customization,
+    giftCard: l.product.gift_card === 1,
   }));
   weightLines = cartLines.map((l) => ({ product: l.product, variant: l.variant, qty: l.qty }));
   carry = [{ name: 'source', value: 'cart' }];
@@ -161,23 +167,32 @@ const totalCents = lines.reduce((s, l) => s + l.unitPriceCents * l.qty, 0);
 // The discount code (ADR 0033): the one the buyer applied in the cart, or the
 // one typed here, which « Appliquer » posts back to this page to show what it
 // takes off. Judged again by /api/checkout when the button is pressed.
+// A gift card (ADR 0040) typed here, or applied in the cart, is judged with
+// it; what it pays is settled on the order's last step.
 const codeTaken = discountsOn(Astro.locals.settings);
-const typedCode =
-  codeTaken && form?.has(DISCOUNT_CODE_FIELD)
-    ? String(form.get(DISCOUNT_CODE_FIELD) ?? '')
-    : codeTaken
-      ? readAppliedCode(Astro.cookies)
-      : '';
-const codeOn = await discountFieldShown(env.DB, Astro.locals.settings, typedCode);
-const codeJudged = typedCode
-  ? await checkDiscountCode(env.DB, typedCode, {
-      subtotalCents: totalCents,
-      currency: getConfig().currency,
-      timeZone: Astro.locals.settings?.timeZone ?? getConfig().timeZone,
-    })
-  : null;
-const discount = codeJudged?.ok ? codeJudged.discount : null;
-const codeError = codeJudged && !codeJudged.ok ? codeJudged.message : null;
+const typedCode = form?.has(DISCOUNT_CODE_FIELD)
+  ? String(form.get(DISCOUNT_CODE_FIELD) ?? '')
+  : codeTaken
+    ? readAppliedCode(Astro.cookies)
+    : '';
+const appliedCard = readAppliedCard(Astro.cookies);
+const codeOn = await codeFieldShown(env.DB, Astro.locals.settings, typedCode, appliedCard);
+const codes =
+  typedCode || appliedCard
+    ? await judgeCodeFields(env.DB, Astro.locals.settings, {
+        typed: typedCode,
+        fieldPosted: true,
+        carriedCard: appliedCard,
+        discountableCents: lines.reduce((s, l) => s + (l.giftCard ? 0 : l.unitPriceCents * l.qty), 0),
+        currency: getConfig().currency,
+        timeZone: Astro.locals.settings?.timeZone ?? getConfig().timeZone,
+      })
+    : null;
+const discount = codes?.discount ?? null;
+// A card typed in the field rides in it; one applied in the cart, hidden.
+const giftCard = codes?.giftCard ?? null;
+const cardCarried = giftCard && !codes?.typedCard ? giftCard.code : '';
+const codeError = codes?.error ?? null;
 
 // Only the actually-usable rails, default first. None → no checkout (cart-style).
 const methods = Astro.locals.settings ? enabledMethods(Astro.locals.settings) : [];
@@ -275,6 +290,15 @@ const methodRows = methods.map((m, i) => ({ m, primary: i === 0, copy: paymentMe
       {codeOn && (
         <div class="mb-2">
           <DiscountCodeField value={typedCode} applyAction="/express" error={codeError} />
+          {cardCarried && <input type="hidden" name={GIFT_CARD_FIELD} value={cardCarried} />}
+          {giftCard && (
+            <p class="mt-2 text-sm text-muted" data-gift-card-line>
+              {t('giftCard.applied', {
+                code: maskGiftCardCode(giftCard.code),
+                montant: formatPrice(giftCard.balanceCents),
+              })}
+            </p>
+          )}
         </div>
       )}
       {/* The buyer's comment (ADR 0028), posted with the payment button. */}

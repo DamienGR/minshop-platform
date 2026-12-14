@@ -19,8 +19,10 @@ import { t, tn } from '../features/i18n';
 import { catalogPath } from '../features/settings/home';
 import { discountLabel } from '../features/discounts/code';
 import { readAppliedCode } from '../features/discounts/cookie';
-import { checkDiscountCode } from '../features/discounts/db';
-import { discountFieldShown, discountsOn } from '../features/discounts/enabled';
+import { discountsOn } from '../features/discounts/enabled';
+import { GIFT_CARD_FIELD, maskGiftCardCode } from '../features/giftCards/card';
+import { codeFieldShown, discountableCents, judgeCodeFields } from '../features/giftCards/codeField';
+import { readAppliedCard } from '../features/giftCards/cookie';
 import DiscountCodeField from '../features/discounts/DiscountCodeField.astro';
 import AgeConfirmation from '../features/legal/AgeConfirmation.astro';
 
@@ -89,17 +91,25 @@ const terms = await readTermsGate(env.DB, getConfig().legal);
 const linesForm = 'cart-lines';
 // The code the buyer applied (ADR 0033), judged again on this basket: an item
 // removed since can put it under its minimum, and the field then says so.
+// A gift card applied (ADR 0040) rides its own cookie, judged the same way;
+// what it pays is settled on the order's last step, where the delivery is known.
 const appliedCode = discountsOn(settings) ? readAppliedCode(Astro.cookies) : '';
-const codeOn = await discountFieldShown(env.DB, settings, appliedCode);
-const codeJudged = appliedCode && lines.length > 0
-  ? await checkDiscountCode(env.DB, appliedCode, {
-      subtotalCents,
-      currency: getConfig().currency,
-      timeZone: settings?.timeZone ?? getConfig().timeZone,
-    })
-  : null;
-const discount = codeJudged?.ok ? codeJudged.discount : null;
-const codeError = codeJudged && !codeJudged.ok ? codeJudged.message : null;
+const appliedCard = readAppliedCard(Astro.cookies);
+const codeOn = await codeFieldShown(env.DB, settings, appliedCode, appliedCard);
+const codes =
+  lines.length > 0 && (appliedCode || appliedCard)
+    ? await judgeCodeFields(env.DB, settings, {
+        typed: appliedCode,
+        fieldPosted: true,
+        carriedCard: appliedCard,
+        discountableCents: discountableCents(lines),
+        currency: getConfig().currency,
+        timeZone: settings?.timeZone ?? getConfig().timeZone,
+      })
+    : null;
+const discount = codes?.discount ?? null;
+const giftCard = codes?.giftCard ?? null;
+const codeError = codes?.error ?? null;
 // Out of search indexes (ticket #275): a basket is nobody's search result,
 // and every page of the shop links here.
 ---
@@ -259,6 +269,27 @@ const codeError = codeJudged && !codeJudged.ok ? codeJudged.message : null;
                     >
                       {t('discount.remove')}
                     </button>
+                  )}
+                  {giftCard && (
+                    <div class="mt-2 text-sm" data-gift-card-line>
+                      <input type="hidden" name={GIFT_CARD_FIELD} value={giftCard.code} />
+                      <p class="text-muted">
+                        {t('giftCard.applied', {
+                          code: maskGiftCardCode(giftCard.code),
+                          montant: formatPrice(giftCard.balanceCents),
+                        })}
+                      </p>
+                      <button
+                        type="submit"
+                        formaction="/api/discount"
+                        formnovalidate
+                        name="_action"
+                        value="remove_card"
+                        class="mt-1 text-xs uppercase tracking-widest text-faint hover:text-accent"
+                      >
+                        {t('giftCard.remove')}
+                      </button>
+                    </div>
                   )}
                 </div>
               )}

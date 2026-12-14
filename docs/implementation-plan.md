@@ -5336,3 +5336,51 @@ photo partagée, un formulaire ouvert avant le second axe),
 nuancier réduit, les deux groupes, les combinaisons jamais envoyées) et
 `test/scripts/catalog.test.mjs` (les colonnes, les refus, les alias, le
 réimport vide).
+
+### 13.61 Les cartes cadeaux à solde (ticket #318, ADR 0040)
+
+Troisième manque « lourd » de la librairie de thèmes (#322), pour les
+catégories 1, 4, 8 et 10 : « Offrez 50 € chez nous », payé en ligne,
+dépensé en une ou plusieurs fois. ADR 0040, acceptée par Damien le
+2026-12-13 ; l'écriture comptable reste à faire valider. Trois lots, un
+commit chacun.
+
+- **le registre et l'émission** : migration 0078, `gift_cards` (le code,
+  la commande qui l'a vendue, la date de fin, l'interrupteur) et
+  `gift_card_ledger` (achat, dépense, recrédit ; un montant signé, une
+  ligne par carte, nature et commande au plus). Le solde est la somme du
+  registre, moins ce que tiennent les réservations en cours. Un produit
+  coché « Ce produit vend une carte cadeau » ne se livre pas ; payé, chaque
+  exemplaire devient un code `XXXX-XXXX-XXXX` (alphabet de Crockford,
+  jamais celui d'un code promo), dans le lot qui enregistre la commande. La
+  TVA de la commande se calcule sur ce qui est payé, plus la part de la
+  carte, moins les cartes vendues (`vatBaseCents()`) ; la facture porte
+  « Payé par carte cadeau » ;
+- **la dépense au passage en caisse** : le champ « Code promo ou carte
+  cadeau » range la carte à part du code promo (cookie sur le panier, champ
+  caché d'étape en étape), et tout panier qui la porte passe par
+  `/checkout`. La part de la carte est tenue par l'instruction qui
+  réserve le stock, gardée par le solde, la fin et l'interrupteur ; les
+  moyens de paiement la reçoivent ajoutée à la remise. Payée en entier, la
+  commande est enregistrée sans moyen de paiement (`gift_card`) ;
+- **l'après-vente** : la page de commande et l'e-mail lisent le prix plein,
+  puis la part de la carte et le reste, et donnent les codes vendus ; la
+  fiche admin de la commande offre « Recréditer la carte cadeau », une fois ;
+  Admin → Codes promo liste les cartes vendues, et la page d'une carte ses
+  mouvements, sa date de fin et son interrupteur. Le filtre et l'export
+  des commandes connaissent le moyen `gift_card` ; l'export gagne la
+  colonne `Gift card`.
+
+Écarts à l'ADR, notés dans sa section « Mise en oeuvre » : le JSON refuse
+la carte ; elle ne paie la livraison que si elle paie tout ; le recrédit
+est un geste ; une commande de cartes seules n'a pas de facture ; le code
+part avec la confirmation ; la carte de l'ADR 0033 devient le « bon
+d'achat ».
+
+Tenu par `card.test.ts` (la règle de dépense, la base de TVA, la date de
+fin, le masque, la lecture d'un code), `document.test.ts` (la facture
+mixte), `orderNotification.test.ts` (les totaux et les codes de l'e-mail),
+et `test/integration/gift-cards.mjs` sur un D1 réel : l'émission, le champ
+à deux emplacements, deux dépenses puis le refus, le rejeu, deux paiements
+simultanés, la TVA mixte, deux cartes sur une ligne, le recrédit unique,
+la carte expirée ou éteinte.

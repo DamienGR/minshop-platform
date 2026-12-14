@@ -445,6 +445,8 @@ export class StoreMcp extends McpAgent<Env, Record<string, never>, SessionProps>
           // until a weight-priced rate exists.
           weight_grams: null,
           requires_shipping: 1,
+          // A gift card (ADR 0040) is made in Admin, where its rules are explained.
+          gift_card: 0,
           // Tags are the merchant's, read by the theme (ADR 0026); set in Admin.
           tags: null,
           // Empty: the storefront derives the title and description (ticket #216).
@@ -497,6 +499,7 @@ export class StoreMcp extends McpAgent<Env, Record<string, never>, SessionProps>
           // column, so omitting these would silently clear them.
           weight_grams: cur.weight_grams,
           requires_shipping: cur.requires_shipping,
+          gift_card: cur.gift_card,
           tags: cur.tags,
           seo_title: cur.seo_title,
           seo_description: cur.seo_description,

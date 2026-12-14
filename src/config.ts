@@ -190,6 +190,13 @@ export interface SiteConfig {
    */
   discounts: {
     enabled: boolean;
+    /**
+     * How long a gift card lasts, in months (ticket #261, ADR 0040): the end
+     * date « Nouvelle carte cadeau » proposes in Admin → Codes promo, and the
+     * last day of every card the shop sells. The same day that many months
+     * later, or the last day of a shorter month. 0 = no end date.
+     */
+    giftValidityMonths: number;
   };
   /**
    * Sales tax / VAT via Stripe Tax. OFF by default — you must first ACTIVATE
@@ -391,6 +398,7 @@ function defaultConfig(): SiteConfig {
     },
     discounts: {
       enabled: true, // show the code field once a code exists in Admin → Codes promo
+      giftValidityMonths: 12, // a gift card's life; 0 = no end date
     },
     tax: {
       enabled: false, // true ONLY after activating Stripe Tax in the Dashboard

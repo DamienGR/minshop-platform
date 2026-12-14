@@ -22,6 +22,10 @@ export interface Product {
   /** 0 = digital/no fulfillment: excluded from shipment weight and from the
    *  missing-weight check, so a mixed cart can still check out. */
   requires_shipping: number;
+  /** 1 = the product sells a gift card with a balance (migration 0078, ADR
+   *  0040): ships nothing, carries no VAT at the sale, and becomes a code once
+   *  its order is paid. Its variants are the amounts. */
+  gift_card: number;
   file_key: string | null;
   file_name: string | null;
   file_mime: string | null;
@@ -69,6 +73,7 @@ export interface ProductFields {
   active: number;
   weight_grams: number | null;
   requires_shipping: number;
+  gift_card: number;
   /** Already normalised and joined (storeTags). */
   tags: string | null;
   /** Plain text, one line; the description at most 160 characters. */
@@ -501,11 +506,11 @@ export async function createProduct(db: D1Database, p: ProductInput): Promise<nu
     const [inserted] = await db.batch([
       db
         .prepare(
-          `INSERT INTO products (name, slug, sku, description, price_cents, currency, image_key, stock, active, weight_grams, requires_shipping, tags, seo_title, seo_description, fields, net_quantity, net_unit, public_id, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+          `INSERT INTO products (name, slug, sku, description, price_cents, currency, image_key, stock, active, weight_grams, requires_shipping, gift_card, tags, seo_title, seo_description, fields, net_quantity, net_unit, public_id, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
            RETURNING id`,
         )
-        .bind(p.name, p.slug, p.sku, p.description, p.price_cents, p.currency, p.image_key, p.stock, p.active, p.weight_grams, p.requires_shipping, p.tags, p.seo_title, p.seo_description, p.fields, p.net_quantity, p.net_unit, publicId),
+        .bind(p.name, p.slug, p.sku, p.description, p.price_cents, p.currency, p.image_key, p.stock, p.active, p.weight_grams, p.requires_shipping, p.gift_card, p.tags, p.seo_title, p.seo_description, p.fields, p.net_quantity, p.net_unit, publicId),
       db
         .prepare('INSERT INTO price_history (product_id, variant_id, price_cents) SELECT id, NULL, price_cents FROM products WHERE public_id = ?')
         .bind(publicId),
@@ -529,11 +534,11 @@ export async function updateProduct(
     .prepare(
       `UPDATE products
          SET name = ?, slug = ?, sku = ?, description = ?, price_cents = ?, currency = ?, image_key = ?, stock = COALESCE(?, stock), active = ?,
-             weight_grams = ?, requires_shipping = ?, tags = ?, seo_title = ?, seo_description = ?, fields = ?,
+             weight_grams = ?, requires_shipping = ?, gift_card = ?, tags = ?, seo_title = ?, seo_description = ?, fields = ?,
              net_quantity = ?, net_unit = ?
        WHERE id = ?`,
     )
-    .bind(p.name, p.slug, p.sku, p.description, p.price_cents, p.currency, p.image_key, p.stock, p.active, p.weight_grams, p.requires_shipping, p.tags, p.seo_title, p.seo_description, p.fields, p.net_quantity, p.net_unit, id)
+    .bind(p.name, p.slug, p.sku, p.description, p.price_cents, p.currency, p.image_key, p.stock, p.active, p.weight_grams, p.requires_shipping, p.gift_card, p.tags, p.seo_title, p.seo_description, p.fields, p.net_quantity, p.net_unit, id)
     .run();
 }
 

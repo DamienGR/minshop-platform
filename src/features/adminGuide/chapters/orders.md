@@ -51,6 +51,8 @@ Dans la commande, section **Remboursements** :
 - **Rembourser … via le prestataire** rend toute la somme au client, sur son moyen de paiement. Pour ne rendre qu’une partie, passez par l’espace de votre prestataire (Stripe pour la carte) : le remboursement apparaît ensuite ici tout seul.
 - Vous avez rendu l’argent autrement ? **Enregistrer le remboursement** le note ici. Rien n’est versé : vos comptes restent justes.
 
+Une commande payée en partie ou en totalité par une carte cadeau montre **Payé par carte cadeau** dans son détail. Un remboursement rend seulement ce que le moyen de paiement a encaissé : pour rendre aussi sa part à la carte, cliquez sur **Recréditer la carte cadeau** dans la section **Carte cadeau**. Le client peut alors dépenser ce montant de nouveau. Une commande ne recrédite sa carte qu’une fois.
+
 ### Retrouver une commande
 
 - La recherche trouve une commande par son numéro.

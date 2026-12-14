@@ -15,6 +15,8 @@ const order = (overrides: Partial<Order> = {}): Order =>
     shipping_weight_grams: null,
     discount_cents: 0,
     discount_code: null,
+    gift_card_cents: 0,
+    gift_card_id: null,
     tax_cents: 0,
     currency: 'usd',
     status: 'paid',
@@ -221,5 +223,39 @@ describe('the buyer’s comment (ADR 0028)', () => {
       expect(message.text).not.toContain('ommentaire');
       expect(message.html).not.toContain('ommentaire');
     }
+  });
+});
+
+describe('an order a gift card paid in part (ADR 0040)', () => {
+  // 89 € of goods: 50 € by the card, 39 € by card payment.
+  const paid = order({
+    currency: 'eur',
+    payment_method: 'stripe',
+    amount_total_cents: 3900,
+    gift_card_cents: 5000,
+    gift_card_id: 1,
+    vat_rate_bps: 2000,
+    vat_amount_cents: 1483,
+  });
+  const sold = [
+    { public_id: 'gft_0000000001', code: '7KQ2-M9XA-3PZT', initial_cents: 3000, currency: 'eur', ends_on: '2027-12-13', active: 1 },
+  ];
+
+  it('reads the full price and its VAT, then what the card and the payment paid', () => {
+    const lines = orderConfirmationEmail(paid, [], 'https://demo.minshop.dev', 'Minshop').text.split('\n');
+    const at = (label: string) => lines.findIndex((line) => line.startsWith(label));
+    expect(lines[at('Total')]).toMatch(/89,00/);
+    expect(at('dont TVA')).toBe(at('Total') + 1);
+    expect(lines[at('Payé par carte cadeau')]).toMatch(/50,00/);
+    expect(lines[at('Reste payé (Carte)')]).toMatch(/39,00/);
+  });
+
+  it('gives the buyer the codes of the cards the order sold', () => {
+    const message = orderConfirmationEmail(paid, [], 'https://demo.minshop.dev', 'Minshop', 'original', null, null, sold);
+    for (const part of [message.text, message.html]) {
+      expect(part).toContain('Vos cartes cadeaux');
+      expect(part).toMatch(/7KQ2-M9XA-3PZT[^<\n]*30,00[^<\n]*13 décembre 2027/);
+    }
+    expect(orderConfirmationEmail(paid, [], 'https://demo.minshop.dev', 'Minshop').text).not.toContain('Vos cartes cadeaux');
   });
 });

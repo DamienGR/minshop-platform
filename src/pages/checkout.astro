@@ -83,8 +83,12 @@ import AgeConfirmation from '../features/legal/AgeConfirmation.astro';
 import { ORDER_COMMENT_FIELD, checkOrderComment } from '../features/orders/comment';
 import OrderCommentField from '../features/orders/OrderCommentField.astro';
 import { DISCOUNT_CODE_FIELD, discountLabel, settlesNothingDue } from '../features/discounts/code';
-import { checkDiscountCode, discountStillHolds } from '../features/discounts/db';
-import { discountFieldShown, discountsOn } from '../features/discounts/enabled';
+import { discountStillHolds } from '../features/discounts/db';
+import { GIFT_CARD_FIELD, giftCardSpend, maskGiftCardCode, type HeldGiftCard } from '../features/giftCards/card';
+import { codeFieldShown, discountableCents, judgeCodeFields } from '../features/giftCards/codeField';
+import { giftCardStillHolds } from '../features/giftCards/db';
+import { recordPaidWebhookOrder } from '../features/orders/recordWebhook';
+import { calendarDate } from '../features/i18n/format';
 import DiscountCodeField from '../features/discounts/DiscountCodeField.astro';
 import { invoicingState } from '../features/invoices/context';
 import {
@@ -218,6 +222,38 @@ if (lines.length === 0) return Astro.redirect('/cart', 303);
 
 const subtotalCents = lines.reduce((s, l) => s + l.unitPriceCents * l.qty, 0);
 const currency = cfg.currency;
+
+// The discount code (ADR 0033) and the gift card (ADR 0040): posted by the
+// cart or Buy now (the same 307 as the comment, never a URL), the code shown
+// again on the address step to change or remove, the card carried in a
+// hidden field of its own. Judged again on every step, against this basket
+// and the rows as they are now; a code against the articles alone.
+const codePosted = isPost ? fld(DISCOUNT_CODE_FIELD) : '';
+const cardPosted = isPost ? fld(GIFT_CARD_FIELD) : '';
+const codeOn = await codeFieldShown(env.DB, Astro.locals.settings, codePosted, cardPosted);
+const codes =
+  codePosted || cardPosted
+    ? await judgeCodeFields(env.DB, Astro.locals.settings, {
+        typed: codePosted,
+        fieldPosted: true,
+        carriedCard: cardPosted,
+        discountableCents: discountableCents(lines),
+        currency,
+        timeZone: Astro.locals.settings?.timeZone ?? cfg.timeZone,
+      })
+    : null;
+const discount = codes?.discount ?? null;
+const discountCents = discount?.amountCents ?? 0;
+const giftCard = codes?.giftCard ?? null;
+const codeError = codes?.error ?? null;
+// A card's code typed in the field moves to its hidden field: the field then
+// shows what it holds of a discount code, nothing.
+const codeShown = codes?.typedCard ? '' : codePosted;
+/** What the card pays of the order with this delivery, and what is left to pay. */
+const cardSpendFor = (shippingCents: number) =>
+  giftCard
+    ? giftCardSpend({ balanceCents: giftCard.balanceCents, itemsCents: subtotalCents - discountCents, shippingCents })
+    : { spendCents: 0, dueCents: subtotalCents - discountCents + shippingCents };
 const effectiveShipping = shippingFor(Astro.locals.settings).config;
 const knownCountries = allowedCountries(effectiveShipping);
 const shipsAnywhere = hasCatchAllZone(effectiveShipping);
@@ -247,7 +283,9 @@ const shipment = shipmentWeightFor(lines);
 // address step places the order, with no rate after it.
 const billingOn =
   invoicingState(Astro.locals.settings) === 'in_service' && rail !== 'stripe' && rail !== 'demo';
-const billingOnly = billingOn && !(effectiveShipping.enabled && shipment.shippingRequired);
+// A gift card brings a basket that ships nothing here too (api/checkout.ts),
+// whatever the rail: its address step places the order the same way.
+const billingOnly = (billingOn || giftCard !== null) && !(effectiveShipping.enabled && shipment.shippingRequired);
 const bill = readBillingDraft(fld);
 const billOther = billingOn && !billingOnly && bill.other;
 const carriedBill = billOther ? carriedBillingFields(bill) : [];
@@ -289,23 +327,6 @@ const commentPosted = isPost ? String(form!.get(ORDER_COMMENT_FIELD) ?? '') : ''
 const comment = checkOrderComment(commentPosted, commentOn);
 const commentValue = comment.ok ? comment.value : null;
 
-// The discount code (ADR 0033): posted by the cart or Buy now (the same 307
-// as the comment, never a URL), shown again on the address step to change or
-// remove, then carried as a hidden field. Judged again on every step, against
-// this basket and the code's row as they are now.
-const codePosted = discountsOn(Astro.locals.settings) && isPost ? fld(DISCOUNT_CODE_FIELD) : '';
-const codeOn = await discountFieldShown(env.DB, Astro.locals.settings, codePosted);
-const codeJudged = codePosted
-  ? await checkDiscountCode(env.DB, codePosted, {
-      subtotalCents,
-      currency,
-      timeZone: Astro.locals.settings.timeZone ?? cfg.timeZone,
-    })
-  : null;
-const discount = codeJudged?.ok ? codeJudged.discount : null;
-const discountCents = discount?.amountCents ?? 0;
-const codeError = codeJudged && !codeJudged.ok ? codeJudged.message : null;
-
 const editAddressHref = (() => {
   const params = new URLSearchParams({ method: rail });
   if (carry) params.set('product_id', carry);
@@ -319,7 +340,8 @@ const editAddressHref = (() => {
 // With personalisation the way back is a post of this step's own form: the
 // buyer's text rides in its hidden fields, and the address typed comes back
 // filled in. A comment and a discount code go back the same way.
-const editAddressByPost = carryCustom.length > 0 || commentValue !== null || discount !== null || billOther;
+const editAddressByPost =
+  carryCustom.length > 0 || commentValue !== null || discount !== null || giftCard !== null || billOther;
 const editAddressAction = `/checkout?${new URLSearchParams({ hop: 'start' })}`;
 
 /**
@@ -412,6 +434,17 @@ async function placeOrder(
   // carry. Reservations keep using the ord_ public id.
   const { publicId, accessToken } = await claimOrderIdentity(env.DB);
   const reservedItems = reservationItems(lines);
+  // What the gift card pays (ADR 0040), held by the reservation with the
+  // stock; the rails receive it folded into the discount and charge the rest.
+  // Paid in full, the order is recorded here, and no rail is called.
+  const cardPays = cardSpendFor(chosen?.amountCents ?? 0);
+  const paidByCard = giftCard !== null && cardPays.spendCents > 0 && cardPays.dueCents === 0;
+  const heldCard: HeldGiftCard | null =
+    giftCard && cardPays.spendCents > 0
+      ? { id: giftCard.id, cents: cardPays.spendCents, today: calendarDate(new Date(), shopTimeZone) }
+      : null;
+  const railDiscountCents = discountCents + (heldCard?.cents ?? 0);
+  const railDiscountLabel = [discount?.code, heldCard ? t('giftCard.label') : null].filter(Boolean).join(' + ');
   const typedAddress = {
     name: addr.name,
     line1: addr.line1,
@@ -425,8 +458,9 @@ async function placeOrder(
   // Without a delivery, the address typed is the billing one alone.
   const shippingAddress = chosen ? typedAddress : null;
   const billAddress = chosen ? (billOther ? billingAddressOf(bill) : null) : billingAddressOf(addr);
-  const reservationTtl =
-    rail === 'demo'
+  const reservationTtl = paidByCard
+    ? 10 * 60
+    : rail === 'demo'
       ? DEMO_CHECKOUT_TTL_SECONDS
       : rail === 'stripe'
         ? STRIPE_CHECKOUT_TTL_SECONDS + RESERVATION_EXPIRY_GRACE_SECONDS
@@ -438,7 +472,7 @@ async function placeOrder(
     publicId,
     reservedItems,
     reservationTtl,
-    rail,
+    paidByCard ? 'gift_card' : rail,
     purgeStockProductCache,
     undefined,
     consentFor(terms, termsAccepted),
@@ -452,26 +486,61 @@ async function placeOrder(
     billAddress,
     ageConfirmedAt(age, ageGiven),
     slot,
+    heldCard,
   );
   if (!reserved) {
     await deleteGuestAccessIfUnsettled(env.DB, publicId);
     const codeGone = discount != null && !(await discountStillHolds(env.DB, discount.id));
+    // The card's balance went to another order meanwhile.
+    const cardGone = !codeGone && heldCard != null && !(await giftCardStillHolds(env.DB, heldCard));
     // The last place of the slot went to another buyer meanwhile: the slots
     // are listed again, counted afresh (ADR 0042).
-    const slotGone = !codeGone && slot != null && !(await slotStillFree(env.DB, slot));
+    const slotGone = !codeGone && !cardGone && slot != null && !(await slotStillFree(env.DB, slot));
     if (slotGone && chosen?.calendar) {
       errors.push(t('checkout.error.slot.full'));
       stage = 'slot';
       slotOption = chosen;
       slotChoices = (await slotsNow(chosen)).days;
     } else {
-      errors.push(t(codeGone ? 'discount.error.gone' : 'checkout.error.stockGone'));
+      errors.push(
+        t(codeGone ? 'discount.error.gone' : cardGone ? 'giftCard.error.gone' : 'checkout.error.stockGone'),
+      );
     }
   } else {
     const itemsJson = JSON.stringify(
       lines.map((l) => ({ id: l.product.id, v: l.variantId, q: l.qty, n: l.name, p: l.unitPriceCents })),
     );
     try {
+      if (paidByCard) {
+        // No rail: the order is paid now, through the settlement every rail
+        // shares. The card's spend and the delivery ride the reservation.
+        const ctx = Astro.locals.cfContext;
+        await recordPaidWebhookOrder(
+          {
+            type: 'gift_card.paid',
+            order: {
+              providerSessionId: `gift_${publicId}`,
+              publicId,
+              reservationId: publicId,
+              email: addr.email,
+              amountTotalCents: 0,
+              discountCents: railDiscountCents,
+              shippingCents: chosen?.amountCents ?? 0,
+              shippingLabel: chosen?.label ?? null,
+              shippingInstructions: chosen?.instructions ?? null,
+              shippingWeightGrams: weightGrams,
+              deliveryMethod: chosen ? deliveryMethodOf(chosen) : null,
+              shippingAddress,
+              currency,
+            },
+          },
+          Astro.url.origin,
+          'gift_card',
+          storeSettings,
+          ctx ? ctx.waitUntil.bind(ctx) : undefined,
+        );
+        return `/order/${accessToken}`;
+      }
       // OpenNode, Demo, Stripe and the bank transfer reach their adapters with the rate ALREADY
       // chosen, so they charge and snapshot the merchant's real configuration
       // instead of ignoring shipping or guessing at the first option. A basket
@@ -489,7 +558,7 @@ async function placeOrder(
             imageUrl: new URL(productImageUrl(l.product.image_key, cfg.images.baseUrl), Astro.url.origin).href,
             description: customizationSummary(l.customization),
           })),
-          ...(discount && { discount: { code: discount.code, amountCents: discount.amountCents } }),
+          ...(railDiscountCents > 0 && { discount: { code: railDiscountLabel, amountCents: railDiscountCents } }),
           // Stripe-only, as api/checkout.ts sets it.
           automaticTax: storeSettings.taxEnabled ?? cfg.tax.enabled,
           successUrl: `${Astro.url.origin}/order/${accessToken}`,
@@ -520,7 +589,7 @@ async function placeOrder(
         accessToken,
         currency,
         subtotalCents,
-        discountCents,
+        discountCents: railDiscountCents,
         shippingCents: chosen.amountCents,
         shippingLabel: chosen.label,
         shippingInstructions: chosen.instructions ?? null,
@@ -542,7 +611,7 @@ async function placeOrder(
       await deleteGuestAccessIfUnsettled(env.DB, publicId);
       console.error(
         JSON.stringify({
-          event: rail === 'lightning' ? 'lightning_invoice_failed' : 'checkout_create_failed',
+          event: paidByCard ? 'gift_card_order_failed' : rail === 'lightning' ? 'lightning_invoice_failed' : 'checkout_create_failed',
           rail,
           // Stripe now receives the shopper's e-mail from here, and its
           // refusals can quote it back (invariant 12).
@@ -820,6 +889,13 @@ const distanceLabel = (meters: number | null): string | null =>
           </p>
         )
       }
+      {
+        giftCard && (
+          <p data-gift-card-line>
+            {t('giftCard.applied', { code: maskGiftCardCode(giftCard.code), montant: formatPrice(giftCard.balanceCents, currency) })}
+          </p>
+        )
+      }
     </div>
 
     {
@@ -855,6 +931,7 @@ const distanceLabel = (meters: number | null): string | null =>
           {askPhone && <input type="hidden" name="phone" value={addr.phone} />}
           {commentValue && <input type="hidden" name={ORDER_COMMENT_FIELD} value={commentValue} />}
           {discount && <input type="hidden" name={DISCOUNT_CODE_FIELD} value={discount.code} />}
+          {giftCard && <input type="hidden" name={GIFT_CARD_FIELD} value={giftCard.code} />}
           {carriedBill.map((f) => (
             <input type="hidden" name={f.name} value={f.value} />
           ))}
@@ -1033,6 +1110,7 @@ const distanceLabel = (meters: number | null): string | null =>
           {askPhone && <input type="hidden" name="phone" value={addr.phone} />}
           {commentValue && <input type="hidden" name={ORDER_COMMENT_FIELD} value={commentValue} />}
           {discount && <input type="hidden" name={DISCOUNT_CODE_FIELD} value={discount.code} />}
+          {giftCard && <input type="hidden" name={GIFT_CARD_FIELD} value={giftCard.code} />}
           {carriedBill.map((f) => (
             <input type="hidden" name={f.name} value={f.value} />
           ))}
@@ -1100,7 +1178,7 @@ const distanceLabel = (meters: number | null): string | null =>
                     <span class="text-muted">
                       {o.amountCents === 0 ? t('checkout.shippingFree') : formatPrice(o.amountCents, currency)} ·{' '}
                       {t('checkout.total')}{' '}
-                      {formatPrice(subtotalCents - discountCents + o.amountCents, currency)}
+                      {formatPrice(cardSpendFor(o.amountCents).dueCents, currency)}
                     </span>
                   </label>
                   <div
@@ -1124,7 +1202,7 @@ const distanceLabel = (meters: number | null): string | null =>
                   <span class="text-muted">
                     {o.amountCents === 0 ? t('checkout.shippingFree') : formatPrice(o.amountCents, currency)} ·{' '}
                     {t('checkout.total')}{' '}
-                    {formatPrice(subtotalCents - discountCents + o.amountCents, currency)}
+                    {formatPrice(cardSpendFor(o.amountCents).dueCents, currency)}
                   </span>
                 </label>
               ),
@@ -1305,7 +1383,8 @@ const distanceLabel = (meters: number | null): string | null =>
             )
           }
           {/* Brought back as typed when it was refused, to correct or remove. */}
-          {codeOn && <DiscountCodeField value={codePosted} error={codeError} />}
+          {codeOn && <DiscountCodeField value={codeShown} error={codeError} />}
+          {giftCard && <input type="hidden" name={GIFT_CARD_FIELD} value={giftCard.code} />}
           {/* Brought back as typed when it was refused, so the buyer can shorten it. */}
           {commentOn && <OrderCommentField value={comment.ok ? commentValue : commentPosted} />}
           {/* Nothing to deliver: this step places the order, and asks the terms. */}

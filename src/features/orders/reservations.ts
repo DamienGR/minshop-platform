@@ -12,6 +12,8 @@ import { customizationColumn, withCustomization } from '../products/customizatio
 import type { AppliedDiscount } from '../discounts/code.ts';
 import { USES_SQL as DISCOUNT_USES_SQL } from '../discounts/db.ts';
 import { SLOT_TAKEN_SQL, slotTakenBindings, type HeldSlot } from '../shipping/slotStore.ts';
+import type { HeldGiftCard } from '../giftCards/card.ts';
+import { GIFT_CARD_BALANCE_SQL } from '../giftCards/db.ts';
 import {
   DIGITAL_DELIVERY_RELEASE,
   lifecycleActive,
@@ -25,6 +27,9 @@ export interface ReservationItem extends OrderItemInput {
   fileName?: string | null;
   fileMime?: string | null;
   fileSizeBytes?: number | null;
+  /** A gift card the line sells (ADR 0040): snapshotted, so a product
+   *  unticked meanwhile still issues the card its buyer paid for. */
+  giftCard?: true;
 }
 
 export type ReservationStatus =
@@ -308,7 +313,8 @@ export async function reserveInventory(
   publicId: string,
   items: ReservationItem[],
   ttlSeconds: number,
-  paymentMethod: 'stripe' | 'opennode' | 'lightning' | 'bank_transfer' | 'demo',
+  /** 'gift_card' for an order a gift card pays in full (ADR 0040): no rail. */
+  paymentMethod: 'stripe' | 'opennode' | 'lightning' | 'bank_transfer' | 'demo' | 'gift_card',
   purger?: StockTransitionPurger,
   release: DigitalDeliveryRelease = DIGITAL_DELIVERY_RELEASE,
   /**
@@ -384,6 +390,17 @@ export async function reserveInventory(
    * at settlement.
    */
   slot: HeldSlot | null = null,
+  /**
+   * What a gift card pays of this order (ADR 0040), already judged by
+   * `checkGiftCard()` and computed by `giftCardSpend()`. Its balance is judged
+   * AGAIN here, in the statement that takes the stock, like a code's limit:
+   * two checkouts spending the same euros may both pass the first judgement,
+   * only one hold gets them. A false return then means the card, the slot,
+   * the code or the stock — `giftCardStillHolds()` tells the caller about the
+   * card. The reservation holds the amount until the order writes it to the
+   * card's ledger; released, it gives it back.
+   */
+  giftCard: HeldGiftCard | null = null,
 ): Promise<boolean> {
   if (items.length === 0 || !Number.isInteger(ttlSeconds) || ttlSeconds < 60) return false;
   await releaseExpiredReservations(db, 50, purger);
@@ -431,11 +448,22 @@ export async function reserveInventory(
       : [];
     // The slot's places, counted where they are (features/shipping/slotStore.ts).
     const slotGuard = slot?.perSlot != null ? [`${SLOT_TAKEN_SQL} < ?`] : [];
+    // The card's balance, summed where it is (features/giftCards/db.ts), and
+    // its switch and last day: a card spent, switched off or past its day
+    // since the page judged it is refused here too.
+    const giftCardGuard =
+      giftCard && giftCard.cents > 0
+        ? [
+            `EXISTS (SELECT 1 FROM gift_cards g WHERE g.id = ? AND g.active = 1
+               AND (g.ends_on IS NULL OR g.ends_on >= ?) AND ${GIFT_CARD_BALANCE_SQL} >= ?)`,
+          ]
+        : [];
+    const heldCard = giftCard && giftCard.cents > 0 ? giftCard : null;
     const insert = db
       .prepare(
-        `INSERT INTO checkout_reservations (public_id, items, payment_method, expires_at, terms_version, terms_accepted_at, vat_rate_bps, vat_exemption, relay_point, ship_address, customization, buyer_comment, discount_code_id, discount_code, bill_address, age_confirmed_at, fulfillment_rate, fulfillment_date, fulfillment_slot)
-         SELECT ?, ?, ?, datetime('now', ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-          WHERE ${[...checks, ...discountGuard, ...slotGuard].join(' AND ')}
+        `INSERT INTO checkout_reservations (public_id, items, payment_method, expires_at, terms_version, terms_accepted_at, vat_rate_bps, vat_exemption, relay_point, ship_address, customization, buyer_comment, discount_code_id, discount_code, bill_address, age_confirmed_at, fulfillment_rate, fulfillment_date, fulfillment_slot, gift_card_id, gift_card_cents)
+         SELECT ?, ?, ?, datetime('now', ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+          WHERE ${[...checks, ...discountGuard, ...slotGuard, ...giftCardGuard].join(' AND ')}
          ON CONFLICT(public_id) DO NOTHING
          RETURNING public_id`,
       )
@@ -459,9 +487,12 @@ export async function reserveInventory(
         slot?.rate ?? null,
         slot?.day ?? null,
         slot?.range ?? null,
+        heldCard?.id ?? null,
+        heldCard?.cents ?? 0,
         ...checkValues,
         ...(discount ? [discount.id, discount.id, discount.id] : []),
         ...(slot?.perSlot != null ? [...slotTakenBindings(slot), slot.perSlot] : []),
+        ...(heldCard ? [heldCard.id, heldCard.today, heldCard.id, heldCard.id, heldCard.cents] : []),
       );
     // Release 1 writes no claims, so the decrement results sit at a different
     // offset there. Index off the statements actually batched, never off the

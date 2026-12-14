@@ -43,6 +43,7 @@ export const reservationItems = (lines: ReservationLine[]): ReservationItem[] =>
     priceCents: line.unitPriceCents,
     quantity: line.qty,
     ...(line.customization && line.customization.length > 0 ? { customization: line.customization } : {}),
+    ...(line.product.gift_card === 1 ? { giftCard: true as const } : {}),
     ...(entitlementWriterActive() && line.product.file_key
       ? {
           fileKey: line.product.file_key,

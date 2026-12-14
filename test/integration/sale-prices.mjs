@@ -58,6 +58,7 @@ try {
     active: 1,
     weight_grams: 300,
     requires_shipping: 1,
+    gift_card: 0,
     tags: null,
     seo_title: null,
     seo_description: null,

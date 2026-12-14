@@ -108,6 +108,7 @@ export async function createPhoneProduct(db: D1Database, data: PhoneProduct): Pr
     active: 0,
     weight_grams: null,
     requires_shipping: 1,
+    gift_card: 0,
     tags: null,
     seo_title: null,
     seo_description: null,

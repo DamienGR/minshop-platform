@@ -42,6 +42,7 @@ import { formatPrice } from '../../../../config';
 import { parseOrderOrLegacyPublicId, parsePublicId } from '../../../../features/ids/publicId';
 import { logSafe } from '../../../../features/observability/logSafe.ts';
 import { t } from '../../../../features/i18n';
+import { recreditGiftCard } from '../../../../features/giftCards/db';
 
 export const prerender = false;
 
@@ -88,6 +89,15 @@ export const POST: APIRoute = async ({ request, params, redirect }) => {
   // The token itself NEVER appears in admin output — the queued customer email
   // is the only delivery path. Reissue applies to settled orders with a
   // revocable registry token; anything else is refused with a reason.
+  // Give a gift card back what it paid of this order (ADR 0040): one movement
+  // per order, written by a statement that refuses a second.
+  if (action === 'recredit_gift_card') {
+    if (!(existing.gift_card_cents > 0) || existing.gift_card_id == null) return back;
+    return (await recreditGiftCard(env.DB, id))
+      ? notice(t('admin.orders.notice.giftCardRecredited'))
+      : fail(t('admin.orders.notice.giftCardAlreadyRecredited'));
+  }
+
   if (action === 'reissue_link') {
     if (!existing.email) {
       return fail(t('admin.orders.notice.reissueNoEmail'));
