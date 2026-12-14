@@ -1,6 +1,6 @@
 # ADR 0042 — Choisir une date et un créneau de retrait ou de livraison locale
 
-- **Statut** : Proposé (à accepter avant le code)
+- **Statut** : Accepté (Damien, le 2026-12-13)
 - **Date** : 2026-12-13
 - **Jalon** : après le pilote (ticket #315) ; aucun des jalons 0 à 10
 
@@ -60,12 +60,38 @@ avant Stripe.
 
 ## À valider avant le code
 
+Accepté par Damien le 2026-12-13, avec les trois propositions ci-dessous.
+
 - **Damien**, sur l'ensemble : c'est un nouveau parcours de commande.
 - **Le délai par tarif d'abord** (point 2) et **le quota par créneau
   seulement** (point 5), comme le ticket le propose.
 - **Le virement** : une réservation de plusieurs jours tient un créneau qui
   peut être passé quand le virement arrive ; proposé, la commande est
   encaissée et l'admin signale le créneau dépassé.
+
+## Mise en oeuvre (v0.20.0, plan §13.59)
+
+Trois écarts au texte ci-dessus, chacun plus étroit que lui :
+
+- **trois colonnes, pas deux** : `fulfillment_rate` (le libellé du tarif)
+  s'ajoute à `fulfillment_date` et `fulfillment_slot`. Les places se
+  comptent par tarif : un retrait à l'atelier et une livraison locale ont
+  chacun leurs créneaux, et l'un ne doit pas remplir l'autre. L'index du
+  compte porte sur les trois ;
+- **rien sur le paiement en attente** : le règlement recopie le créneau
+  depuis la réservation, comme le point relais ; `pending_payments` ne
+  change pas ;
+- **pas de livraison offerte synthétisée** par un tarif à calendrier :
+  l'option « Livraison offerte » n'a pas de calendrier, elle vendrait la
+  livraison locale sans créneau. Le seuil propre au tarif (« Offert dès »)
+  reste valable.
+
+Précisions prises en codant : le délai est compté en heures d'horloge ; les
+jours proposés vont d'aujourd'hui à aujourd'hui + horizon inclus ; une plage
+se découpe en créneaux entiers, le reste tombe ; un créneau se nomme
+`AAAA-MM-JJ HH:MM-HH:MM` à l'heure de la boutique, dans le formulaire comme
+dans `fulfillment_slot` du JSON ; un tarif dont aucun créneau n'est libre
+sort de la liste de `/checkout`, au lieu de mener à une étape vide.
 
 ## Conséquences
 

@@ -9,6 +9,8 @@ const COLUMNS: Record<string, string> = {
   fulfillment: 'fulfillment_status',
   when: 'created_at',
   created: 'created_at',
+  // The day and slot the buyer picked (ADR 0042).
+  slot: 'fulfillment_date',
 };
 
 /** Build a safe `ORDER BY` clause for orders from query params. */
@@ -19,6 +21,7 @@ export function orderByClause(sort: string | null, dir: string | null): string {
   const collate = col === 'email' ? ' COLLATE NOCASE' : '';
   // Tiebreak on the unique id (same direction) so low-cardinality columns (status,
   // fulfillment) or equal timestamps still sort deterministically AND flip asc/desc.
-  const tiebreak = col === 'id' ? '' : `, id ${d}`;
+  const slot = col === 'fulfillment_date' ? `, fulfillment_slot ${d}` : '';
+  const tiebreak = col === 'id' ? '' : `${slot}, id ${d}`;
   return `${col}${collate} ${d}${tiebreak}`;
 }

@@ -13,6 +13,7 @@
 
 import { t } from '../i18n/index.ts';
 import { postalCodeMatches } from './postalCodes.ts';
+import type { RateCalendar } from './calendar.ts';
 
 /** The synthesized free-shipping option's label. Shared with Admin validation so a
  *  configured rate can neither collide with it nor drift away from it. It is the one
@@ -34,6 +35,9 @@ export interface ShippingOption {
    *  merchant's Markdown, rendered by features/shipping/instructions.ts.
    *  Absent on a rate without, and on the synthesized free option. */
   instructions?: string;
+  /** The rate's calendar (ADR 0042): the buyer picks a day and a slot of it
+   *  before paying, and the order carries them. Absent: none. */
+  calendar?: RateCalendar;
 }
 
 /** How an order reaches the buyer, as orders and pending payments record it. */
@@ -110,6 +114,9 @@ export interface ShippingRate {
    *  address whose postal code starts with one of them. Absent, null or
    *  empty: the whole zone. A home delivery's alone, flat or by weight. */
   postalCodes?: readonly string[] | null;
+  /** The days and slots the rate is had on (ADR 0042): a pickup's, or a
+   *  local delivery's (one limited to postal codes). Absent or null: none. */
+  calendar?: RateCalendar | null;
 }
 
 /** What a zone may hold. The legacy `{ label, amountCents }` shape predates weight
@@ -148,8 +155,9 @@ export interface MissingWeightRecord {
 export interface OmittedRate {
   label: string;
   /** `postal_code`: a rate limited to postal codes the address is not in,
-   *  or a quote made with no address at all. */
-  reason: 'missing_weight' | 'overweight' | 'postal_code';
+   *  or a quote made with no address at all. `calendar`: a rate with a
+   *  calendar, quoted to a surface that cannot take a slot. */
+  reason: 'missing_weight' | 'overweight' | 'postal_code' | 'calendar';
 }
 
 /**
@@ -182,6 +190,10 @@ export interface ShippingQuoteInput {
    *  codes is not quoted, so a surface that has no address (the cart, Stripe's
    *  fixed list) never offers one. */
   postalCode?: string | null;
+  /** Whether the caller lets the buyer pick a day and a slot (ADR 0042), or
+   *  shows a price the next step will ask one for. Absent: a rate with a
+   *  calendar is not quoted, so Stripe's fixed list never offers one. */
+  slots?: boolean;
 }
 
 /** Normalize either accepted rate shape to the internal discriminated one. */
@@ -240,8 +252,16 @@ export function quoteShipping(cfg: ShippingConfig, input: ShippingQuoteInput): S
       omitted.push({ label: rate.label, reason: 'postal_code' });
       continue;
     }
-    // The rate's words for the buyer travel with every option it becomes.
-    const said = rate.instructions ? { instructions: rate.instructions } : {};
+    if (rate.calendar && !input.slots) {
+      omitted.push({ label: rate.label, reason: 'calendar' });
+      continue;
+    }
+    // The rate's words for the buyer travel with every option it becomes, and
+    // so does its calendar.
+    const said = {
+      ...(rate.instructions ? { instructions: rate.instructions } : {}),
+      ...(rate.calendar ? { calendar: rate.calendar } : {}),
+    };
     if (rate.pricing.type === 'pickup') {
       // Weight can never disqualify pickup: the shopper carries it.
       options.push({ label: rate.label, amountCents: rate.pricing.amountCents, pickup: true, ...said });
@@ -251,10 +271,13 @@ export function quoteShipping(cfg: ShippingConfig, input: ShippingQuoteInput): S
     if (relayOffer !== undefined && !input.relayOffers?.includes(relayOffer)) continue;
     const price = rate.pricing.type === 'relay' ? rate.pricing.price : rate.pricing;
     const tag = { ...(relayOffer !== undefined ? { relayOffer } : {}), ...said };
+    // A local delivery with a calendar does not unlock the free option either:
+    // that option has no calendar, and would sell the delivery with no slot.
+    const unlocksFree = relayOffer === undefined && !rate.calendar;
     if (price.type === 'flat') {
       // Flat rates do not care about weight, so an unknown weight must not hide them.
       options.push({ label: rate.label, amountCents: priced(rate, price.amountCents), ...tag });
-      if (relayOffer === undefined) deliveryResolved = true;
+      if (unlocksFree) deliveryResolved = true;
       continue;
     }
     if (shipmentWeightGrams == null) {
@@ -267,7 +290,7 @@ export function quoteShipping(cfg: ShippingConfig, input: ShippingQuoteInput): S
       continue;
     }
     options.push({ label: rate.label, amountCents: priced(rate, band.amountCents), ...tag });
-    if (relayOffer === undefined) deliveryResolved = true;
+    if (unlocksFree) deliveryResolved = true;
   }
 
   // "Free shipping" is a DELIVERY promise, so it is synthesized only when a real
@@ -360,6 +383,18 @@ export function zoneHasLocalRates(cfg: ShippingConfig, country: string): boolean
   if (!cfg.enabled) return false;
   const zone = shippingZoneFor(country, cfg.zones);
   return zone !== null && zone.rates.map(normalizeRate).some((rate) => (rate.postalCodes?.length ?? 0) > 0);
+}
+
+/**
+ * Whether the zone serving `country` holds a rate with a calendar (ADR 0042).
+ * Stripe's page cannot offer a day and a slot, so a card payment then goes
+ * through /checkout, which asks them, and Stripe gets the chosen rate alone,
+ * as for a relay rate.
+ */
+export function zoneHasCalendars(cfg: ShippingConfig, country: string): boolean {
+  if (!cfg.enabled) return false;
+  const zone = shippingZoneFor(country, cfg.zones);
+  return zone !== null && zone.rates.map(normalizeRate).some((rate) => rate.calendar != null);
 }
 
 /** Whether any zone accepts the rest of the world. Providers expand this into their

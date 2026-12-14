@@ -22,7 +22,12 @@ import {
   hasOrderFilters,
   ORDER_STATUS_OPTIONS,
   ORDER_METHOD_OPTIONS,
+  ORDER_SLOT_OPTIONS,
 } from '../../../features/orders/filter';
+import { calendarDate } from '../../../features/i18n/format';
+import { dayLabel, rangeLabel } from '../../../features/shipping/slots';
+import { shippingFor } from '../../../features/shipping/effective';
+import { normalizeRate } from '../../../features/shipping/calculator';
 import { fulfillmentLabel } from '../../../features/orders/fulfillment';
 import { listUnmatchedRefundEvents } from '../../../features/refunds/db';
 import { isPurchaseStale, listLabelsNeedingAttention } from '../../../features/shipping/labelStore';
@@ -61,11 +66,14 @@ if (rawQuery !== null) {
   }
 }
 
-const sort = Astro.url.searchParams.get('sort');
-const dir = Astro.url.searchParams.get('dir');
+const timeZone = Astro.locals.settings?.timeZone ?? getConfig().timeZone;
 const filters = parseOrderFilters(Astro.url.searchParams);
+// « À préparer demain » lists the day's slots in their order (ADR 0042).
+const sort = Astro.url.searchParams.get('sort') ?? (filters.slot ? 'slot' : null);
+const dir = Astro.url.searchParams.get('dir') ?? (filters.slot ? 'asc' : null);
 // One clause, both queries — otherwise the pager counts rows the table filtered out.
-const filterClause = orderFilterClause(filters);
+// The slot filter reads the shop's day.
+const filterClause = orderFilterClause(filters, calendarDate(new Date(), timeZone));
 const filtered = hasOrderFilters(filters);
 const filterQuery = orderFilterParams(filters);
 
@@ -84,7 +92,18 @@ const orders = await listOrders(
 const hrefFor = (p: number) =>
   queryHref('/admin/orders', { ...filterQuery, sort, dir, page: p > 1 ? p : undefined });
 const onCfg = getConfig().orderNumber;
-const timeZone = Astro.locals.settings?.timeZone ?? getConfig().timeZone;
+// The slot column, its filter and its sort: for a shop with a rate that has a
+// calendar, or orders that carry a slot (ADR 0042).
+const slotsShown =
+  filters.slot !== null ||
+  orders.some((o) => o.fulfillment_date) ||
+  shippingFor(Astro.locals.settings).config.zones.some((zone) =>
+    zone.rates.some((rate) => normalizeRate(rate).calendar != null),
+  );
+const slotCell = (o: (typeof orders)[number]) =>
+  o.fulfillment_date && o.fulfillment_slot
+    ? `${dayLabel(o.fulfillment_date, false)}, ${rangeLabel(o.fulfillment_slot)}`
+    : '—';
 
 // Column header → sort by it, toggling direction (default desc on a new column).
 const sortHref = (col: string) =>
@@ -397,6 +416,17 @@ const statusLabel = (status: string) =>
         value: filters.method,
         options: ORDER_METHOD_OPTIONS,
       },
+      ...(slotsShown
+        ? [
+            {
+              name: 'slot',
+              label: t('admin.orders.list.filter.slot'),
+              anyLabel: t('admin.orders.list.filter.anySlot'),
+              value: filters.slot,
+              options: ORDER_SLOT_OPTIONS,
+            },
+          ]
+        : []),
     ]}
   />
 
@@ -420,6 +450,11 @@ const statusLabel = (status: string) =>
         <th class="py-3 pr-4 font-normal">
           <a href={sortHref('fulfillment')} class="hover:text-brand">{t('admin.orders.list.col.fulfillment')}{arrow('fulfillment')}</a>
         </th>
+        {slotsShown && (
+          <th class="py-3 pr-4 font-normal">
+            <a href={sortHref('slot')} class="hover:text-brand">{t('admin.orders.list.col.slot')}{arrow('slot')}</a>
+          </th>
+        )}
         <th class="py-3 font-normal">
           <a href={sortHref('when')} class="hover:text-brand">{t('admin.common.date')}{arrow('when')}</a>
         </th>
@@ -481,6 +516,9 @@ const statusLabel = (status: string) =>
                 {fulfillmentLabel(o)}
               </span>
             </td>
+            {slotsShown && (
+              <td data-label={t('admin.orders.list.col.slot')} class="py-3 pr-4">{slotCell(o)}</td>
+            )}
             <td data-label={t('admin.common.date')} class="py-3 text-gray-500">{formatDate(o.created_at, undefined, timeZone)}</td>
           </tr>
         ))
@@ -488,7 +526,7 @@ const statusLabel = (status: string) =>
       {
         orders.length === 0 && (
           <tr>
-            <td colspan="7" class="py-8 text-center text-gray-400">
+            <td colspan={slotsShown ? 8 : 7} class="py-8 text-center text-gray-400">
               {filtered ? t('admin.orders.list.emptyFiltered') : t('admin.orders.list.empty')}
             </td>
           </tr>

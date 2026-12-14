@@ -7,6 +7,7 @@ import {
 } from '../products/image';
 import { orderTrackingUrl, shippedCarrierName } from '../orders/tracking';
 import { orderRelayPoint, relayPointLines } from '../shipping/relay.ts';
+import { orderSlotSentence } from '../shipping/slots.ts';
 import { t, formatNumber } from '../i18n/index.ts';
 import { discountLabel } from '../discounts/code.ts';
 import { customizationText, parseCustomization } from '../products/customization.ts';
@@ -156,6 +157,20 @@ function deliveryBlock(order: Order, heading: string, origin: string): { text: s
 }
 
 /**
+ * The day and slot the buyer picked (ADR 0042), one sentence: « Retrait
+ * prévu : jeudi 24 décembre 2026, de 10 h à 11 h ». Nothing for an order
+ * without.
+ */
+function slotBlock(order: Order): { text: string[]; html: string } {
+  const sentence = orderSlotSentence(order);
+  if (!sentence) return { text: [], html: '' };
+  return {
+    text: [``, sentence],
+    html: `<p style="margin:16px 0 0;font-size:14px;line-height:1.6;font-weight:600;" data-fulfillment-slot>${escapeHtml(sentence)}</p>`,
+  };
+}
+
+/**
  * The comment the buyer left on the order (ADR 0028), under its heading, its
  * line breaks kept. Their text: escaped in the HTML part like everything else,
  * and never turned into a link.
@@ -192,6 +207,7 @@ export function orderConfirmationEmail(
   const hasDigital = items.some((item) => Boolean(item.file_key));
   const delivery = deliveryBlock(order, t('email.delivery.heading'), baseUrl);
   const relay = relayBlock(order, t('email.relay.heading'));
+  const slot = slotBlock(order);
   const comment = commentBlock(order, t('email.order.comment'));
 
   const rows = items.flatMap((it) => [
@@ -206,6 +222,7 @@ export function orderConfirmationEmail(
     ``,
     ...rows,
     ...totalLines(order, money),
+    ...slot.text,
     ...delivery.text,
     ...relay.text,
     ...comment.text,
@@ -234,6 +251,7 @@ export function orderConfirmationEmail(
         totalRows(order, money),
       ) +
       vatExemptionHtml(order) +
+      slot.html +
       delivery.html +
       relay.html +
       comment.html +
@@ -279,6 +297,8 @@ export function orderNotificationEmail(
   // Which rate, so a shop with a pickup per place knows which (ticket #237).
   const rate = order.shipping_label;
   const relay = relayBlock(order, t('email.notification.relayPoint'), true);
+  // When it is to be ready (ADR 0042): what the merchant prepares for.
+  const slot = slotBlock(order);
   // Read before the lines: it may change how they are made or packed.
   const comment = commentBlock(order, t('email.notification.comment'));
   const adminUrl = `${baseUrl}/admin/orders/${order.public_id ?? order.id}`;
@@ -297,6 +317,7 @@ export function orderNotificationEmail(
     `${t('email.notification.shipTo')} :`,
     shipText,
     ...(rate ? [``, `${t('email.notification.rate')} :`, rate] : []),
+    ...slot.text,
     ...relay.text,
     ...comment.text,
     ``,
@@ -324,6 +345,7 @@ export function orderNotificationEmail(
         ? emailLabel(t('email.notification.rate')) +
           `<p style="margin:0;font-size:14px;line-height:1.6;">${escapeHtml(rate)}</p>`
         : '') +
+      slot.html +
       relay.html +
       comment.html +
       emailItemsTable(
@@ -443,9 +465,12 @@ export function orderPickupReadyEmail(
   const label = order.shipping_label;
   const instructions = order.shipping_instructions;
   const place = label || instructions;
+  // The slot the buyer picked, so the e-mail says when as well as where.
+  const slot = slotBlock(order);
 
   const text = [
     t('email.pickup.text', { numero: num }),
+    ...slot.text,
     ...(place
       ? [``, `${heading} :`, ...(label ? [label] : []), ...(instructions ? instructions.split('\n') : [])]
       : []),
@@ -457,6 +482,7 @@ export function orderPickupReadyEmail(
     heading: t('email.pickup.heading'),
     subheading: t('email.pickup.subheading', { numero: num }),
     body:
+      slot.html +
       (place ? emailLabel(heading) : '') +
       (label
         ? `<p style="margin:0 0 8px;font-size:14px;line-height:1.6;font-weight:600;">${escapeHtml(label)}</p>`

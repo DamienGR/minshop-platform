@@ -378,8 +378,9 @@ describe('validateShippingDocument', () => {
     expect(parseRuntimeShippingConfig(serializeRuntimeShippingConfig(doc({ schema: 4 }))).status).toBe('valid');
     expect(parseRuntimeShippingConfig(serializeRuntimeShippingConfig(doc({ schema: 5 }))).status).toBe('valid');
     expect(parseRuntimeShippingConfig(serializeRuntimeShippingConfig(doc({ schema: 6 }))).status).toBe('valid');
-    expect(SHIPPING_SCHEMA_VERSION).toBe(7);
-    expect(parseRuntimeShippingConfig(serializeRuntimeShippingConfig(doc({ schema: 8 }))).status).toBe('invalid');
+    expect(parseRuntimeShippingConfig(serializeRuntimeShippingConfig(doc({ schema: 7 }))).status).toBe('valid');
+    expect(SHIPPING_SCHEMA_VERSION).toBe(8);
+    expect(parseRuntimeShippingConfig(serializeRuntimeShippingConfig(doc({ schema: 9 }))).status).toBe('invalid');
   });
   it('requires at least one band on a weight rate', () => {
     const empty = doc({
@@ -1003,5 +1004,137 @@ describe('a rate limited to postal codes (ticket #317)', () => {
       ['postalCodes', 0, '«\u202fFigeac!\u202f» n’est pas un code postal\u202f: des chiffres et des lettres, sans espace ni autre signe, les codes séparés par des virgules.'],
     ]);
     expect(refused.model.zones[0]!.rates[0]!.postalCodesValue).toBe('46, Figeac!');
+  });
+});
+
+describe('a rate with a calendar (ADR 0042)', () => {
+  type Rate = RuntimeShippingConfig['zones'][number]['rates'][number];
+  const calendar = {
+    leadHours: 24,
+    slotMinutes: 60,
+    week: [['09:00-12:00', '14:00-18:00'], [], [], [], [], ['09:00-12:00'], []],
+    closed: ['2026-12-25'],
+    horizonDays: 14,
+    perSlot: 4,
+  };
+  const booked = (over: Partial<Rate> = {}, cal: unknown = calendar) =>
+    doc({
+      zones: [
+        {
+          name: 'France',
+          countries: ['FR'],
+          rates: [
+            { label: 'Colissimo', pricing: { type: 'flat', amountCents: 690 } },
+            {
+              label: 'Retrait à l’atelier',
+              pricing: { type: 'pickup', amountCents: 0 },
+              calendar: cal as Rate['calendar'],
+              ...over,
+            },
+          ],
+          freeOverCents: null,
+        },
+      ],
+    });
+  const messages = (d: RuntimeShippingConfig) => validateShippingDocument(d).map((e) => e.message);
+
+  it('is written as version 8, and only then', () => {
+    expect(shippingSchemaFor(booked())).toBe(8);
+    expect(shippingSchemaFor(booked({}, null))).toBe(4);
+  });
+
+  it('reads back whole from a version 8 document, and reaches the calculator', () => {
+    const parsed = parseRuntimeShippingConfig(serializeRuntimeShippingConfig(booked()));
+    expect(parsed.status).toBe('valid');
+    if (parsed.status !== 'valid') return;
+    expect(parsed.config.zones[0]!.rates[1]!.calendar).toEqual(calendar);
+    expect(parsed.config.zones[0]!.rates[0]).not.toHaveProperty('calendar');
+    const { config } = effectiveShippingConfig(buildTime, parsed, null);
+    expect(config.zones[0]!.rates[1]).toMatchObject({ calendar });
+  });
+
+  it('is refused in an older document, which a rollback would sell without a slot', () => {
+    const older = parseRuntimeShippingConfig(serializeRuntimeShippingConfig({ ...booked(), schema: 7 }));
+    expect(older.status).toBe('invalid');
+  });
+
+  it('stands on a pickup, or on a local delivery, never on a carrier', () => {
+    expect(messages(booked())).toEqual([]);
+    expect(messages(booked({ pricing: { type: 'flat', amountCents: 500 }, postalCodes: ['46'] }))).toEqual([]);
+    const mode = 'Seuls un retrait et une livraison locale (limitée à des codes postaux) font choisir un créneau : un transporteur ne passe pas à l’heure choisie.';
+    expect(messages(booked({ pricing: { type: 'flat', amountCents: 500 } }))).toEqual([mode]);
+    expect(
+      messages(booked({ pricing: { type: 'relay', offer: 'MONR-CpourToi', price: { type: 'flat', amountCents: 390 } } })),
+    ).toEqual([mode]);
+  });
+
+  it('is held to its limits', () => {
+    expect(messages(booked({}, { ...calendar, slotMinutes: 50 }))).toEqual(['Choisissez une durée de créneau, en quarts d’heure.']);
+    expect(messages(booked({}, { ...calendar, week: [[], [], [], [], [], [], []] }))).toEqual([
+      'Indiquez au moins une plage d’ouverture assez longue pour un créneau.',
+    ]);
+    expect(messages(booked({}, { ...calendar, perSlot: 0 }))).toEqual([
+      'Indiquez un nombre de commandes par créneau entre 1 et 999, ou laissez vide.',
+    ]);
+    expect(messages(booked({}, { ...calendar, leadHours: 24 * 20 }))).toEqual([
+      'Le délai de préparation dépasse le dernier jour proposé : aucun créneau ne serait jamais libre.',
+    ]);
+  });
+
+  it('is checked in build-time configuration like in a saved one', () => {
+    const buildTimeBooked: ShippingConfig = {
+      enabled: true,
+      zones: [
+        {
+          countries: ['FR'],
+          rates: [{ label: 'Colissimo', pricing: { type: 'flat', amountCents: 690 }, calendar }],
+          freeOverCents: null,
+        },
+      ],
+    };
+    expect(validateBuildTimeShipping(buildTimeBooked)).toMatch(/^Seuls un retrait/);
+  });
+
+  it('round-trips through the editor, and a relay rate shows none', () => {
+    const model = documentToForm(booked(), 'eur', 'g', formatWeightValue).zones[0]!.rates[1]!;
+    expect(model.calendarOn).toBe(true);
+    expect(model.calendar.weekValues[0]).toBe('9h-12h, 14h-18h');
+    expect(model.calendar.closedValue).toBe('25/12/2026');
+    const form = (mode = 'pickup', hours = '9h-12h, 14h-18h') =>
+      new TestForm()
+        .set('enabled', '1')
+        .set('revision', '1')
+        .set('zone_order', 'z_a')
+        .set('zone[z_a][name]', 'France')
+        .set('zone[z_a][countries][]', 'FR')
+        .set('zone[z_a][rate_order]', 'r_1')
+        .set('zone[z_a][rate][r_1][label]', 'Retrait à l’atelier')
+        .set('zone[z_a][rate][r_1][mode]', mode)
+        .set('zone[z_a][rate][r_1][amount]', '0')
+        .set('zone[z_a][rate][r_1][calendar][on]', '1')
+        .set('zone[z_a][rate][r_1][calendar][lead]', '24')
+        .set('zone[z_a][rate][r_1][calendar][slot]', '60')
+        .set('zone[z_a][rate][r_1][calendar][day0]', hours)
+        .set('zone[z_a][rate][r_1][calendar][day5]', '9h à 12h')
+        .set('zone[z_a][rate][r_1][calendar][closed]', '25/12/2026')
+        .set('zone[z_a][rate][r_1][calendar][horizon]', '14')
+        .set('zone[z_a][rate][r_1][calendar][per_slot]', '4');
+    const options = { currency: 'eur', unit: 'g' as const };
+
+    const parsed = parseShippingForm(form(), options);
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.document.zones[0]!.rates[0]!.calendar).toEqual(calendar);
+    expect(shippingSchemaFor(parsed.document)).toBe(8);
+
+    // A relay rate keeps its point's hours: a calendar left from another mode goes.
+    const relay = parseShippingForm(form('relay'), options);
+    expect(relay.document.zones[0]!.rates[0]).not.toHaveProperty('calendar');
+
+    // Refused text is kept in the field for the merchant to correct.
+    const refused = parseShippingForm(form('pickup', '9h-midi'), options);
+    expect(refused.errors.map((e) => [e.field, e.message])).toEqual([
+      ['calendar', 'Lundi : « 9h-midi » n’est pas une plage horaire. Écrivez par exemple « 8h-12h30, 14h-19h ».'],
+    ]);
+    expect(refused.model.zones[0]!.rates[0]!.calendar.weekValues[0]).toBe('9h-midi');
   });
 });

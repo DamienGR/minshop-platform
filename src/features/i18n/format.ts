@@ -105,3 +105,40 @@ export function calendarDate(date: Date, timeZone: string = DEFAULT_TIME_ZONE): 
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
+
+/** How far `timeZone`'s wall clock is ahead of UTC at `instant`, in ms. */
+function zoneOffset(instant: number, timeZone: string): number {
+  const opts: Intl.DateTimeFormatOptions = {
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  };
+  const build = (zone: string) =>
+    cached(dateFormatters, `${zone}|offset|${JSON.stringify(opts)}`, () =>
+      new Intl.DateTimeFormat(LOCALE, { timeZone: zone, ...opts }),
+    );
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = build(timeZone).formatToParts(new Date(instant));
+  } catch {
+    return 0;
+  }
+  const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const wall = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'), part('second'));
+  return wall - Math.floor(instant / 1000) * 1000;
+}
+
+/**
+ * The instant at which `timeZone`'s wall clock reads `minutes` past midnight
+ * on `day` ('YYYY-MM-DD'): when a pickup slot starts (ADR 0042,
+ * features/shipping/slots.ts). The zone's offset is read twice, so a slot on
+ * the night daylight saving moves lands right; a wall time the change skips
+ * reads as the hour after it. A bad zone reads as UTC.
+ */
+export function zonedInstant(day: string, minutes: number, timeZone: string = DEFAULT_TIME_ZONE): number {
+  const [year, month, date] = day.split('-').map(Number) as [number, number, number];
+  const wall = Date.UTC(year, month - 1, date) + minutes * 60_000;
+  const first = zoneOffset(wall, timeZone);
+  const guess = wall - first;
+  const second = zoneOffset(guess, timeZone);
+  return second === first ? guess : wall - second;
+}

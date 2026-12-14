@@ -1,6 +1,6 @@
 # ADR 0041 — Des variantes à deux axes : taille et couleur
 
-- **Statut** : Proposé (à accepter avant le code)
+- **Statut** : Accepté (Damien, le 2026-12-13)
 - **Date** : 2026-12-13
 - **Jalon** : après le pilote (ticket #314) ; aucun des jalons 0 à 10
 - **Amende** : ADR 0007 (périmètre fonctionnel : produits simples et à variantes)
@@ -67,6 +67,8 @@ nuancier montre chaque combinaison au lieu de chaque couleur.
    migration ; admin ; fiche et carte ; CSV.
 
 ## À valider avant le code
+
+Accepté par Damien le 2026-12-13, avec les propositions ci-dessous.
 
 - **Damien**, sur l'ensemble : le chantier touche le panier, la réservation,
   l'import et Stripe, et amende l'ADR 0007.

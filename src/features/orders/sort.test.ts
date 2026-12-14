@@ -12,6 +12,8 @@ describe('orders orderByClause', () => {
     expect(orderByClause('status', 'asc')).toBe('status ASC, id ASC');
     expect(orderByClause('fulfillment', 'desc')).toBe('fulfillment_status DESC, id DESC');
     expect(orderByClause('when', 'asc')).toBe('created_at ASC, id ASC');
+    // The day the buyer picked, then the slot (ADR 0042).
+    expect(orderByClause('slot', 'asc')).toBe('fulfillment_date ASC, fulfillment_slot ASC, id ASC');
   });
 
   it('makes low-cardinality columns (status) flip asc vs desc', () => {

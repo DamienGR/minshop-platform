@@ -21,6 +21,13 @@ Une commande à retirer n’est pas expédiée : elle est prête, et l’achet
 
 Une erreur ? **Marquer comme non prête** annule.
 
+### Les commandes à un créneau
+
+Quand un tarif fait choisir un jour et un créneau (voir le chapitre Livraison), la commande l’indique sous **Créneau choisi**, l’acheteur le lit sur sa commande et dans ses e-mails, et la facture le rappelle.
+
+- Dans la liste, la colonne **Créneau** les classe, et le filtre **Créneau** les réduit : « À préparer aujourd’hui », « À préparer demain » ou « Créneaux à venir », dans l’ordre des créneaux.
+- Un virement arrivé après le début du créneau crée la commande quand même : elle le signale en orange. Appelez l’acheteur pour convenir d’un autre moment.
+
 ### Acheter l’étiquette chez Boxtal
 
 Si votre boutique est reliée à Boxtal, la commande propose d’acheter l’étiquette :
@@ -47,7 +54,7 @@ Dans la commande, section **Remboursements** :
 ### Retrouver une commande
 
 - La recherche trouve une commande par son numéro.
-- Les filtres **Paiement**, **Traitement** et **Moyen de paiement** réduisent la liste. « Traitée » réunit les commandes expédiées et les retraits prêts.
+- Les filtres **Paiement**, **Traitement** et **Moyen de paiement** réduisent la liste. « Traitée » réunit les commandes expédiées et les retraits prêts. Une boutique qui fait choisir un créneau a aussi le filtre **Créneau**.
 - **Exporter en CSV** télécharge la liste, à ouvrir dans un tableur.
 
 ### Une boutique qui vend de l’alcool

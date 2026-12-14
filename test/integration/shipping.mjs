@@ -219,7 +219,7 @@ await check('a rate with instructions saves as schema 6, and a rollback cannot r
   assert.equal(saved.ok, true);
   const raw = await readRaw(db);
   assert.equal(JSON.parse(raw).schema, 6);
-  assert.equal(SHIPPING_SCHEMA_VERSION, 7);
+  assert.equal(SHIPPING_SCHEMA_VERSION, 8);
   const parsed = parseRuntimeShippingConfig(raw);
   assert.equal(parsed.status, 'valid');
   assert.equal(parsed.config.zones[0].rates[1].instructions, '12 rue des Lilas, le mercredi.');
@@ -259,6 +259,41 @@ await check('a rate limited to postal codes saves as schema 7, and a rollback ca
   assert.equal(JSON.parse(await readRaw(db)).schema, 4);
 });
 
+await check('a rate with a calendar saves as schema 8, and a rollback cannot read it', async () => {
+  // ADR 0042. A core that knows 7 at most would sell the pickup without a
+  // slot: it fails closed instead.
+  const db = await freshDb();
+  const calendar = {
+    leadHours: 24,
+    slotMinutes: 60,
+    week: [['09:00-12:00'], [], [], [], [], ['09:00-12:00'], []],
+    closed: [],
+    horizonDays: 14,
+    perSlot: 4,
+  };
+  const booked = (withCalendar) => ({
+    ...zone(),
+    countries: ['FR'],
+    rates: [
+      { label: 'Colissimo', pricing: { type: 'flat', amountCents: 690 } },
+      { label: 'Retrait à l’atelier', pricing: { type: 'pickup', amountCents: 0 }, ...(withCalendar && { calendar }) },
+    ],
+  });
+  const saved = await saveRuntimeShippingConfig(db, 0, document({ zones: [booked(true)] }));
+  assert.equal(saved.ok, true);
+  const raw = await readRaw(db);
+  assert.equal(JSON.parse(raw).schema, 8);
+  const parsed = parseRuntimeShippingConfig(raw);
+  assert.equal(parsed.status, 'valid');
+  assert.deepEqual(parsed.config.zones[0].rates[1].calendar, calendar);
+  assert.equal('calendar' in JSON.parse(raw).zones[0].rates[0], false);
+  // The same document claimed by version 7 is refused, not read without it.
+  assert.equal(parseRuntimeShippingConfig(JSON.stringify({ ...JSON.parse(raw), schema: 7 })).status, 'invalid');
+  // Unticking it writes a document an older core reads again.
+  const back = await saveRuntimeShippingConfig(db, 1, document({ zones: [booked(false)] }));
+  assert.equal(back.ok, true);
+  assert.equal(JSON.parse(await readRaw(db)).schema, 4);
+});
 await check('two writes from the same revision: exactly one wins', async () => {
   const db = await freshDb();
   await saveRuntimeShippingConfig(db, 0, document());

@@ -94,7 +94,11 @@ npx wrangler dev --config dist/server/wrangler.json --persist-to /tmp/jeu-epicer
 
 `scripts/gallery/load-set.mjs` applies the migrations, then the catalogue
 through `shopctl catalog`'s own planner (`createCategories`), then the
-complement. The photos go to the BUILT Worker's bucket, the one that will
+complement. A catalogue's `field.<key>` columns are judged by the active
+theme's technical sheet, as `shopctl catalog` judges them: prefix the
+command with `THEME=<id>` for a set written for a theme other than the
+configured one (the capture does it for each theme), and give a set only
+the fields every theme of its category declares. The photos go to the BUILT Worker's bucket, the one that will
 serve them, in the same state. It refuses `.wrangler/`, the database
 `npm run dev` serves: a fictional shop loaded over a developer's data would
 mix the two. Loading the same set again changes nothing.

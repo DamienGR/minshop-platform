@@ -123,6 +123,9 @@ export interface InvoiceInput {
   vat: { rateBps: number | null; amountCents: number | null; exemption: 'franchise' | null };
   /** The exemption's mention as the catalog says it today, or null. */
   exemptionMention: string | null;
+  /** The day and slot the buyer picked, as a sentence (ADR 0042), printed
+   *  with the mentions; null or absent for an order without. */
+  slotSentence?: string | null;
 }
 
 /** The HT part of a TTC amount, at a rate in basis points, rounded to the cent. */
@@ -220,7 +223,10 @@ export function buildInvoiceDocument(input: InvoiceInput): InvoiceDocument {
       vatRateBps: rate,
     },
     exemption,
-    mentions: exemption && input.exemptionMention ? [input.exemptionMention] : [],
+    mentions: [
+      ...(exemption && input.exemptionMention ? [input.exemptionMention] : []),
+      ...(input.slotSentence ? [input.slotSentence] : []),
+    ],
     nature: shipped && served ? 'mixed' : served ? 'services' : 'goods',
     corrects: null,
   };

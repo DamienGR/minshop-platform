@@ -5225,3 +5225,60 @@ Livré dans le socle v0.19.0.
 Tenu par `test/scripts/gallery-page.test.mjs` (le filtre, les liens, les
 vignettes, l'échappement, l'adresse du choix, le gabarit). Essayée sur les
 captures des quatre thèmes.
+
+### 13.59 La date et le créneau choisis à la commande (ticket #315, ADR 0042)
+
+Premier manque « lourd » de la librairie de thèmes (#322), pour les
+catégories 5, 7 et 10 : un traiteur, un boulanger ou un fleuriste prépare
+pour un jour et une heure. ADR 0042, acceptée par Damien le 2026-12-13 avec
+les propositions du ticket : un délai par tarif, un quota par créneau.
+
+- un tarif de retrait, ou un tarif à domicile limité à des codes postaux,
+  peut porter un calendrier (`features/shipping/calendar.ts`) : délai en
+  heures, durée d'un créneau en quarts d'heure, plages par jour de la
+  semaine, jours fermés, horizon, places par créneau (vide : sans limite).
+  Le document de livraison passe en version 8, écrite seulement quand un
+  tarif en a un : un cœur qui s'arrête à 7 vendrait sans créneau, il échoue
+  fermé ;
+- la règle est pure (`features/shipping/slots.ts`) : les jours et créneaux
+  offerts, et le jugement d'un créneau posté (`unknown`, `past`, `closed`,
+  `full`), d'un calendrier, d'un fuseau, de l'heure et des places prises.
+  `zonedInstant()` (`features/i18n/format.ts`) donne l'instant d'une heure
+  murale, changement d'heure compris ;
+- le calculateur ne cote un tarif à calendrier qu'à un appelant qui passe
+  `slots` (`/checkout`, le JSON avec `ship_to`, l'estimation du panier), et
+  l'écarte sinon avec la raison `calendar` : la liste fixe de Stripe ne le
+  propose jamais. Une carte vers une telle zone passe par `/checkout`
+  (`zoneHasCalendars`). Un tarif à calendrier n'ouvre pas la livraison
+  offerte de la zone ;
+- `/checkout` ajoute une étape après le tarif : les créneaux par jour, en
+  boutons radio, un créneau complet affiché sans pouvoir être choisi. Le
+  créneau posté est jugé avant de réserver le stock ;
+- le quota se compte (`features/shipping/slotStore.ts`) : commandes du
+  créneau non remboursées, plus réservations actives ou en attente de
+  paiement, par tarif. La réservation l'écrit dans l'instruction qui prend
+  le stock, gardée par ce compte : deux acheteurs du dernier créneau n'en
+  obtiennent qu'un. Migration 0076 : `fulfillment_rate`, `fulfillment_date`,
+  `fulfillment_slot` sur la réservation et la commande, indexés ;
+- le créneau voyage jusqu'à la commande ; il est sur sa page, dans la
+  confirmation, la notification au commerçant, l'e-mail « prête à
+  retirer », la facture (une mention) et l'export CSV. La liste des
+  commandes a une colonne et un filtre « À préparer aujourd'hui / demain »,
+  « Créneaux à venir », triés par créneau ; une commande payée après le
+  début de son créneau (un virement en retard) est encaissée et signalée ;
+- le JSON demande `fulfillment_slot` pour un tarif à calendrier, liste les
+  créneaux libres quand il manque ou ne convient pas, et répond 409 pour un
+  créneau plein.
+
+Écarts à l'ADR, notés dans sa section « Mise en oeuvre » : une troisième
+colonne, `fulfillment_rate`, pour que chaque tarif ait ses places ; rien
+sur `pending_payments`, le règlement recopiant depuis la réservation.
+
+Tenu par `calendar.test.ts` et `slots.test.ts` (saisie des horaires,
+découpe, délai, horizon, fuseau et changement d'heure, quota),
+`calculator.test.ts` et `settings.test.ts` (l'omission, la livraison
+offerte, la version 8, l'éditeur), `filter.test.ts` et `sort.test.ts`,
+`test/integration/shipping-slots.mjs` sur le Worker construit (l'étape,
+les refus avant réservation, deux réservations simultanées du dernier
+créneau, le JSON, la carte, l'admin) et `history-reads.mjs` (le compte
+d'un créneau lit ses lignes, pas l'historique).
