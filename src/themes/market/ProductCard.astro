@@ -27,7 +27,11 @@ const { card, headingLevel = 'h2' } = Astro.props;
 const Heading = headingLevel;
 ---
 
-<li class="flex flex-col bg-paper">
+<!-- The hairline is each card's own outline, drawn in the grid's one-pixel
+     gap: two neighbours' outlines fall on the same pixel. A grid painted
+     grey behind its cards showed that grey in every empty cell of a last row
+     (two cards of five, one related product of four). -->
+<li class="flex flex-col bg-paper outline outline-line">
   <!-- ONE link per card. Splitting the image and the title into two anchors
        gives every tile a duplicate destination: keyboard users tab through it
        twice, screen readers announce it twice, and the image-only anchor has no

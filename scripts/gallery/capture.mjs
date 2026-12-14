@@ -95,23 +95,6 @@ function planRun(themes, setsDir) {
   return runs;
 }
 
-/**
- * Run `fn` with THEME naming the theme photographed: the catalogue's
- * `field.<key>` columns are judged by the active theme's technical sheet
- * (shopctl/src/catalog/themeFields.mjs), and the active theme of this
- * process is otherwise the shop's configured one.
- */
-function withTheme(theme, fn) {
-  const previous = process.env.THEME;
-  process.env.THEME = theme;
-  try {
-    return fn();
-  } finally {
-    if (previous === undefined) delete process.env.THEME;
-    else process.env.THEME = previous;
-  }
-}
-
 function build(theme) {
   const result = spawnSync(bin('astro'), ['build'], { env: { ...process.env, THEME: theme }, stdio: ['ignore', 'ignore', 'inherit'] });
   if (result.status !== 0) throw new CaptureError(`la construction du thème ${theme} a échoué.`, 5);
@@ -165,6 +148,23 @@ async function serve(state) {
   throw new CaptureError('le Worker construit ne répond pas.', 5, stderr.trim().split('\n').slice(-8));
 }
 
+/**
+ * Load a set under the theme being captured. The catalogue judges a set's
+ * `field.` columns against the theme's technical sheet, and resolveTheme()
+ * reads THEME, which only the build's child had: this process fell back on
+ * theme.config.json, and Atelier's set was refused (« field.matieres »).
+ */
+function loadSetAs(theme, options) {
+  const previous = process.env.THEME;
+  process.env.THEME = theme;
+  try {
+    return loadSet(options);
+  } finally {
+    if (previous === undefined) delete process.env.THEME;
+    else process.env.THEME = previous;
+  }
+}
+
 /** Images loaded (the lazy ones too, for a whole page) and fonts ready. */
 async function settle(page) {
   await page.evaluate(async () => {
@@ -180,6 +180,10 @@ async function settle(page) {
             }),
       ),
     );
+    // Loaded is not painted: an image below the fold with decoding="async" is
+    // complete, yet a full-page shot drew it blank (Papier's home, the third
+    // row on). decode() resolves once the bitmap is ready to paint.
+    await Promise.all([...document.images].map((image) => image.decode().catch(() => null)));
   });
   await page.waitForLoadState('networkidle');
 }
@@ -293,7 +297,7 @@ export async function capture({ themes, setsDir, out, skipBuild = false, log = (
       const state = mkdtempSync(join(tmpdir(), 'minshop-gallery-'));
       try {
         log('  chargement du jeu…');
-        withTheme(run.theme, () => loadSet({ setDir: run.setDir, persistTo: state, bucket: builtBucket() }));
+        loadSetAs(run.theme, { setDir: run.setDir, persistTo: state, bucket: builtBucket() });
         const server = await serve(state);
         try {
           const shots = await photograph({ browser, converter, base: server.base, theme: run.theme, targets: run.targets, out, log });
