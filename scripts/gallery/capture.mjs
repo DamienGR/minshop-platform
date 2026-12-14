@@ -148,6 +148,23 @@ async function serve(state) {
   throw new CaptureError('le Worker construit ne répond pas.', 5, stderr.trim().split('\n').slice(-8));
 }
 
+/**
+ * Load a set under the theme being captured. The catalogue judges a set's
+ * `field.` columns against the theme's technical sheet, and resolveTheme()
+ * reads THEME, which only the build's child had: this process fell back on
+ * theme.config.json, and Atelier's set was refused (« field.matieres »).
+ */
+function loadSetAs(theme, options) {
+  const previous = process.env.THEME;
+  process.env.THEME = theme;
+  try {
+    return loadSet(options);
+  } finally {
+    if (previous === undefined) delete process.env.THEME;
+    else process.env.THEME = previous;
+  }
+}
+
 /** Images loaded (the lazy ones too, for a whole page) and fonts ready. */
 async function settle(page) {
   await page.evaluate(async () => {
@@ -280,7 +297,7 @@ export async function capture({ themes, setsDir, out, skipBuild = false, log = (
       const state = mkdtempSync(join(tmpdir(), 'minshop-gallery-'));
       try {
         log('  chargement du jeu…');
-        loadSet({ setDir: run.setDir, persistTo: state, bucket: builtBucket() });
+        loadSetAs(run.theme, { setDir: run.setDir, persistTo: state, bucket: builtBucket() });
         const server = await serve(state);
         try {
           const shots = await photograph({ browser, converter, base: server.base, theme: run.theme, targets: run.targets, out, log });
