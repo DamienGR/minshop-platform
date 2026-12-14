@@ -163,6 +163,10 @@ async function settle(page) {
             }),
       ),
     );
+    // Loaded is not painted: an image below the fold with decoding="async" is
+    // complete, yet a full-page shot drew it blank (Papier's home, the third
+    // row on). decode() resolves once the bitmap is ready to paint.
+    await Promise.all([...document.images].map((image) => image.decode().catch(() => null)));
   });
   await page.waitForLoadState('networkidle');
 }
