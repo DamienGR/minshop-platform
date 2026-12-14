@@ -3,7 +3,7 @@ import type { CatalogPageModel } from '../../features/storefront/models';
 import ProductCard from './ProductCard.astro';
 import CatalogSort from '../../features/storefront/controls/CatalogSort.astro';
 import CatalogPagination from '../../features/storefront/controls/CatalogPagination.astro';
-import { t } from '../../features/i18n';
+import { t, tn } from '../../features/i18n';
 
 /**
  * Market — the catalogue as a working surface.
@@ -39,8 +39,9 @@ const chip =
 <div class="flex flex-wrap items-baseline gap-3 py-4">
   <h1 class="text-[22px] font-extrabold tracking-tight">{model.heading}</h1>
   <p class="font-serif text-xs text-[color:var(--market-muted)]">
-    {model.products.length} shown
-    {model.pagination.totalPages > 1 && ` · page ${model.pagination.page}/${model.pagination.totalPages}`}
+    {tn('catalog.shown.one', 'catalog.shown.other', model.products.length)}
+    {model.pagination.totalPages > 1 &&
+      ` · ${t('catalog.pageOf', { page: model.pagination.page, total: model.pagination.totalPages })}`}
   </p>
 </div>
 

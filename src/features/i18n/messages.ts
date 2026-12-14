@@ -66,6 +66,9 @@ export const fr = {
   'catalog.pagination.label': 'Pagination',
   'catalog.pagination.prev': 'Précédent',
   'catalog.pagination.next': 'Suivant',
+  'catalog.shown.one': '{count} produit affiché',
+  'catalog.shown.other': '{count} produits affichés',
+  'catalog.pageOf': 'page {page} sur {total}',
 
   // ─── Produit ───────────────────────────────────────────────────────────────────
   'product.soldOut': 'Épuisé',
