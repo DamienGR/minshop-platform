@@ -138,7 +138,7 @@ const { model, purchase } = Astro.props;
       <h2 class="mb-3 text-xs font-bold uppercase tracking-wider text-[color:var(--market-muted)]">
         {t('product.related')}
       </h2>
-      <ul class="-mx-4 grid grid-cols-2 gap-px border-y border-line bg-line sm:grid-cols-4">
+      <ul class="-mx-4 grid grid-cols-2 gap-px sm:grid-cols-4">
         {model.related.map((card, i) => (
           <ProductCard card={card} index={i} headingLevel="h3" />
         ))}
