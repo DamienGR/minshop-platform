@@ -11,7 +11,8 @@
  * two at once, that a basket the code pays in full is refused where nothing
  * can be paid, and that the JSON checkout reads and echoes it. That a code's
  * internal note (ticket #301) shows in the admin, escaped, and nowhere a buyer
- * looks.
+ * looks. That « Nouveau bon d’achat » opens on the shop's validity, a year
+ * unless store.config.ts says otherwise (ticket #261).
  *
  * Run: node --experimental-strip-types test/integration/discount-codes.mjs
  * (after a build — `npm run verify` builds first.)
@@ -23,6 +24,8 @@ import { t } from '../../src/features/i18n/index.ts';
 import { reserveInventory } from '../../src/features/orders/reservations.ts';
 import { discountStillHolds } from '../../src/features/discounts/db.ts';
 import { hashPassword } from '../../src/features/auth/password.ts';
+import { giftCardEndsOn } from '../../src/features/giftCards/card.ts';
+import { calendarDate } from '../../src/features/i18n/format.ts';
 
 const ORIGIN = 'https://store.test';
 const SECRETS_KEK = 'discount-codes-suite-key-encryption-key';
@@ -185,7 +188,7 @@ try {
   });
 
   let gift = '';
-  await check('« Nouvelle carte cadeau » opens on a fixed amount and one use, and draws its code', async () => {
+  await check('« Nouveau bon d’achat » opens on a fixed amount and one use, and draws its code', async () => {
     const form = await (await adminGet('/admin/discounts/new?preset=gift')).text();
     assert.match(form, /<option value="amount" selected/);
     assert.match(form, /name="max_uses"[^>]*value="1"/);
@@ -195,6 +198,19 @@ try {
     assert.match(row.code, GIFT_PATTERN);
     assert.deepEqual([row.value, row.max_uses], [2000, 1]);
     gift = row.code;
+  });
+
+  await check('« Nouveau bon d’achat » ends a year on, the shop’s calendar day; « Nouveau code » has no end (ticket #261)', async () => {
+    // The day is read on both sides of the request: a run across midnight
+    // in the shop's time zone may see either.
+    const yearOn = () => giftCardEndsOn(calendarDate(new Date()), 12);
+    const before = yearOn();
+    const form = await (await adminGet('/admin/discounts/new?preset=gift')).text();
+    const after = yearOn();
+    const endsOn = form.match(/<input id="ends_on"[^>]*value="([^"]*)"/)?.[1];
+    assert.ok([before, after].includes(endsOn), `ends_on ${endsOn}, expected ${before}`);
+    const plain = await (await adminGet('/admin/discounts/new')).text();
+    assert.doesNotMatch(plain, /<input id="ends_on"[^>]*value="\d/);
   });
 
   await check('the edit form keeps the code when its field is emptied, and saves the rest', async () => {
