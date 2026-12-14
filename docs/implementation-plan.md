@@ -5282,3 +5282,57 @@ offerte, la version 8, l'éditeur), `filter.test.ts` et `sort.test.ts`,
 les refus avant réservation, deux réservations simultanées du dernier
 créneau, le JSON, la carte, l'admin) et `history-reads.mjs` (le compte
 d'un créneau lit ses lignes, pas l'historique).
+
+### 13.60 Des variantes à deux axes (ticket #314, ADR 0041)
+
+Deuxième manque « lourd » de la librairie de thèmes (#322), pour les
+catégories 1, 2 et 6 : un t-shirt en tailles et en couleurs, une bague en
+tailles et en métaux. ADR 0041, acceptée par Damien le 2026-12-13 avec les
+propositions du ticket : deux axes, la photo par combinaison avec un
+raccourci. Quatre lots, un commit chacun.
+
+- **le modèle** : migration 0077, `product_options` (le nom de chaque axe,
+  position 1 ou 2) et `option1`/`option2` sur `product_variants`, sans
+  perte : `variant_label` devient le premier axe, chaque libellé sa valeur.
+  Une variante reste une combinaison avec son prix, son stock, sa référence
+  et sa photo, et son libellé reste écrit, composé des valeurs
+  (« M · Bleu ») : le panier, la réservation, la commande, Stripe et les
+  e-mails ne changent pas. `variant_label` et `label` restent écrits pour un
+  cœur plus ancien ; une ligne qu'il écrit lit son libellé comme première
+  valeur (`features/products/options.ts`, pur) ;
+- **l'admin** : « Premier choix », « Second choix (facultatif) », une
+  valeur par axe sur chaque ligne ; « Générer les combinaisons » (les
+  valeurs de chaque axe, séparées par des virgules), « Retirer une valeur »,
+  « Appliquer la photo à » toutes les variantes de même couleur ou de même
+  taille. Une variante retirée est désactivée si elle a été vendue,
+  supprimée sinon, et revient telle quelle si on la rajoute. Tout est jugé
+  avant d'écrire (`features/products/variantForm.ts`, pur) : doublons,
+  générateur sans nom d'axe, longueurs, 120 variantes. Le téléphone reste à
+  un axe ;
+- **la fiche et la carte** : un groupe de boutons radio par axe
+  (`option1`, `option2`), sans JavaScript, la variante résolue par le
+  serveur dans le panier, l'achat immédiat et `/express`
+  (`chosenVariant()`). Le script désactive une couleur dont la combinaison
+  avec la taille choisie est absente ou épuisée, et le prix et la photo
+  suivent. `ProductPurchaseModel.options` porte les axes ; la carte réduit
+  deux axes à celui dont les valeurs ont des photos, sinon au premier ;
+- **le CSV** : `option1_name`, `option1`, `option2_name`, `option2`, une
+  ligne par combinaison ; `variant_group` et `variant` restent lues comme
+  alias. Les limites et le libellé sont les jumeaux de `options.ts`,
+  épinglés.
+
+Écarts à l'ADR, notés dans sa section « Mise en oeuvre » : l'axe du
+nuancier est choisi par les photos, pas désigné par le thème (aucun thème
+ne dessine encore de nuancier) ; retirer ne désactive qu'une variante
+vendue ; le CSV n'ayant pas d'export, l'aller-retour est un réimport sans
+effet.
+
+Tenu par `options.test.ts` et `variantForm.test.ts` (composition, valeurs,
+générateur, doublons, nuancier, résolution d'un formulaire),
+`test/integration/variant-options.mjs` sur un D1 réel (la migration, un
+cœur plus ancien, le générateur, le retrait d'une variante vendue, la
+photo partagée, un formulaire ouvert avant le second axe),
+`test/storefront/productCard.test.ts` et `productDetail.test.ts` (le
+nuancier réduit, les deux groupes, les combinaisons jamais envoyées) et
+`test/scripts/catalog.test.mjs` (les colonnes, les refus, les alias, le
+réimport vide).

@@ -893,10 +893,16 @@ c'est la boutique déployée qui sert le résultat.
 ## Une ligne, une unité vendue
 
 Un produit simple tient sur une ligne : sa référence est dans \`sku\`, la colonne
-\`variant\` reste vide. Un produit à variantes occupe une ligne par variante :
+\`option1\` reste vide. Un produit à variantes occupe une ligne par variante :
 chacune a sa propre référence dans \`sku\`, toutes portent la référence du produit
 parent dans \`product\`, et les colonnes de portée « produit » ne se renseignent
 qu'une fois — les répéter à l'identique est toléré, les contredire est refusé.
+
+Un produit qui se décline sur deux axes, une taille et une couleur, nomme le
+second dans \`option2_name\` et donne à chaque variante ses deux valeurs,
+\`option1\` et \`option2\` : une ligne par combinaison (« M · Bleu »). Un
+fichier écrit avant les deux axes reste lu : \`variant_group\` et \`variant\`
+y valent \`option1_name\` et \`option1\`.
 
 | Colonne | Portée | Rôle |
 | --- | --- | --- |

@@ -34,6 +34,7 @@ const rows = {
     created_at: '2026-01-01T00:00:00Z',
   } as Record<string, unknown>,
   variants: [] as Array<Record<string, unknown>>,
+  options: [] as Array<Record<string, unknown>>,
   extras: [] as Array<Record<string, unknown>>,
   customFields: [] as Array<Record<string, unknown>>,
   images: [] as Array<Record<string, unknown>>,
@@ -49,6 +50,7 @@ vi.mock('../../src/features/storefront/reads', () => ({
   readProductPageRows: vi.fn(async () => ({
     categories: rows.categories,
     variants: rows.variants,
+    options: rows.options,
     extras: rows.extras,
     customFields: rows.customFields,
     images: rows.images,
@@ -132,6 +134,7 @@ const baseProduct = { ...rows.product };
 beforeEach(() => {
   rows.product = { ...baseProduct };
   rows.variants = [];
+  rows.options = [];
   rows.extras = [];
   rows.customFields = [];
   rows.images = [];

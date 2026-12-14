@@ -7,6 +7,7 @@ import {
   type ProductVariant,
   type ProductExtra,
 } from '../../features/products/variants';
+import { chosenVariant } from '../../features/products/options';
 import { parsePublicId } from '../../features/ids/publicId.ts';
 import { listCustomFields } from '../../features/products/customFields';
 import {
@@ -225,8 +226,11 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
     const variants = await listVariants(env.DB, product.id);
     let variant: ProductVariant | null = null;
     if (variants.length > 0) {
-      const wantedVariant = parsePublicId(form.get('variant_id'), 'variant');
-      variant = wantedVariant ? (variants.find((v) => v.public_id === wantedVariant) ?? null) : null;
+      variant = chosenVariant(variants, {
+        variantId: parsePublicId(form.get('variant_id'), 'variant'),
+        option1: form.get('option1')?.toString(),
+        option2: form.get('option2')?.toString(),
+      });
       if (!variant) {
         const label = product.variant_label || t('product.option');
         return redirect(

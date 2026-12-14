@@ -108,7 +108,8 @@ export function assertWranglerNamesShop(root, bucket, { remote = false, env = nu
 /** The reads that make up the current catalogue, in a fixed order. */
 const READS = [
   ['products', 'SELECT id, sku, slug, name, description, price_cents, currency, stock, active, variant_label, weight_grams, requires_shipping, tags, seo_title, seo_description, fields, net_quantity, net_unit, image_key FROM products'],
-  ['variants', 'SELECT id, product_id, sku, label, price_cents, stock, weight_grams, net_quantity, net_unit, position, active, image_id FROM product_variants'],
+  ['variants', 'SELECT id, product_id, sku, label, option1, option2, price_cents, stock, weight_grams, net_quantity, net_unit, position, active, image_id FROM product_variants'],
+  ['productOptions', 'SELECT product_id, position, name FROM product_options'],
   ['categories', 'SELECT id, slug, name FROM categories'],
   ['productCategories', 'SELECT product_id, category_id FROM product_categories'],
   ['productImages', 'SELECT id, product_id, image_key, position FROM product_images'],

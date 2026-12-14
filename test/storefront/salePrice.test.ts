@@ -128,6 +128,8 @@ describe('every theme draws the announcement', () => {
     defaultSelected: true,
     fromAddress: false,
     imageAnchor: '',
+    option1: '250 g',
+    option2: null,
     ...overrides,
   });
   const detail: ProductDetailModel = {
@@ -166,7 +168,8 @@ describe('every theme draws the announcement', () => {
     showAddToCart: true,
     showBuyNow: false,
     variantLabel: 'Pot',
-    variants: [variant({}), variant({ id: 'var_bbbbbbbbbb', label: '500 g', compareAtPrice: null, discountPercent: null, defaultSelected: false })],
+    options: [],
+    variants: [variant({}), variant({ id: 'var_bbbbbbbbbb', label: '500 g', option1: '500 g', compareAtPrice: null, discountPercent: null, defaultSelected: false })],
     extras: [],
     customFields: [],
   };

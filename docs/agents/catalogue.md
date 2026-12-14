@@ -18,6 +18,13 @@ Four properties hold, and each one is a test:
   for a product, `product_variants.sku` for a variant. A variant product's rows
   share a parent reference in the `product` column; that reference is the
   product row's own SKU.
+  A variant is a combination on one or two axes (ADR 0041): `option1_name`
+  and `option1`, plus `option2_name` and `option2` for the second; its label
+  is composed (`M · Bleu`), and the axes go to `product_options`. A file
+  written for one axis says `variant_group` and `variant`, read as aliases
+  (`COLUMN_ALIASES`); both spellings in one file are refused. The limits
+  (60 characters a value, 120 variants a product) and the label are twins
+  of `src/features/products/options.ts`, pinned in the catalogue test.
 - **idempotent and resumable without bookkeeping.** Re-running a file produces a
   plan with NOTHING in it. There is no journal: an interrupted run leaves state
   the next run reads, and the plan computed from it is exactly the remainder.

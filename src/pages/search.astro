@@ -61,6 +61,7 @@ const listed = <T extends { id: number }>(product: T) => ({
   card_variants: variants.get(product.id)?.card_variants ?? null,
   card_second_image: variants.get(product.id)?.card_second_image ?? null,
   card_price_history: variants.get(product.id)?.card_price_history ?? null,
+  card_option2_name: variants.get(product.id)?.card_option2_name ?? null,
 });
 // Today in the shop's calendar (ticket #316): the reductions in force, and a
 // shorter shared TTL when one on the page changes tonight.

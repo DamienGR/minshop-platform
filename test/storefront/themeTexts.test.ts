@@ -100,6 +100,7 @@ const purchase: ProductPurchaseModel = {
   showAddToCart: true,
   showBuyNow: false,
   variantLabel: null,
+  options: [],
   variants: [],
   extras: [],
   customFields: [],

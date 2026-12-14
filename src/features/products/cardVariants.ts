@@ -36,6 +36,9 @@ export interface CardVariantRow {
   /** Its own net quantity (ticket #310); null pair = the product's. */
   net_quantity: number | null;
   net_unit: string | null;
+  /** Its values (ADR 0041); NULL `option1` from an older core, its label the value. */
+  option1: string | null;
+  option2: string | null;
 }
 
 /** A product row as the storefront lists it: the row and, as JSON, its active
@@ -47,6 +50,8 @@ export type ListedProduct = Product & {
   card_variants: string | null;
   card_second_image?: string | null;
   card_price_history?: string | null;
+  /** The second axis's name (ADR 0041), for a card whose swatches stand for it. */
+  card_option2_name?: string | null;
 };
 
 /**
@@ -57,7 +62,7 @@ export type ListedProduct = Product & {
  * SQLite does not promise the order an aggregate sees its rows in.
  */
 const CARD_VARIANTS_COLUMN = `(
-  SELECT json_group_array(json_array(v.id, v.label, v.price_cents, v.stock, v.position, pi.image_key, pi.alt, v.net_quantity, v.net_unit))
+  SELECT json_group_array(json_array(v.id, v.label, v.price_cents, v.stock, v.position, pi.image_key, pi.alt, v.net_quantity, v.net_unit, v.option1, v.option2))
     FROM product_variants v
     LEFT JOIN product_images pi ON pi.id = v.image_id AND pi.product_id = v.product_id
    WHERE v.product_id = page.id AND v.active = 1
@@ -84,6 +89,9 @@ const CARD_SECOND_IMAGE_COLUMN = `(
  * one costs nothing more than the CASE that says so.
  */
 const CARD_PRICE_HISTORY_COLUMN = priceHistoryColumn('page');
+
+/** The second axis's name (ADR 0041): one step of its UNIQUE index per card. */
+const CARD_OPTION2_NAME_COLUMN = `(SELECT o.name FROM product_options o WHERE o.product_id = page.id AND o.position = 2)`;
 /**
  * A product listing, each row carrying its active variants and the second
  * photo of its gallery.
@@ -98,7 +106,8 @@ const CARD_PRICE_HISTORY_COLUMN = priceHistoryColumn('page');
 export function withCardVariants(listing: string, order?: string): string {
   return `SELECT page.*, ${CARD_VARIANTS_COLUMN} AS card_variants,
     ${CARD_SECOND_IMAGE_COLUMN} AS card_second_image,
-    ${CARD_PRICE_HISTORY_COLUMN} AS card_price_history FROM (${listing}) AS page${
+    ${CARD_PRICE_HISTORY_COLUMN} AS card_price_history,
+    ${CARD_OPTION2_NAME_COLUMN} AS card_option2_name FROM (${listing}) AS page${
     order ? ` ORDER BY ${order}` : ''
   }`;
 }
@@ -114,7 +123,8 @@ export function cardVariantsForIdsSql(count: number): string {
   const placeholders = Array.from({ length: count }, () => '?').join(', ');
   return `SELECT page.id AS id, ${CARD_VARIANTS_COLUMN} AS card_variants,
     ${CARD_SECOND_IMAGE_COLUMN} AS card_second_image,
-    ${CARD_PRICE_HISTORY_COLUMN} AS card_price_history
+    ${CARD_PRICE_HISTORY_COLUMN} AS card_price_history,
+    ${CARD_OPTION2_NAME_COLUMN} AS card_option2_name
     FROM (SELECT id, sale_percent, sale_starts_on, sale_ends_on FROM products WHERE id IN (${placeholders})) AS page`;
 }
 
@@ -151,7 +161,7 @@ export function parseCardVariants(raw: string | null | undefined): CardVariantRo
   const rows: CardVariantRow[] = [];
   for (const entry of parsed) {
     if (!Array.isArray(entry)) continue;
-    const [id, label, price, stock, position, imageKey, imageAlt, netQuantity, netUnit] = entry as unknown[];
+    const [id, label, price, stock, position, imageKey, imageAlt, netQuantity, netUnit, option1, option2] = entry as unknown[];
     if (!isInteger(id) || typeof label !== 'string' || !isInteger(price) || !isInteger(stock)) continue;
     rows.push({
       id,
@@ -163,6 +173,8 @@ export function parseCardVariants(raw: string | null | undefined): CardVariantRo
       image_alt: typeof imageAlt === 'string' && imageAlt.trim() ? imageAlt : null,
       net_quantity: typeof netQuantity === 'number' && Number.isFinite(netQuantity) ? netQuantity : null,
       net_unit: typeof netUnit === 'string' && netUnit ? netUnit : null,
+      option1: typeof option1 === 'string' && option1.trim() ? option1 : null,
+      option2: typeof option2 === 'string' && option2.trim() ? option2 : null,
     });
   }
   return rows.sort((a, b) => a.position - b.position || a.id - b.id);

@@ -40,6 +40,7 @@ const purchase = (overrides: Partial<ProductPurchaseModel> = {}): ProductPurchas
   showAddToCart: true,
   showBuyNow: true,
   variantLabel: null,
+  options: [],
   variants: [],
   extras: [],
   customFields: [],
@@ -64,6 +65,8 @@ const withOptions = (overrides: Partial<ProductPurchaseModel> = {}) =>
         defaultSelected: true,
         fromAddress: false,
         imageAnchor: 'pimg_front0001',
+        option1: 'Small',
+        option2: null,
       },
       {
         id: 'var_bbbbbbbbbb',
@@ -78,6 +81,8 @@ const withOptions = (overrides: Partial<ProductPurchaseModel> = {}) =>
         defaultSelected: false,
         fromAddress: false,
         imageAnchor: '',
+        option1: 'Large',
+        option2: null,
       },
     ],
     extras: [
@@ -300,6 +305,50 @@ describe('the purchase form', () => {
     });
 
     expect(html).not.toContain('<form');
+  });
+
+  it('draws a group per axis for a product on two axes, the server resolving the variant (ADR 0041)', async () => {
+    const combination = (id: string, option1: string, option2: string, soldOut: boolean, defaultSelected: boolean) => ({
+      ...withOptions().variants[0]!,
+      id,
+      label: `${option1} · ${option2}`,
+      option1,
+      option2,
+      soldOut,
+      defaultSelected,
+    });
+    const html = await render(ProductPurchaseForm, {
+      model: withOptions({
+        variantLabel: 'Taille',
+        options: [
+          { position: 1, name: 'Taille', values: [{ value: 'S', soldOut: false, selected: true }, { value: 'M', soldOut: true, selected: false }] },
+          { position: 2, name: 'Couleur', values: [{ value: 'Bleu', soldOut: false, selected: true }] },
+        ],
+        variants: [combination('var_aaaaaaaaaa', 'S', 'Bleu', false, true), combination('var_bbbbbbbbbb', 'M', 'Bleu', true, false)],
+      }),
+    });
+
+    expect(html).toContain('Taille');
+    expect(html).toContain('Couleur');
+    expect(html).toMatch(/<input[^>]*name="option1"[^>]*value="S"[^>]*checked/);
+    expect(html).toMatch(/<input[^>]*name="option1"[^>]*value="M"[^>]*disabled/);
+    expect(html).toMatch(/<input[^>]*name="option2"[^>]*value="Bleu"[^>]*checked/);
+    // The combinations, for the script: every one disabled, so none is sent.
+    const combos = [...html.matchAll(/<input[^>]*name="variant_id"[^>]*>/g)].map((m) => m[0]);
+    expect(combos).toHaveLength(2);
+    for (const combo of combos) expect(combo).toMatch(/\sdisabled/);
+    expect(combos[0]).toContain('data-option1="S"');
+    expect(combos[0]).toContain('data-option2="Bleu"');
+    expect(combos[1]).toContain('data-sold-out');
+  });
+
+  it('draws a one-axis product exactly as before', async () => {
+    const html = await render(ProductPurchaseForm, {
+      model: withOptions({ options: [{ position: 1, name: 'Size', values: [{ value: 'Small', soldOut: false, selected: true }] }] }),
+    });
+    expect(html).not.toContain('name="option1"');
+    expect(html).not.toContain('data-combinations');
+    expect(html).toMatch(/<input[^>]*name="variant_id"[^>]*required/);
   });
 
   it('never publishes a stock count', async () => {

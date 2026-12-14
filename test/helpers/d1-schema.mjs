@@ -104,10 +104,14 @@ function hasSql(statement) {
  * hand-written subset of that is a second schema to keep in step with the
  * first, and the drift is silent: a column this suite forgot is a column the
  * suite cannot notice going wrong.
+ *
+ * `before` and `from` (a file name prefix, '0077') cut the run in two, for a
+ * suite that seeds the rows a migration finds before applying it.
  */
-export async function applyMigrations(db) {
+export async function applyMigrations(db, { before = null, from = null } = {}) {
   const files = readdirSync(MIGRATIONS)
     .filter((name) => name.endsWith('.sql'))
+    .filter((name) => (before === null || name < before) && (from === null || name >= from))
     .sort();
   for (const name of files) {
     const sql = readFileSync(new URL(name, MIGRATIONS), 'utf8');
