@@ -187,10 +187,19 @@ renders it, pure, held by `test/scripts/gallery-page.test.mjs`.
   (`:has()`; a browser without it shows every theme), each view a link to its
   image. A few lines of script open that image in a `<dialog>` instead, as
   the storefront's lightbox does: it covers the screen, says which theme,
-  view and screen it shows (« Atelier · Fiche produit, au bureau · 4 / 12 »),
+  view and screen it shows (« Atelier · Fiche produit, au bureau · 4 / 10 »),
   and turns to the previous or next view of the same theme by its arrows,
-  the keyboard's arrow keys, or a swipe on a phone. While it is open the page
-  behind does not scroll (`html:has(.galerie-dialog[open])`).
+  the keyboard's arrow keys, or a swipe on a phone. A view shows at once:
+  its thumbnail first, at the capture's size, then the capture once
+  decoded; the views on either side are fetched ahead. The card's picture
+  opens the phone's view where the card shows the phone. While it is open
+  the page behind does not scroll (`html:has(.galerie-dialog[open])`).
+- **One view, not two**: the home's first screen is the top of its whole
+  page, pixel for pixel. Where a screen has both, the list and the dialog
+  show the whole page only (`shownViews()`), which opens at that first
+  screen; the first screen stays the card's picture, and its full-size
+  capture is not copied. A series rewritten into the same `--out` keeps the
+  images it no longer shows: empty the folder first.
 - **Light**: each card shows its theme's home as a thumbnail (the phone's on
   a narrow screen), with its size declared; the other views wait in a closed
   `<details>`, which loads nothing; every image but the first is lazy.

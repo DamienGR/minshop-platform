@@ -20,6 +20,10 @@ const DEVICE_LABELS = { bureau: 'Au bureau', telephone: 'Au téléphone' };
 const DEVICE_ALT = { bureau: 'au bureau', telephone: 'au téléphone' };
 /** The first screen of the home, on a desk and a phone: each card's picture. */
 const MAIN_VIEW = 'accueil';
+/** The whole home, whose top is that first screen, pixel for pixel. */
+const FULL_VIEW = 'accueil-complet';
+/** Where a card shows its phone picture, and its picture opens the phone's view. */
+const NARROW = '(max-width: 40rem)';
 
 export function escapeHtml(value) {
   return String(value)
@@ -49,9 +53,36 @@ export function chooseUrl(template, theme) {
   return template.replaceAll('{theme}', encodeURIComponent(theme.id)).replaceAll('{nom}', encodeURIComponent(theme.name));
 }
 
+/**
+ * The views a theme's list and dialog show, in the manifest's order. Where a
+ * screen has both, the whole home stands for its first screen: opened, it
+ * shows that same screen first, and the two side by side read as one view
+ * twice. The first screen stays the card's picture, a thumbnail.
+ */
+export function shownViews(theme) {
+  const whole = new Set(theme.views.filter((view) => view.view === FULL_VIEW).map((view) => view.device));
+  return theme.views.filter((view) => !(view.view === MAIN_VIEW && whole.has(view.device)));
+}
+
+/** The card's pictures (the first screen) and the views they open, per screen. */
+function cardViews(theme) {
+  const shown = shownViews(theme);
+  const opens = (device) => shown.find((view) => view.device === device && (view.view === FULL_VIEW || view.view === MAIN_VIEW));
+  const desk = theme.views.find((view) => view.view === MAIN_VIEW && view.device === 'bureau') ?? theme.views[0];
+  const phone = theme.views.find((view) => view.view === MAIN_VIEW && view.device === 'telephone');
+  return { desk, phone, deskOpens: opens('bureau') ?? desk, phoneOpens: opens('telephone') ?? phone };
+}
+
 /** Every image the page shows, relative to the captures' folder. */
 export function pageImages(manifest) {
-  return manifest.themes.flatMap((theme) => theme.views.flatMap((view) => [view.file, view.thumb.file]));
+  return [
+    ...new Set(
+      manifest.themes.flatMap((theme) => {
+        const { desk, phone } = cardViews(theme);
+        return [desk?.thumb.file, phone?.thumb.file, ...shownViews(theme).flatMap((view) => [view.file, view.thumb.file])].filter(Boolean);
+      }),
+    ),
+  ];
 }
 
 const image = (src, width, height, alt, eager = false) =>
@@ -63,28 +94,30 @@ const altFor = (theme, view) => `Le thème ${theme.name}, ${view.label.toLocaleL
 const legendFor = (theme, view) => `${theme.name} · ${view.label}, ${DEVICE_ALT[view.device] ?? view.device}`;
 
 function themeCard(theme, { imagesBase, choose, first }) {
-  const desk = theme.views.find((view) => view.view === MAIN_VIEW && view.device === 'bureau') ?? theme.views[0];
-  const phone = theme.views.find((view) => view.view === MAIN_VIEW && view.device === 'telephone');
+  const { desk, phone, deskOpens, phoneOpens } = cardViews(theme);
+  const shown = shownViews(theme);
   const src = (file) => `${imagesBase}${file}`;
   const main = desk
-    ? `<a class="galerie-principale" href="${escapeHtml(src(desk.file))}" data-galerie-vue>` +
+    ? `<a class="galerie-principale" href="${escapeHtml(src(deskOpens.file))}" data-galerie-vue` +
+      (phoneOpens ? ` data-galerie-etroit="${escapeHtml(src(phoneOpens.file))}">` : '>') +
       '<picture>' +
       (phone
-        ? `<source media="(max-width: 40rem)" srcset="${escapeHtml(src(phone.thumb.file))}" width="${phone.thumb.width}" height="${phone.thumb.height}">`
+        ? `<source media="${NARROW}" srcset="${escapeHtml(src(phone.thumb.file))}" width="${phone.thumb.width}" height="${phone.thumb.height}">`
         : '') +
       image(src(desk.thumb.file), desk.thumb.width, desk.thumb.height, altFor(theme, desk), first) +
       '</picture></a>'
     : '';
-  const devices = [...new Set(theme.views.map((view) => view.device))];
+  const devices = [...new Set(shown.map((view) => view.device))];
   const lists = devices
     .map(
       (device) =>
         `<h3>${escapeHtml(DEVICE_LABELS[device] ?? device)}</h3><ul>` +
-        theme.views
+        shown
           .filter((view) => view.device === device)
           .map(
             (view) =>
-              `<li><a href="${escapeHtml(src(view.file))}" data-galerie-vue data-galerie-legende="${escapeHtml(legendFor(theme, view))}">` +
+              `<li><a href="${escapeHtml(src(view.file))}" data-galerie-vue data-galerie-legende="${escapeHtml(legendFor(theme, view))}" ` +
+              `data-galerie-largeur="${view.width}" data-galerie-hauteur="${view.height}">` +
               image(src(view.thumb.file), view.thumb.width, view.thumb.height, altFor(theme, view)) +
               `<span>${escapeHtml(view.label)}</span></a></li>`,
           )
@@ -100,7 +133,7 @@ function themeCard(theme, { imagesBase, choose, first }) {
     `<h2>${escapeHtml(theme.name)}</h2>` +
     `<p class="galerie-ambiance">${escapeHtml(theme.ambiance)}</p>` +
     `<p>${escapeHtml(theme.description)}</p>` +
-    `<details class="galerie-vues"><summary>Toutes les vues (${theme.views.length})</summary>${lists}</details>` +
+    `<details class="galerie-vues"><summary>Toutes les vues (${shown.length})</summary>${lists}</details>` +
     `<a class="galerie-choisir" href="${escapeHtml(chooseUrl(choose, theme))}">Choisir ce thème</a>` +
     '</div></article>'
   );
@@ -152,7 +185,7 @@ const STYLE = `
 .galerie-dialog [hidden]{display:none}
 html:has(.galerie-dialog[open]){overflow:hidden;scrollbar-gutter:stable}
 .galerie-dialog[open]{display:flex;flex-direction:column}
-.galerie-dialog img{display:block;flex:none;max-width:min(100%,90rem);height:auto;margin:auto}
+.galerie-dialog img{display:block;flex:none;max-width:min(100%,90rem);height:auto;margin:auto;background:rgb(255 255 255/.06)}
 .galerie-position{position:fixed;top:0;left:0;right:0;margin:0;padding:.75rem 4.5rem .75rem 1rem;background:#111;font-size:.875rem;line-height:1.3}
 .galerie-dialog button{position:fixed;display:grid;place-items:center;width:2.75rem;height:2.75rem;padding:0;border:0;border-radius:999px;background:rgb(255 255 255/.16);color:#fff;cursor:pointer}
 .galerie-dialog button:focus-visible{outline:2px solid #fff;outline-offset:2px}
@@ -179,32 +212,63 @@ const SCRIPT = `
 (() => {
   const dialog = document.querySelector('[data-galerie-dialog]');
   if (!dialog || typeof dialog.showModal !== 'function') return;
-  const picture = dialog.querySelector('img');
+  let picture = dialog.querySelector('img');
   const position = dialog.querySelector('[data-galerie-position]');
   const previous = dialog.querySelector('[data-galerie-precedente]');
   const next = dialog.querySelector('[data-galerie-suivante]');
+  const narrow = matchMedia(${JSON.stringify(NARROW)});
   // The views of the theme being shown, in the order of its list, and which one is on screen.
   let row = [];
   let current = 0;
   let opener = null;
+  // A capture fetched and decoded once, so that turning to it shows it at once.
+  const fetched = new Map();
+  const decoded = new Set();
+  const fetchView = (link) => {
+    if (!fetched.has(link.href)) {
+      const image = new Image();
+      image.src = link.href;
+      fetched.set(link.href, image.decode().then(() => { decoded.add(link.href); return true; }, () => false));
+    }
+    return fetched.get(link.href);
+  };
   const show = (index) => {
     current = (index + row.length) % row.length;
     const link = row[current];
-    picture.src = link.href;
-    picture.alt = link.querySelector('img')?.alt ?? '';
+    const thumb = link.querySelector('img');
+    // A new image each time: a reused one would show the last view until the next one arrives.
+    const shown = document.createElement('img');
+    shown.alt = thumb?.alt ?? '';
+    if (link.dataset.galerieLargeur) {
+      shown.width = Number(link.dataset.galerieLargeur);
+      shown.height = Number(link.dataset.galerieHauteur);
+    }
+    // Until the capture is there, its thumbnail holds its place, at its size.
+    shown.src = decoded.has(link.href) || !thumb ? link.href : thumb.src;
+    picture.replaceWith(shown);
+    picture = shown;
+    if (!decoded.has(link.href)) {
+      fetchView(link).then((ok) => { if (ok && dialog.open && picture === shown) shown.src = link.href; });
+    }
     const alone = row.length < 2;
     previous.hidden = alone;
     next.hidden = alone;
     position.textContent = (link.dataset.galerieLegende ?? '') + (alone ? '' : ' · ' + (current + 1) + '\\u00a0/\\u00a0' + row.length);
     dialog.scrollTop = 0;
+    // The views on either side, fetched ahead.
+    if (!alone) {
+      fetchView(row[(current + 1) % row.length]);
+      fetchView(row[(current - 1 + row.length) % row.length]);
+    }
   };
   document.addEventListener('click', (event) => {
     const link = event.target.closest('a[data-galerie-vue]');
     if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    // The card's main picture is also in the theme's list: it opens the row at that view.
+    // The card's picture opens its view in the theme's list: the phone's where the card shows the phone.
+    const target = link.dataset.galerieEtroit && narrow.matches ? new URL(link.dataset.galerieEtroit, document.baseURI).href : link.href;
     const views = [...(link.closest('.galerie-theme')?.querySelectorAll('.galerie-vues a[data-galerie-vue]') ?? [])];
-    const at = views.findIndex((view) => view.href === link.href);
+    const at = views.findIndex((view) => view.href === target);
     row = at === -1 ? [link] : views;
     opener = link;
     show(Math.max(at, 0));

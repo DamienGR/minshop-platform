@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { TEMPLATE_MARKER, chooseUrl, galleryPage, judgeChooseUrl, pageImages } from '../../scripts/gallery/page.mjs';
+import { TEMPLATE_MARKER, chooseUrl, galleryPage, judgeChooseUrl, pageImages, shownViews } from '../../scripts/gallery/page.mjs';
 
 const view = (theme, id, label, device, width) => ({
   view: id,
@@ -68,7 +68,7 @@ describe('the page', () => {
 
   it('links each view to its image, so a click opens it without JavaScript', () => {
     expect(html).toContain('<a href="images/market/produit-1440.webp" data-galerie-vue data-galerie-legende=');
-    expect(html).toContain('<a class="galerie-principale" href="images/market/accueil-1440.webp" data-galerie-vue>');
+    expect(html).toContain('<a class="galerie-principale" href="images/market/accueil-1440.webp" data-galerie-vue data-galerie-etroit="images/market/accueil-390.webp">');
   });
 
   it('opens a view with the previous and next ones of its theme, and says which it is', () => {
@@ -81,6 +81,13 @@ describe('the page', () => {
     expect(html).toContain("event.key === 'ArrowRight'");
   });
 
+  it('shows a view at once: its thumbnail first, its capture once decoded, its neighbours fetched ahead', () => {
+    expect(html).toContain('data-galerie-largeur="2880" data-galerie-hauteur="1800"');
+    expect(html).toContain("document.createElement('img')");
+    expect(html).toContain('image.decode()');
+    expect(html).toContain('fetchView(row[(current + 1) % row.length])');
+    expect(html).toContain('fetchView(row[(current - 1 + row.length) % row.length])');
+  });
   it('keeps the page behind still while a view is open', () => {
     expect(html).toContain('html:has(.galerie-dialog[open]){overflow:hidden;scrollbar-gutter:stable}');
     expect(html).toMatch(/\.galerie-dialog\{[^}]*overscroll-behavior:contain/);
@@ -124,5 +131,34 @@ describe('the page', () => {
   it('copies each view and its thumbnail', () => {
     expect(pageImages(MANIFEST)).toHaveLength(12);
     expect(pageImages(MANIFEST)).toContain('market/accueil-390-vignette.webp');
+  });
+});
+describe('a home captured whole and as its first screen', () => {
+  const atelier = {
+    ...theme('atelier', 'Atelier', 1, 'Artisanat d’art et objets faits main'),
+    views: [
+      view('atelier', 'accueil', 'Accueil', 'bureau', 1440),
+      { ...view('atelier', 'accueil-complet', 'Accueil, page entière', 'bureau', 1440), height: 7964 },
+      view('atelier', 'produit', 'Fiche produit', 'bureau', 1440),
+      view('atelier', 'accueil', 'Accueil', 'telephone', 390),
+      view('atelier', 'accueil-complet', 'Accueil, page entière', 'telephone', 390),
+    ],
+  };
+  const manifest = { version: 1, core: '0.22.0', themes: [atelier] };
+  const page = galleryPage(manifest, { choose: CHOOSE });
+  it('shows the whole home once, opened at its first screen, on each screen', () => {
+    expect(shownViews(atelier).map((shown) => `${shown.view} ${shown.device}`)).toEqual(['accueil-complet bureau', 'produit bureau', 'accueil-complet telephone']);
+    expect(page).toContain('<summary>Toutes les vues (3)</summary>');
+    expect(page).not.toContain('<a href="images/atelier/accueil-1440.webp"');
+    expect(page).toContain('<a class="galerie-principale" href="images/atelier/accueil-complet-1440.webp" data-galerie-vue data-galerie-etroit="images/atelier/accueil-complet-390.webp">');
+  });
+  it('keeps the first screen as the card’s picture, and copies no capture it does not show', () => {
+    expect(page).toContain('<img src="images/atelier/accueil-1440-vignette.webp"');
+    expect(page).toContain('srcset="images/atelier/accueil-390-vignette.webp"');
+    const images = pageImages(manifest);
+    expect(images).toEqual(expect.arrayContaining(['atelier/accueil-1440-vignette.webp', 'atelier/accueil-390-vignette.webp', 'atelier/accueil-complet-1440.webp']));
+    expect(images).not.toContain('atelier/accueil-1440.webp');
+    expect(images).not.toContain('atelier/accueil-390.webp');
+    expect(images).toHaveLength(8);
   });
 });
