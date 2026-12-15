@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Order } from '../orders/db';
+import { getConfig } from '../../config';
+import { orderNumber } from '../orders/number';
 import { orderConfirmationEmail, orderNotificationEmail } from './orderConfirmation';
 
 const order = (overrides: Partial<Order> = {}): Order =>
@@ -85,8 +87,10 @@ describe('orderNotificationEmail', () => {
       'Minshop',
     );
 
-    // A legacy order keeps the calculated number it was given: offset 1000.
-    expect(message.subject).toBe('Nouvelle commande Minshop n°1104');
+    // A legacy order keeps the calculated number it was given, from the
+    // shop's own numbering: a shop may set another offset than the core's.
+    const legacy = orderNumber(105, getConfig().orderNumber);
+    expect(message.subject).toBe(`Nouvelle commande Minshop n°${legacy}`);
     expect(message.text).toContain('Identifiant public\u202f: \u2014');
     expect(message.html).not.toContain('null');
   });
