@@ -24,6 +24,7 @@ import { t } from '../../src/features/i18n/index.ts';
 import { reserveInventory } from '../../src/features/orders/reservations.ts';
 import { discountStillHolds } from '../../src/features/discounts/db.ts';
 import { hashPassword } from '../../src/features/auth/password.ts';
+import { saveRuntimeShippingConfig } from '../../src/features/shipping/settings.ts';
 import { giftCardEndsOn } from '../../src/features/giftCards/card.ts';
 import { calendarDate } from '../../src/features/i18n/format.ts';
 
@@ -387,6 +388,22 @@ try {
     assert.equal(body.error, t('discount.error.nothingToPay'));
     assert.equal(await reservationCount(), before);
     // A shipped basket still owes its delivery: the transfer asks for that alone.
+    // The suite's own rate, with no free-delivery threshold: the shop's may
+    // offer delivery on this basket (Sucrerie Démo: from 45 €), and then there
+    // is rightly nothing left to pay.
+    const shipping = await saveRuntimeShippingConfig(db, 0, {
+      enabled: true,
+      packageWeightGrams: 0,
+      zones: [
+        {
+          name: 'France',
+          countries: ['FR'],
+          freeOverCents: null,
+          rates: [{ label: 'Colissimo', pricing: { type: 'flat', amountCents: 690 } }],
+        },
+      ],
+    });
+    assert.equal(shipping.ok, true, 'the shipping document was refused');
     const shipped = await postJson({
       items: [{ product_id: PRODUCT, quantity: 1 }],
       method: 'bank_transfer',
