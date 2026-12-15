@@ -217,6 +217,12 @@ const shell = buildShellModel({
         scripts blocked the class is never added and images stay visible. */}
     <script is:inline>
       document.documentElement.classList.add('image-fade-enabled');
+      // The header's cart count reserves its width only for a cart that holds
+      // something (StoreCartControl), read here from the count cookie before
+      // the header is parsed. The drawer script keeps the mark in step.
+      if (/(?:^|;\s*)cart_n=[1-9]/.test(document.cookie)) {
+        document.documentElement.setAttribute('data-cart-filled', '');
+      }
       const finishImageFade = (event) => {
         const image = event.target;
         if (image instanceof HTMLImageElement && image.hasAttribute('data-image-fade')) {
@@ -286,6 +292,7 @@ const shell = buildShellModel({
         const renderBadge = (n) => {
           const count = Math.max(0, Number(n) || 0);
           if (label) label.textContent = count > 0 ? ` (${count > 99 ? '99+' : count})` : '';
+          document.documentElement.toggleAttribute('data-cart-filled', count > 0);
           return count;
         };
         // The count lives in a script-readable cookie written beside the (httpOnly)

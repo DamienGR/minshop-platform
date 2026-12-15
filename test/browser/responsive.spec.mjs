@@ -1,5 +1,6 @@
 import { expect, test } from './fixtures.mjs';
 import { ROUTES, overflowOf, settle } from './pages.mjs';
+import { isShippedTheme, resolveTheme } from '../../scripts/themes.mjs';
 
 /**
  * Nothing scrolls sideways — the "responsive" line of the jalon-5 deliverables.
@@ -125,6 +126,47 @@ test('le menu replié s’ouvre dans l’écran', async ({ page }) => {
   expect(box, 'le menu ouvert n’a pas de boîte').not.toBeNull();
   expect(box.x, 'le menu ouvert dépasse à gauche').toBeGreaterThanOrEqual(0);
   expect(box.x + box.width, 'le menu ouvert dépasse à droite').toBeLessThanOrEqual(width);
+});
+
+/**
+ * The phone header's controls line up. The menu's 18px glyph sat lower and
+ * narrower than the search, account and cart icons, and the cart reserved its
+ * count's width even when empty, so the row ended in a gap rather than at the
+ * content's edge — in all four shipped themes (Damien, 15 décembre 2026).
+ *
+ * The shipped themes only: alignment is a theme's drawing, not a contract of
+ * the controls. A shop's own header may carry a logo mark in a link, or an
+ * icon of its own size, and its CI is no place to fail on it.
+ */
+test('sur un téléphone, les icônes de l’en-tête sont alignées et la rangée finit au bord', async ({ page }) => {
+  test.skip(!isShippedTheme(resolveTheme().id), 'l’en-tête d’un thème de boutique est le sien');
+  test.skip((page.viewportSize()?.width ?? 0) >= 640, 'les commandes ne sont des icônes qu’à la largeur d’un téléphone');
+  await page.goto('/');
+  await settle(page);
+
+  const header = await page.evaluate(() => {
+    const shown = (element) => element.getBoundingClientRect().width > 0;
+    const controls = [...document.querySelectorAll('header a, header summary')].filter(
+      (element) => shown(element) && element.querySelector('svg') && shown(element.querySelector('svg')),
+    );
+    const row = controls[0]?.closest('header > div');
+    return {
+      icons: controls.map((element) => {
+        const box = element.querySelector('svg').getBoundingClientRect();
+        return { size: Math.round(box.width), middle: box.top + box.height / 2 };
+      }),
+      lastRight: Math.max(...controls.map((element) => element.getBoundingClientRect().right)),
+      contentRight: row ? row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight) : NaN,
+      countWidth: document.querySelector('[data-cart-count-label]')?.getBoundingClientRect().width ?? 0,
+    };
+  });
+
+  expect(header.icons.length, 'moins de deux icônes dans l’en-tête').toBeGreaterThan(1);
+  expect([...new Set(header.icons.map((icon) => icon.size))], 'des icônes de tailles différentes').toHaveLength(1);
+  const middles = header.icons.map((icon) => icon.middle);
+  expect(Math.max(...middles) - Math.min(...middles), 'des icônes à des hauteurs différentes').toBeLessThanOrEqual(1);
+  expect(header.countWidth, 'un panier vide réserve la place de son compteur').toBe(0);
+  expect(Math.abs(header.lastRight - header.contentRight), 'la rangée ne finit pas au bord du contenu').toBeLessThanOrEqual(1);
 });
 
 test('un nom de produit très long ne fait pas déborder sa vignette', async ({ page }) => {

@@ -3,53 +3,118 @@ import type { CatalogPageModel } from '../../features/storefront/models';
 import ProductCard from './ProductCard.astro';
 import CatalogSort from '../../features/storefront/controls/CatalogSort.astro';
 import CatalogPagination from '../../features/storefront/controls/CatalogPagination.astro';
+import StoreImage from '../../features/storefront/controls/StoreImage.astro';
+import SalePrice from '../../features/storefront/controls/SalePrice.astro';
 import { t, tn } from '../../features/i18n';
 
 /**
- * Market — the catalogue as a working surface.
+ * Marché — l'étal : le comptoir, les rayons, puis la grille.
  *
- * Categories are a chip rail and sort is a segmented control, both on one
- * toolbar strip, so the whole filter state is legible in a single glance
- * without scrolling past a masthead. The grid runs five across on 1px
- * hairlines rather than gutters: the tiles read as one continuous table.
+ * L'accueil ouvre sur un comptoir (texts.ts), un panneau couleur pierre gardé
+ * bas pour que la première rangée de produits reste dans le premier écran :
+ * le titre et l'accroche du commerçant, et le produit mis en avant sur une
+ * tuile blanche, une seule tuile et un seul lien, comme les cartes. Sans
+ * titre, le nom du produit en tient lieu. Première page de l'accueil
+ * seulement.
  *
- * <CatalogSort> and <CatalogPagination> are restyled through `class` only. The
- * hrefs they carry encode the catalogue's query semantics — which pages exist,
- * which URL is canonical — and rebuilding them here would fork that.
+ * Les catégories sont des pastilles : sur un téléphone, une seule ligne qui
+ * défile au doigt plutôt que trois lignes empilées au-dessus des produits. Le
+ * tri est un sélecteur en pastilles, l'option choisie en encre pleine.
+ *
+ * La grille va jusqu'à cinq de front, séparée par de l'air et non plus par
+ * des filets : chaque produit est sa propre tuile de pierre.
+ *
+ * <CatalogSort> et <CatalogPagination> sont habillés depuis leur classe racine,
+ * leurs liens par `[&_a]` et l'option courante par `aria-current`, qu'ils
+ * portent déjà. Leurs `href` portent la sémantique de requête dont dépendent
+ * l'URL canonique et le cache du catalogue : ils ne sont pas réécrits ici.
  */
 interface Props {
   model: CatalogPageModel;
 }
 
 const { model } = Astro.props;
-const chip =
-  'border border-line bg-paper px-2.5 py-1 text-[11px] font-semibold text-[color:var(--market-muted)] hover:border-gray-900 hover:text-gray-900';
+const featured = model.featured;
+const written = model.texts['hero.title']?.text ?? '';
+const heroTitle = written || featured?.name || '';
+const intro = model.texts['hero.intro']?.html ?? null;
+const hero = model.route === 'home' && model.pagination.page === 1 && heroTitle !== '';
+const ListHeading = hero ? 'h2' : 'h1';
+const pill =
+  '[&_a]:rounded-full [&_a]:px-3 [&_a]:py-1.5 [&_a]:transition-colors [&_a:hover]:bg-surface [&_a[aria-current]]:bg-ink [&_a[aria-current]]:text-paper';
 ---
 
-<div
-  class="-mx-4 flex flex-wrap items-center gap-2 border-y border-line bg-[color:var(--market-surface)] px-4 py-2"
->
-  {model.categories.map((category) => <a href={category.href} class={chip}>{category.text}</a>)}
-  <CatalogSort
-    model={model.sort}
-    class="ml-auto flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--market-muted)]"
-  />
+{
+  hero && (
+    <section class="mt-1 grid items-center gap-6 rounded-[20px] bg-surface p-5 sm:p-7 md:grid-cols-[minmax(0,1fr)_25rem] md:gap-10 md:px-10 md:py-8">
+      <div>
+        <h1 class="text-balance font-serif text-[clamp(1.875rem,3.6vw,2.875rem)] leading-[1.04] tracking-[-0.03em]">
+          {heroTitle}
+        </h1>
+        {intro && <div class="mt-3 max-w-[56ch] text-base leading-relaxed text-muted [&_p+p]:mt-2" set:html={intro} />}
+      </div>
+      {featured && (
+        <a
+          href={featured.href}
+          class="group grid grid-cols-[7.5rem_minmax(0,1fr)] gap-4 rounded-2xl bg-paper p-3 transition-shadow hover:shadow-[0_0_0_2px_var(--color-brand)]"
+        >
+          <span class="block aspect-square overflow-hidden rounded-xl bg-surface">
+            {/* The tile is 7.5rem at every width: the core's hint is the product page's slot. */}
+            <StoreImage image={{ ...featured.image, sizes: '120px' }} class="aspect-square w-full object-cover" />
+          </span>
+          <span class="flex min-w-0 flex-col gap-1 py-1">
+            {written && (
+              <span class="line-clamp-2 text-[15px] font-semibold leading-snug group-hover:text-accent">
+                {featured.name}
+              </span>
+            )}
+            <span class="font-serif text-[22px] leading-tight tracking-[-0.02em] tabular-nums">
+              {featured.formattedPrice}
+            </span>
+            <SalePrice price={featured} class="text-xs" />
+            {featured.unitPrice && <span class="text-xs tabular-nums text-muted">{featured.unitPrice}</span>}
+            <span class="mt-auto self-start rounded-full bg-brand px-4 py-2 text-sm font-semibold text-on-brand transition-colors group-hover:bg-brand-hover">
+              {model.texts['hero.link']?.text}
+            </span>
+          </span>
+        </a>
+      )}
+    </section>
+  )
+}
+
+<div class={`flex flex-wrap items-center justify-between gap-x-6 gap-y-3 ${hero ? 'mt-10' : 'mt-3'}`}>
+  <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+    <ListHeading class="font-serif text-[28px] leading-tight tracking-[-0.025em]">{model.heading}</ListHeading>
+    <p class="text-sm text-muted">
+      {tn('catalog.shown.one', 'catalog.shown.other', model.products.length)}
+      {model.pagination.totalPages > 1 &&
+        `, ${t('catalog.pageOf', { page: model.pagination.page, total: model.pagination.totalPages })}`}
+    </p>
+  </div>
+  <CatalogSort model={model.sort} class={`-mr-3 flex flex-wrap items-center gap-1 text-sm font-semibold text-muted ${pill}`} />
 </div>
 
-<div class="flex flex-wrap items-baseline gap-3 py-4">
-  <h1 class="text-[22px] font-extrabold tracking-tight">{model.heading}</h1>
-  <p class="font-serif text-xs text-[color:var(--market-muted)]">
-    {tn('catalog.shown.one', 'catalog.shown.other', model.products.length)}
-    {model.pagination.totalPages > 1 &&
-      ` · ${t('catalog.pageOf', { page: model.pagination.page, total: model.pagination.totalPages })}`}
-  </p>
-</div>
+{
+  model.categories.length > 0 && (
+    <div class="-mx-[var(--page-pad-x)] mt-4 flex gap-2 overflow-x-auto px-[var(--page-pad-x)] pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+      {model.categories.map((category) => (
+        <a
+          href={category.href}
+          class="shrink-0 rounded-full bg-surface px-4 py-2 text-sm font-semibold transition-colors hover:bg-ink hover:text-paper"
+        >
+          {category.text}
+        </a>
+      ))}
+    </div>
+  )
+}
 
 {
   /* role="status" is the contract, not the wording: an empty catalogue must
      announce itself rather than rendering a blank grid. */
   model.products.length === 0 && (
-    <p role="status" class="border border-line bg-[color:var(--market-surface)] p-6 text-sm">
+    <p role="status" class="mt-6 rounded-2xl bg-surface p-8 text-center text-[15px] text-muted">
       {t('catalog.empty.market')}
     </p>
   )
@@ -57,7 +122,7 @@ const chip =
 
 {
   model.products.length > 0 && (
-    <ul class="-mx-4 grid grid-cols-2 gap-px sm:grid-cols-3 lg:grid-cols-5">
+    <ul class="mt-6 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4 xl:grid-cols-5">
       {model.products.map((card, i) => (
         <ProductCard card={card} index={i} />
       ))}
@@ -67,5 +132,5 @@ const chip =
 
 <CatalogPagination
   model={model.pagination}
-  class="mt-6 flex items-center justify-center gap-1 font-serif text-xs"
+  class="mt-12 flex items-center justify-center gap-1 text-sm font-semibold [&_a]:grid [&_a]:h-10 [&_a]:min-w-10 [&_a]:place-items-center [&_a]:rounded-full [&_a]:px-3 [&_a:hover]:bg-surface [&_a[aria-current]]:bg-ink [&_a[aria-current]]:text-paper"
 />

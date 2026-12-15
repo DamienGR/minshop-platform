@@ -68,8 +68,8 @@ const small =
       />
       {/* Below sm, icons: the words cut the store name on a phone
           (certification, étape 9). */}
-      <StoreSearchLink href={model.search.action} class={`${small} sm:hidden`} />
-      {model.account.enabled && <StoreAccountControl href={model.account.href} class={small} iconBelow="sm" />}
+      <StoreSearchLink href={model.search.action} class={`${small} inline-flex items-center sm:hidden`} />
+      {model.account.enabled && <StoreAccountControl href={model.account.href} class={`${small} inline-flex items-center`} iconBelow="sm" />}
       {
         model.cart.enabled && (
           <StoreCartControl

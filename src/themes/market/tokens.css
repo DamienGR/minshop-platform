@@ -1,88 +1,156 @@
 /*
- * ── Market — dense, utilitarian, conversion-first ────────────────────────
+ * ── Marché — l'étal : une grille dense, les produits sur la pierre ────────
  *
- * The identity is monospace numerics and hard edges. Prices, stock, and page
- * numbers are tabular so a grid scans like a spec sheet rather than a
- * catalogue, and nothing is rounded: this design is about legibility under
- * density, not softness.
+ * Pour l'épicerie aux nombreuses références. La grille reste serrée, cinq
+ * produits de front sur grand écran, parce que le client compare et remplit
+ * un panier de plusieurs articles ; mais chaque photo est posée sur une tuile
+ * couleur pierre, comme sur un étal, et le prix s'écrit en grand, comme sur
+ * l'ardoise du marchand. La version précédente lisait comme une fiche
+ * technique (chiffres en chasse fixe, filets noirs, angles vifs) : juste, mais
+ * on s'y croyait dans une interface d'administration.
  *
- * Colour is functional rather than decorative. One action blue carries every
- * primary control; green, amber, and grey carry availability. If a colour
- * appears here, it means something.
+ * Une seule famille, Archivo, une grotesque compacte qui tient la densité :
+ * 400 pour le texte, 600 pour les noms et les commandes, 800 pour les titres
+ * et les prix. `font-serif`, que le socle donne à tous ses titres (panier,
+ * commande, catégories, pages), porte la coupe 800 quelle que soit la graisse
+ * demandée : les titres du socle sont ceux du thème sans qu'il les redessine.
+ * Les trois fichiers (43 Kio, sous-ensemble latin, licence OFL à côté) sont
+ * servis par la boutique, affichés en `swap` ; `fonts.ts` dit lesquels sont
+ * préchargés.
+ *
+ * Couleur : blanc, pierre et encre pour tout ; un vert d'épicerie pour ce qui
+ * se clique ; un vert et un ambre pour la disponibilité. Chaque couleur de
+ * texte dépasse 4,5:1 sur le blanc comme sur la pierre.
  */
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 100 499;
+  font-display: swap;
+  src: url('./fonts/archivo-latin-400-normal.woff2') format('woff2');
+  /* Le sous-ensemble latin. Un caractère absent du fichier (l'espace fine
+     insécable, U+202F, devant €) vient de la face suivante de la pile. */
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  /* 500 et au-delà : les boutons du socle (`font-medium`), un `<strong>` ou
+     un `font-bold` prennent cette coupe plutôt que le texte courant ou un gras
+     fabriqué par le navigateur. */
+  font-weight: 500 900;
+  font-display: swap;
+  src: url('./fonts/archivo-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  /* La coupe des titres et des prix, sous son propre nom : toute graisse
+     demandée à `font-serif` la reçoit. */
+  font-family: 'Archivo Titre';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./fonts/archivo-latin-800-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @theme {
-  /* Primary action. A strong blue rather than the default's near-black: at
-     this density a button has to win against a lot of surrounding text. */
-  --color-brand: #0b47c7;
-  --color-brand-hover: #0938a3;
-
-  --color-ink: #0f1419;
-
-  --color-accent: #0b47c7;
-
-  /* White paper, cool hairlines. The default's warm paper reads editorial;
-     this reads like a working tool. */
-  --color-paper: #ffffff;
-  --color-line: #dbe1e8;
-
-  /* Paper is already white here, so a raised panel has to go *down* — a faint
-     cool grey — to read as a distinct surface. */
-  --color-surface: #f4f6f8;
-  --color-muted: #5c6773;
-  --color-faint: #67727e;
+  /* Le vert d'une devanture d'épicerie : tout ce qui se clique, et rien
+     d'autre. 8:1 sous un texte blanc. */
+  --color-brand: #1f5b3c;
+  --color-brand-hover: #174730;
+  --color-accent: #1f5b3c;
   --color-on-brand: #ffffff;
 
-  /* System stacks only — no remote font is required to render. */
-  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
-    Helvetica, sans-serif;
-  /* Numbers and identifiers. The characterful choice in this design is the
-     monospace, not a display face — so `font-serif` carries the mono stack and
-     every price, SKU, and page number uses it. */
-  --font-serif: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas,
-    'Liberation Mono', monospace;
+  --color-ink: #1c1b17;
+  --color-paper: #ffffff;
+  /* La pierre de l'étal : le fond des photos, des pastilles, du pied de page.
+     Chaude, pour aller avec les photos de produits posés sur bois et lin. */
+  --color-surface: #f3f0e9;
+  --color-line: #e5e0d5;
+  --color-muted: #625d55;
+  --color-faint: #6f6a61;
 
-  /* Square. 2px only where a control would otherwise look broken. */
-  --radius-md: 2px;
-  --radius-lg: 2px;
+  --font-sans: 'Archivo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, sans-serif;
+  --font-serif: 'Archivo Titre', 'Archivo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    Helvetica, sans-serif;
+
+  /* Arrondis francs : les commandes du socle (boutons, options) à 10 px, les
+     panneaux à 16 px. Les tuiles et les pastilles du thème ont les leurs. */
+  --radius-md: 10px;
+  --radius-lg: 16px;
 }
 
-/* Page container. Wider and tighter than the default: at 1440 a 72rem column
-   leaves gutters this design has no use for, and 3rem of vertical padding
-   pushes the toolbar away from the header it belongs to. */
+/* Page large et marges serrées : à 1440 px, une colonne de 72rem laisserait
+   des gouttières dont une grille de cinq n'a pas l'usage. */
 :root {
   --page-max: 90rem;
-  --page-pad-x: 1rem;
-  --page-pad-y: 0.75rem;
+  --page-pad-x: clamp(1rem, 3vw, 2rem);
+  --page-pad-y: 1rem;
 }
 
-/*
- * Content-page prose scale. Compact but legible: a utilitarian store's pages
- * are policies and specifications, read for retrieval rather than for
- * pleasure, so the measure is narrow and the ramp shallow.
- */
+/* Les pages (la marque, les conditions) se lisent pour s'informer : mesure
+   moyenne, titres francs dans la coupe des titres. */
 :root {
-  --prose-measure: 36rem;
-  --prose-leading: 1.6;
-  --prose-h1-size: 2rem;
-  --prose-h1-tracking: -0.02em;
-  --prose-h2-size: 1.375rem;
-  --prose-h2-tracking: -0.01em;
-  --prose-h3-size: 1.0625rem;
+  --prose-measure: 40rem;
+  --prose-leading: 1.65;
+  --prose-h1-size: 2.25rem;
+  --prose-h1-tracking: -0.025em;
+  --prose-h2-size: 1.5rem;
+  --prose-h2-tracking: -0.015em;
+  --prose-h3-size: 1.125rem;
 }
 
-/* Availability is the most-scanned thing on a dense grid, so it gets its own
-   colours rather than borrowing the action blue. */
+/* La disponibilité, ce qu'on regarde le plus dans une grille dense : ses
+   propres couleurs, distinctes du vert des commandes. */
 :root {
-  --market-stock-in: #08702f;
-  --market-stock-low: #9a5400;
-  --market-muted: #5c6773;
-  --market-surface: #f4f6f8;
+  --market-stock-in: #1d7340;
+  --market-stock-low: #975000;
 }
 
-/* Focus has to survive a busy page: an offset ring, never a subtle glow. */
 @layer base {
+  /* L'espace d'Archivo est étroit (0,21 em, contre 0,28 em pour la plupart
+     des grotesques) : sans ce complément, « En stock » se lit « Enstock » en
+     petit corps. */
+  body {
+    word-spacing: 0.05em;
+  }
+
+  /* Un anneau franc, décalé : il doit se voir sur une page chargée. */
   :where(a, button, input, select, summary, [tabindex]):focus-visible {
     outline: 2px solid var(--color-brand);
     outline-offset: 2px;
+  }
+
+  .markdown-content h3 {
+    font-weight: 600;
+  }
+}
+
+/* Marché n'écrit aucun mot en capitales. Le socle compose ses petits
+   libellés (tiroir et page du panier, commande, options et boutons de la
+   fiche) en capitales espacées, et c'est ce qui donnait à ce thème son air
+   d'interface d'administration. Ces règles ne touchent que la feuille de la
+   boutique, celle de l'admin est construite à part, et ne dépendent pas du
+   balisage des commandes : un libellé que le socle ajoutera demain suivra.
+   Placées dans la couche des utilitaires, après celles de Tailwind, elles
+   l'emportent à spécificité égale. */
+@layer utilities {
+  .uppercase {
+    text-transform: none;
+  }
+
+  .tracking-wide,
+  .tracking-wider,
+  .tracking-widest {
+    letter-spacing: 0;
   }
 }

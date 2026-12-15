@@ -121,7 +121,7 @@ A theme is in the library when its folder holds a `gallery.json`, its sheet:
 {
   "name": "Marché",
   "category": 5,
-  "ambiance": "Dense et net, chiffres alignés",
+  "ambiance": "Dense et chaleureux, prix en grand",
   "description": "Pour l’épicerie aux nombreuses références : …",
   "set": "epicerie"
 }

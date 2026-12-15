@@ -158,9 +158,13 @@ describe('a template reading its texts', () => {
     expect(html).not.toMatch(/<img src=x|<script>x/);
   });
 
-  // A shipped theme reads none; a shop's own theme may declare and read its own.
-  it.skipIf(!isShippedTheme(resolveTheme().id))('leaves a theme that reads none unchanged', async () => {
-    const texts = resolveThemeTexts(fixtureTexts, new Map([['hero.title', 'La carte cadeau']]));
+  // A shipped theme reads the slots it declares, its home's hero, and no other;
+  // a shop's own theme may declare and read its own.
+  it.skipIf(!isShippedTheme(resolveTheme().id))('leaves the home unchanged by texts its theme does not declare', async () => {
+    const own = new Set(activeThemeTextSlots.map((slot) => slot.key));
+    const foreign = fixtureTexts.filter((slot) => !own.has(slot.key));
+    expect(foreign.length).toBeGreaterThan(0);
+    const texts = resolveThemeTexts(foreign, new Map(foreign.map((slot) => [slot.key, 'La carte cadeau'])));
     expect(await render(Catalog, model(texts))).toBe(await render(Catalog, model({})));
   });
 });

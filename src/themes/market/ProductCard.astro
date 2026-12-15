@@ -5,15 +5,17 @@ import SalePrice from '../../features/storefront/controls/SalePrice.astro';
 import { t } from '../../features/i18n';
 
 /**
- * Market — a dense catalogue tile.
+ * Marché — une tuile de l'étal.
  *
- * Availability is stated on every card, not only on sold-out ones: in a
- * five-across grid the shopper is comparing, and "in stock" is information they
- * would otherwise have to open a page to get. `inStock` is the only signal the
- * model exposes, deliberately — exact counts stay private.
+ * La photo sur sa tuile de pierre, le nom, puis le prix en grand dans la coupe
+ * des titres, comme sur l'ardoise. La disponibilité est dite sur chaque carte
+ * en stock, d'un point vert : dans une grille de cinq, le client compare, et
+ * c'est une information qu'il devrait sinon aller chercher sur la fiche.
+ * Épuisé, la photo pâlit et porte la pastille. `inStock` est le seul signal du
+ * modèle, à dessein : les quantités restent privées.
  *
- * No reveal animation here. This design is a working tool, and staggered
- * entrances would fight the scan.
+ * Pas d'animation d'entrée : une grille dense se parcourt, elle ne se
+ * découvre pas.
  */
 interface Props {
   card: ProductCardModel;
@@ -27,51 +29,53 @@ const { card, headingLevel = 'h2' } = Astro.props;
 const Heading = headingLevel;
 ---
 
-<!-- The hairline is each card's own outline, drawn in the grid's one-pixel
-     gap: two neighbours' outlines fall on the same pixel. A grid painted
-     grey behind its cards showed that grey in every empty cell of a last row
-     (two cards of five, one related product of four). -->
-<li class="flex flex-col bg-paper outline outline-line">
+<li class="flex flex-col">
   <!-- ONE link per card. Splitting the image and the title into two anchors
        gives every tile a duplicate destination: keyboard users tab through it
        twice, screen readers announce it twice, and the image-only anchor has no
        text of its own — its name comes solely from the alt attribute, which
        audits flag and which breaks entirely if a product ever renders without
        one. -->
-  <a href={card.href} class="group flex flex-1 flex-col gap-2 p-2.5 pb-3">
-    <div class="relative aspect-square overflow-hidden bg-[color:var(--market-surface)]">
+  <a href={card.href} class="group flex flex-1 flex-col">
+    <div class="relative aspect-square overflow-hidden rounded-[14px] bg-surface">
       <StoreImage
         image={card.image}
         fade
-        class={`aspect-square w-full object-cover${card.inStock ? '' : ' opacity-50'}`}
+        class={`aspect-square w-full object-cover${card.inStock ? '' : ' opacity-55'}`}
       />
       {
         !card.inStock && (
-          <span class="absolute left-1.5 top-1.5 bg-gray-900 px-1.5 py-1 text-[9px] font-bold uppercase tracking-wider text-white">
+          <span class="absolute left-2.5 top-2.5 rounded-full bg-paper px-2.5 py-1 text-xs font-semibold text-muted">
             {t('product.soldOut')}
           </span>
         )
       }
     </div>
 
-    <Heading class="line-clamp-2 text-[13px] font-semibold leading-snug group-hover:text-accent">
+    <Heading class="mt-3 line-clamp-2 text-[15px] font-semibold leading-snug transition-colors group-hover:text-accent">
       {card.name}
     </Heading>
 
-    <div class="mt-auto flex items-center justify-between gap-2">
-      <span class="font-serif text-[15px] font-bold tabular-nums">
+    <div class="mt-auto pt-1.5">
+      <p class="font-serif text-[19px] leading-tight tracking-[-0.02em] tabular-nums">
+        {card.priceVaries && <span class="font-sans text-xs font-normal tracking-normal text-muted">{t('product.priceFrom')}</span>}
         {card.formattedPrice}
-        <SalePrice price={card} class="font-sans text-[11px] font-normal" />
-        {card.unitPrice && (
-          <span class="block font-sans text-[10px] font-normal" style="color:var(--market-muted)">{card.unitPrice}</span>
-        )}
-      </span>
-      <span
-        class="text-[10px] font-bold uppercase tracking-wide"
-        style={`color:${card.inStock ? 'var(--market-stock-in)' : 'var(--market-muted)'}`}
-      >
-        {card.inStock ? t('product.inStock') : t('product.outOfStock')}
-      </span>
+      </p>
+      <SalePrice price={card} class="text-xs" />
+      {
+        (card.unitPrice || card.inStock) && (
+          <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+            {card.unitPrice && <span class="tabular-nums text-muted">{card.unitPrice}</span>}
+            {card.inStock && (
+              <span class="inline-flex items-center gap-1.5 font-semibold text-[color:var(--market-stock-in)]">
+                <span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+                {t('product.inStock')}
+              </span>
+            )}
+          </p>
+        )
+      }
     </div>
   </a>
 </li>
+

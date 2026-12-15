@@ -3,6 +3,8 @@ import type { CatalogPageModel } from '../../features/storefront/models';
 import ProductCard from './ProductCard.astro';
 import CatalogSort from '../../features/storefront/controls/CatalogSort.astro';
 import CatalogPagination from '../../features/storefront/controls/CatalogPagination.astro';
+import StoreImage from '../../features/storefront/controls/StoreImage.astro';
+import SalePrice from '../../features/storefront/controls/SalePrice.astro';
 import { t } from '../../features/i18n';
 
 /**
@@ -13,6 +15,10 @@ import { t } from '../../features/i18n';
  * comes from nth-child spans and margins, nothing measures or positions at
  * runtime.
  *
+ * The home opens on a hanging (texts.ts): the merchant's title, very large,
+ * and the work put forward whole in its mat, hung lower, with its label.
+ * Without a title, the work's name stands in. Page one of the home only.
+ *
  * <CatalogSort> and <CatalogPagination> are restyled through `class` only —
  * their hrefs carry the catalogue's query semantics, and rebuilding them here
  * would fork which URLs exist and which one is canonical.
@@ -22,13 +28,70 @@ interface Props {
 }
 
 const { model } = Astro.props;
+const featured = model.featured;
+const written = model.texts['hero.title']?.text ?? '';
+const heroTitle = written || featured?.name || '';
+const intro = model.texts['hero.intro']?.html ?? null;
+const hero = model.route === 'home' && model.pagination.page === 1 && heroTitle !== '';
+const ListHeading = hero ? 'h2' : 'h1';
 ---
 
-<header class="pb-10 pt-16">
+{
+  hero && (
+    <section class="grid gap-x-10 gap-y-12 pb-20 pt-16 md:grid-cols-12">
+      <div class="md:col-span-7">
+        <h1 class="text-balance font-serif text-[clamp(3rem,6.6vw,6.25rem)] font-normal leading-[0.92] tracking-[-0.035em]">
+          {heroTitle}
+        </h1>
+        {intro && (
+          <div
+            class="mt-10 max-w-[36ch] text-[17px] leading-relaxed text-[color:var(--studio-muted)] [&_p+p]:mt-3"
+            set:html={intro}
+          />
+        )}
+        {featured && (
+          <a
+            href={featured.href}
+            class="mt-10 inline-block border-b border-accent pb-1.5 text-[10px] font-medium uppercase tracking-[0.28em] hover:text-accent"
+          >
+            {model.texts['hero.link']?.text}
+          </a>
+        )}
+      </div>
+      {featured && (
+        <figure class="w-full md:col-span-5 md:mt-16 md:max-w-[26rem] md:justify-self-end">
+          <a
+            href={featured.href}
+            tabindex="-1"
+            aria-hidden="true"
+            class="block bg-[color:var(--studio-bone)] p-4 shadow-[0_30px_60px_-30px_rgba(0,0,0,0.9)] sm:p-6"
+          >
+            {/* Inside the mat: 26rem less its padding on wide screens, the column less gutters and mat elsewhere. */}
+            <StoreImage
+              image={{ ...featured.image, sizes: '(min-width: 768px) 368px, calc(100vw - 128px)' }}
+              class="aspect-square w-full object-contain"
+            />
+          </a>
+          <figcaption class="mt-5 flex items-baseline justify-between gap-6">
+            {written && <span class="font-serif text-xl italic">{featured.name}</span>}
+            <span class="ml-auto text-[11px] tabular-nums tracking-[0.12em] text-[color:var(--studio-muted)]">
+              {featured.formattedPrice}
+            </span>
+          </figcaption>
+          <SalePrice price={featured} class="mt-1 text-right text-xs" />
+        </figure>
+      )}
+    </section>
+  )
+}
+
+<header class={hero ? 'border-t border-line pb-10 pt-16' : 'pb-10 pt-16'}>
   <p class="mb-6 text-[10px] font-medium uppercase tracking-[0.32em] text-accent">{model.eyebrow}</p>
-  <h1 class="font-serif text-[clamp(3.2rem,8vw,7rem)] font-normal leading-[0.9] tracking-[-0.035em]">
+  <ListHeading
+    class={`font-serif font-normal leading-[0.9] tracking-[-0.035em] ${hero ? 'text-[clamp(2.75rem,6vw,5rem)]' : 'text-[clamp(3.2rem,8vw,7rem)]'}`}
+  >
     {model.heading}
-  </h1>
+  </ListHeading>
 </header>
 
 {

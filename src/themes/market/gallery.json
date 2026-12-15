@@ -1,7 +1,7 @@
 {
   "name": "Marché",
   "category": 5,
-  "ambiance": "Dense et net, chiffres alignés",
-  "description": "Pour l’épicerie aux nombreuses références : une grille serrée où prix et stocks se lisent d’un coup d’œil.",
+  "ambiance": "Dense et chaleureux, prix en grand",
+  "description": "Pour l’épicerie aux nombreuses références : jusqu’à cinq produits de front, le prix et la disponibilité lisibles sans ouvrir la fiche.",
   "set": "epicerie"
 }

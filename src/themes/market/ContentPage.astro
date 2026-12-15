@@ -2,7 +2,7 @@
 import type { ContentPageModel } from '../../features/storefront/models';
 
 /**
- * Market — a compact document frame.
+ * Marché — le cadre d'une page du commerçant, à la mesure des tokens.
  *
  * The frame around a merchant's Markdown page. It does NOT parse Markdown,
  * sanitize, or choose a layout — all of that happened upstream, and `model.html`
@@ -30,7 +30,7 @@ const { model } = Astro.props;
 ---
 
 <article
-  class="markdown-content py-6"
+  class="markdown-content py-8"
   data-page-layout={model.layout}
   style={model.layoutStyle}
 >

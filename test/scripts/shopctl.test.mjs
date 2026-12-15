@@ -682,6 +682,10 @@ describe('shopctl new', () => {
       'src/themes/boutique-du-port/Header.astro',
       'src/themes/boutique-du-port/ProductCard.astro',
       'src/themes/boutique-du-port/ProductDetail.astro',
+      // The reference's hero (its texts and its showcase declaration) comes
+      // with the copy: its Catalog.astro reads both.
+      'src/themes/boutique-du-port/home.ts',
+      'src/themes/boutique-du-port/texts.ts',
       'src/themes/boutique-du-port/tokens.css',
       'theme.config.json',
       'wrangler.jsonc',
