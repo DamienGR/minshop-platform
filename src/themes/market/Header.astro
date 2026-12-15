@@ -7,28 +7,33 @@ import StoreAccountControl from '../../features/storefront/controls/StoreAccount
 import { t } from '../../features/i18n';
 
 /**
- * Market — a compact toolbar, not a masthead.
+ * Marché — l'enseigne, la recherche, le panier ; les rayons en dessous.
  *
- * Search is always visible rather than hidden behind a breakpoint: on a store
- * with real depth it is the primary navigation, and a shopper should never have
- * to go looking for it. The row stays near 48px so the catalogue starts above
- * the fold.
+ * La recherche reste toujours visible, et grande : sur une boutique aux
+ * nombreuses références, c'est la première façon de trouver. Le panier est le
+ * seul aplat vert de l'en-tête. Sur grand écran, les liens du commerçant
+ * passent sur une seconde ligne, comme les rayons sous l'enseigne : sur une
+ * seule, ils serraient la recherche dès 1280 px.
  *
- * This renders on every page including checkout, the pay page, and Admin login,
- * so the controls below stay as they are — a header that breaks is a checkout
- * that breaks.
+ * L'ordre visuel tient en trois valeurs d'`order` sur une rangée qui passe à
+ * la ligne. Téléphone : l'enseigne, le panier et le menu, puis la recherche
+ * sur toute la largeur. Tablette : la recherche entre l'enseigne et le
+ * panier, le menu au bout. Grand écran : les liens en seconde ligne. Dans le
+ * code, l'ordre reste celui de la lecture.
+ *
+ * Il s'affiche sur chaque page, paiement et connexion compris : les commandes
+ * du socle gardent leur balisage, seuls leur place et leur habillage changent.
  */
 interface Props {
   model: StorefrontShellModel;
 }
 
 const { model } = Astro.props;
-const link = 'text-xs font-semibold text-[color:var(--market-muted)] hover:text-gray-900';
 ---
 
 {
   model.announcement && (
-    <div class="bg-gray-900 px-4 py-1.5 text-center text-[11px] font-medium text-white">
+    <div class="bg-brand px-4 py-2 text-center text-[13px] font-semibold text-on-brand">
       {model.announcement.href ? (
         <a href={model.announcement.href} class="underline-offset-2 hover:underline">
           {model.announcement.text}
@@ -40,53 +45,81 @@ const link = 'text-xs font-semibold text-[color:var(--market-muted)] hover:text-
   )
 }
 
-<header class="sticky top-0 z-20 border-b-2 border-gray-900 bg-paper">
-  <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-2">
+<header class="sticky top-0 z-20 border-b border-line bg-paper/95 backdrop-blur">
+  <div class="mx-auto flex max-w-[90rem] flex-wrap items-center gap-x-4 gap-y-3 px-[var(--page-pad-x)] py-3 sm:gap-x-6">
     {/* The wordmark is the elastic item and the controls are not, so the
-        shrinking has to land here. `shrink-0` did the opposite: it pinned the
-        anchor at the name's max-content width, and a merchant called
-        "Atelier de céramique de Haute-Provence" pushed the cart off the right
-        edge at phone width. Flex shrink is proportional to base size, so the
-        nav below also carries `shrink-0` — otherwise it absorbs a share it has
-        no way to give back, and overflows on its own. */}
-    <a href="/" aria-label={model.storeName} class="min-w-0 truncate">
+        shrinking has to land here. `shrink-0` on it pinned the anchor at the
+        name's max-content width, and a merchant called "Atelier de céramique
+        de Haute-Provence" pushed the cart off the right edge at phone width.
+        `mr-auto` only matters on a phone, where it pushes the controls to the
+        right edge; from `sm` the search field takes the free space. */}
+    <a href="/" aria-label={model.storeName} class="order-1 mr-auto min-w-0 truncate sm:mr-0">
       {
         model.logo ? (
-          <img src={model.logo.src} alt={model.logo.alt} class="h-7 max-w-40 object-contain" />
+          <img src={model.logo.src} alt={model.logo.alt} class="h-8 max-w-44 object-contain" />
         ) : (
-          <span class="text-[17px] font-extrabold uppercase tracking-tight">{model.storeName}</span>
+          <span class="font-serif text-[22px] leading-none tracking-[-0.03em]">{model.storeName}</span>
         )
       }
     </a>
 
-    <StoreSearch
-      action={model.search.action}
-      query={model.search.query}
-      class="order-3 flex w-full min-w-0 border border-line bg-[color:var(--market-surface)] focus-within:border-brand sm:order-none sm:ml-auto sm:w-56 lg:w-72"
-      inputClass="w-full min-w-0 bg-transparent px-2 py-1.5 text-sm focus:outline-none"
-    />
-
-    <nav
-      aria-label={t('shell.nav.store')}
-      class="flex min-w-0 shrink-0 items-center gap-3 text-xs font-semibold text-[color:var(--market-muted)] sm:gap-4"
-    >
-      <StoreNav
-        links={model.headerLinks}
-        class="hidden min-w-0 items-center gap-4 lg:flex"
-        disclosureClass="relative order-last lg:hidden"
+    <div class="relative order-3 w-full sm:order-1 sm:w-auto sm:max-w-xl sm:flex-1 lg:ml-4">
+      <svg
+        class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted"
+        width="18"
+        height="18"
+        viewBox="0 0 20 20"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        aria-hidden="true"
+      >
+        <circle cx="8.5" cy="8.5" r="5.5" />
+        <path d="m12.5 12.5 5 5" />
+      </svg>
+      <StoreSearch
+        action={model.search.action}
+        query={model.search.query}
+        class="flex w-full"
+        inputClass="h-11 w-full min-w-0 rounded-full bg-surface pl-11 pr-4 text-[15px] placeholder:text-faint focus:bg-paper focus:outline-none focus:ring-2 focus:ring-brand"
       />
-      {/* Below sm, icons, as in every shipped theme: the words cut the store
-          name on a phone (certification, étape 9). */}
-      {model.account.enabled && <StoreAccountControl href={model.account.href} class={link} iconBelow="sm" />}
-      {
-        model.cart.enabled && (
-          <StoreCartControl
-            href={model.cart.href}
-            class="inline-flex items-center border border-gray-900 px-2.5 py-1.5 font-serif text-xs font-bold uppercase text-gray-900 hover:bg-gray-900 hover:text-white"
-            iconBelow="sm"
+    </div>
+
+    {
+      model.account.enabled && (
+        <StoreAccountControl
+          href={model.account.href}
+          class="order-1 inline-flex shrink-0 items-center text-[15px] font-semibold hover:text-accent sm:ml-auto"
+          iconBelow="sm"
+        />
+      )
+    }
+    {
+      model.cart.enabled && (
+        <StoreCartControl
+          href={model.cart.href}
+          class={`order-1 inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full bg-brand px-2.5 text-[15px] font-semibold text-on-brand transition-colors hover:bg-brand-hover sm:px-5 ${model.account.enabled ? '' : 'sm:ml-auto'}`}
+          iconBelow="sm"
+        />
+      )
+    }
+
+    {
+      /* Rendered only when the merchant has links: a named landmark with
+         nothing in it promises what nothing keeps. */
+      model.headerLinks.length > 0 && (
+        <nav
+          aria-label={t('shell.nav.primary')}
+          class="order-2 flex shrink-0 items-center text-[15px] font-semibold lg:order-3 lg:w-full"
+        >
+          <StoreNav
+            links={model.headerLinks}
+            class="hidden min-w-0 flex-wrap items-center gap-x-7 gap-y-2 pb-1 text-ink/80 lg:flex"
+            disclosureClass="relative lg:hidden"
           />
-        )
-      }
-    </nav>
+        </nav>
+      )
+    }
   </div>
 </header>
