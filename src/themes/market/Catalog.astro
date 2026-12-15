@@ -3,6 +3,8 @@ import type { CatalogPageModel } from '../../features/storefront/models';
 import ProductCard from './ProductCard.astro';
 import CatalogSort from '../../features/storefront/controls/CatalogSort.astro';
 import CatalogPagination from '../../features/storefront/controls/CatalogPagination.astro';
+import StoreImage from '../../features/storefront/controls/StoreImage.astro';
+import SalePrice from '../../features/storefront/controls/SalePrice.astro';
 import { t, tn } from '../../features/i18n';
 
 /**
@@ -12,6 +14,11 @@ import { t, tn } from '../../features/i18n';
  * toolbar strip, so the whole filter state is legible in a single glance
  * without scrolling past a masthead. The grid runs five across on 1px
  * hairlines rather than gutters: the tiles read as one continuous table.
+ *
+ * The home opens on a counter (texts.ts), kept narrow so the shelves stay on
+ * the first screen: the merchant's title and intro, and the product put
+ * forward as one tile, one link, like the cards below. Without a title, the
+ * product's name stands in. Page one of the home only.
  *
  * <CatalogSort> and <CatalogPagination> are restyled through `class` only. The
  * hrefs they carry encode the catalogue's query semantics — which pages exist,
@@ -24,7 +31,57 @@ interface Props {
 const { model } = Astro.props;
 const chip =
   'border border-line bg-paper px-2.5 py-1 text-[11px] font-semibold text-[color:var(--market-muted)] hover:border-gray-900 hover:text-gray-900';
+const featured = model.featured;
+const written = model.texts['hero.title']?.text ?? '';
+const heroTitle = written || featured?.name || '';
+const intro = model.texts['hero.intro']?.html ?? null;
+const hero = model.route === 'home' && model.pagination.page === 1 && heroTitle !== '';
+const ListHeading = hero ? 'h2' : 'h1';
 ---
+
+{
+  hero && (
+    <section class="grid items-center gap-5 py-6 md:grid-cols-[minmax(0,1fr)_26rem] md:gap-10 md:py-8">
+      <div>
+        <h1 class="text-balance text-[clamp(1.75rem,3.2vw,2.5rem)] font-extrabold leading-[1.1] tracking-tight">
+          {heroTitle}
+        </h1>
+        {intro && (
+          <div
+            class="mt-3 max-w-[58ch] text-[15px] leading-relaxed text-[color:var(--market-muted)] [&_p+p]:mt-2"
+            set:html={intro}
+          />
+        )}
+      </div>
+      {featured && (
+        <a
+          href={featured.href}
+          class="group grid grid-cols-[7.5rem_minmax(0,1fr)] gap-4 border border-line bg-paper p-3 hover:border-gray-900"
+        >
+          <span class="block aspect-square overflow-hidden bg-[color:var(--market-surface)]">
+            {/* The tile is 7.5rem at every width: the core's hint is the product page's slot. */}
+            <StoreImage image={{ ...featured.image, sizes: '120px' }} class="aspect-square w-full object-cover" />
+          </span>
+          <span class="flex min-w-0 flex-col gap-1">
+            {written && (
+              <span class="line-clamp-2 text-[14px] font-semibold leading-snug group-hover:text-accent">
+                {featured.name}
+              </span>
+            )}
+            <span class="font-serif text-[18px] font-bold tabular-nums">{featured.formattedPrice}</span>
+            <SalePrice price={featured} class="text-[11px]" />
+            {featured.unitPrice && (
+              <span class="text-[11px] tabular-nums text-[color:var(--market-muted)]">{featured.unitPrice}</span>
+            )}
+            <span class="mt-auto self-start bg-brand px-3 py-1.5 text-[12px] font-semibold text-on-brand group-hover:bg-brand-hover">
+              {model.texts['hero.link']?.text}
+            </span>
+          </span>
+        </a>
+      )}
+    </section>
+  )
+}
 
 <div
   class="-mx-4 flex flex-wrap items-center gap-2 border-y border-line bg-[color:var(--market-surface)] px-4 py-2"
@@ -37,7 +94,7 @@ const chip =
 </div>
 
 <div class="flex flex-wrap items-baseline gap-3 py-4">
-  <h1 class="text-[22px] font-extrabold tracking-tight">{model.heading}</h1>
+  <ListHeading class="text-[22px] font-extrabold tracking-tight">{model.heading}</ListHeading>
   <p class="font-serif text-xs text-[color:var(--market-muted)]">
     {tn('catalog.shown.one', 'catalog.shown.other', model.products.length)}
     {model.pagination.totalPages > 1 &&

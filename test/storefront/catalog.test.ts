@@ -18,9 +18,9 @@ import { isShippedTheme, resolveTheme } from '../../scripts/themes.mjs';
 import { activeHomeShowcase } from '../../src/features/storefront/activeShowcase';
 import { homeDeclarationProblem, type HomeDeclaration } from '../../src/features/storefront/showcase';
 
-/** The core's own themes draw nothing from what the catalog model newly offers
- *  — category photos and sentences, the product put forward. A shop's own theme
- *  is where those get drawn, so the assertions that say so hold the shipped
+/** The core's own themes draw category photos and sentences nowhere, and the
+ *  product put forward only in the hero that opens their home. A shop's own
+ *  theme draws what it chooses, so the assertions that say so hold the shipped
  *  themes only. */
 const shipped = isShippedTheme(resolveTheme().id);
 
@@ -77,6 +77,19 @@ const model = (overrides: Partial<CatalogPageModel> = {}): CatalogPageModel => (
   ...overrides,
 });
 
+/** The product the loader puts forward: the merchant's choice, or the newest in stock. */
+const forward = () =>
+  buildProductCard(product(9), { currency: 'eur', sale: { today: '2026-01-15', timeZone: 'Europe/Paris' }, priority: true });
+
+/** The model the loader hands the home, at `/`. */
+const home = (overrides: Partial<CatalogPageModel> = {}): CatalogPageModel =>
+  model({
+    route: 'home',
+    sort: buildSortModel('/', 'newest', 'desc'),
+    pagination: buildPaginationModel('/', 1, 3, 'newest', 'desc'),
+    ...overrides,
+  });
+
 const render = async (component: unknown, value: CatalogPageModel) => {
   const container = await AstroContainer.create();
   return container.renderToString(component as never, { props: { model: value } });
@@ -116,9 +129,12 @@ describe('catalogRoute', () => {
 const homeDeclarations = import.meta.glob<HomeDeclaration>('../../src/themes/*/home.ts', { eager: true });
 
 describe('a showcase home', () => {
+  // The loader puts a product forward on both routes: drawing it, and where,
+  // is the theme's choice.
   const at = (base: string): CatalogPageModel =>
     model({
       route: catalogRoute(base),
+      featured: forward(),
       sort: buildSortModel(base, 'newest', 'desc'),
       pagination: buildPaginationModel(base, 1, 3, 'newest', 'desc'),
     });
@@ -143,11 +159,19 @@ describe('a showcase home', () => {
     }
   });
 
-  it('is declared by none of the shipped themes, which draw the list at /', () => {
-    const shippedShowcases = Object.entries(homeDeclarations)
-      .filter(([path]) => isShippedTheme(path.split('/').at(-2) ?? ''))
-      .filter(([, declaration]) => declaration.homeShowcase === true);
-    expect(shippedShowcases).toEqual([]);
+  it('is declared by every shipped theme, whose home opens on a hero', () => {
+    const shippedDeclarations = Object.entries(homeDeclarations).filter(([path]) =>
+      isShippedTheme(path.split('/').at(-2) ?? ''),
+    );
+    expect(shippedDeclarations.map(([path]) => path.split('/').at(-2)).sort()).toEqual([
+      'atelier',
+      'default',
+      'market',
+      'studio',
+    ]);
+    for (const [path, declaration] of shippedDeclarations) {
+      expect(declaration.homeShowcase, path).toBe(true);
+    }
   });
 });
 
@@ -349,15 +373,55 @@ describe('the store-owned catalog', () => {
     expect(dressed).toBe(bare);
   });
 
-  it.skipIf(!shipped)('renders the same whether or not a product is put forward', async () => {
-    // Ticket #164: the model offers it; the shipped themes do not show it.
-    const bare = await render(Catalog, model());
-    const featured = await render(
+  it.skipIf(!shipped)('opens the home on the product put forward, named in its one h1', async () => {
+    const html = await render(Catalog, home({ featured: forward() }));
+
+    expect(html).toContain('href="/products/item-9"');
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    expect(html).toMatch(/<h1\b[^>]*>\s*Item 9\s*<\/h1>/);
+    // The list keeps its heading, one level down.
+    expect(html).toMatch(/<h2\b[^>]*>\s*All products\s*<\/h2>/);
+  });
+
+  it.skipIf(!shipped)('titles the hero with the merchant’s words, and still names the product', async () => {
+    const html = await render(
       Catalog,
-      model({ featured: buildProductCard(product(9), { currency: 'eur', sale: { today: '2026-01-15', timeZone: 'Europe/Paris' }, priority: true }) }),
+      home({
+        featured: forward(),
+        texts: {
+          'hero.title': { text: 'Des savons à froid', html: 'Des savons à froid' },
+          'hero.intro': { text: 'Séchés six semaines.', html: '<p>Séchés six semaines.</p>' },
+          'hero.link': { text: 'Voir le produit', html: 'Voir le produit' },
+        },
+      }),
     );
 
-    expect(featured).toBe(bare);
+    expect(html).toMatch(/<h1\b[^>]*>\s*Des savons à froid\s*<\/h1>/);
+    expect(html).toContain('<p>Séchés six semaines.</p>');
+    expect(html).toContain('Voir le produit');
+    expect(html).toContain('Item 9');
+  });
+
+  it.skipIf(!shipped)('draws no hero past the home’s first page, nor on /products', async () => {
+    // Ticket #164: the model offers the product on every route; the hero is the
+    // home's opening, so the rest renders as if no product were put forward.
+    const second = {
+      sort: buildSortModel('/', 'newest', 'desc'),
+      pagination: buildPaginationModel('/', 2, 3, 'newest', 'desc'),
+    };
+    expect(await render(Catalog, home({ ...second, featured: forward() }))).toBe(await render(Catalog, home(second)));
+    expect(await render(Catalog, model({ featured: forward() }))).toBe(await render(Catalog, model()));
+  });
+
+  it.skipIf(!shipped)('draws the merchant’s title alone when no product can be put forward', async () => {
+    const titled = await render(
+      Catalog,
+      home({ texts: { 'hero.title': { text: 'Bientôt en ligne', html: 'Bientôt en ligne' } } }),
+    );
+    expect(titled).toMatch(/<h1\b[^>]*>\s*Bientôt en ligne\s*<\/h1>/);
+
+    // Without a title or a product, the home is the list, as before.
+    expect(await render(Catalog, home())).toMatch(/<h1\b[^>]*>\s*All products\s*<\/h1>/);
   });
 
   it('announces an empty catalog instead of rendering a blank grid', async () => {
