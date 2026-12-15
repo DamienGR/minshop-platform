@@ -48,9 +48,16 @@ const compact = iconBelow ? COMPACT[iconBelow] : null;
       t('shell.cart.link')
     )
   }
+  {/* The count is written by the shell's script once the page is parsed. Its
+      width is reserved only when the cart holds something — the layout's
+      <head> marks <html> from the count cookie before the header is drawn —
+      so a returning shopper's header does not shift when it appears, and an
+      empty cart leaves no gap after the last control of the row. The script
+      writes " (2)", leading space included: `whitespace-pre` keeps it, which
+      an inline-block otherwise drops at the start of its line ("Panier(2)"). */}
   <span
     data-cart-count-label
-    class="inline-block min-w-[4ch] tabular-nums"
+    class="inline-block whitespace-pre tabular-nums [html[data-cart-filled]_&]:min-w-[4ch]"
     aria-live="polite"
     aria-atomic="true"
   />

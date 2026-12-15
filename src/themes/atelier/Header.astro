@@ -122,8 +122,8 @@ const small = 'text-[11px] uppercase tracking-[0.18em] text-muted hover:text-bra
           reste atteignable par un lien. Sous `md`, des icônes : en toutes
           lettres, « Rechercher » et « Panier » coupaient le nom de la boutique
           sur un téléphone (certification, étape 9). */}
-      <StoreSearchLink href={model.search.action} class={`${small} md:hidden`} />
-      {model.account.enabled && <StoreAccountControl href={model.account.href} class={small} iconBelow="md" />}
+      <StoreSearchLink href={model.search.action} class={`${small} inline-flex items-center md:hidden`} />
+      {model.account.enabled && <StoreAccountControl href={model.account.href} class={`${small} inline-flex items-center`} iconBelow="md" />}
       {
         model.cart.enabled && (
           <StoreCartControl
