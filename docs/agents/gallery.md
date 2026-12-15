@@ -186,7 +186,11 @@ renders it, pure, held by `test/scripts/gallery-page.test.mjs`.
 - **Without JavaScript**: the category filter is radio buttons and CSS
   (`:has()`; a browser without it shows every theme), each view a link to its
   image. A few lines of script open that image in a `<dialog>` instead, as
-  the storefront's lightbox does.
+  the storefront's lightbox does: it covers the screen, says which theme,
+  view and screen it shows (« Atelier · Fiche produit, au bureau · 4 / 12 »),
+  and turns to the previous or next view of the same theme by its arrows,
+  the keyboard's arrow keys, or a swipe on a phone. While it is open the page
+  behind does not scroll (`html:has(.galerie-dialog[open])`).
 - **Light**: each card shows its theme's home as a thumbnail (the phone's on
   a narrow screen), with its size declared; the other views wait in a closed
   `<details>`, which loads nothing; every image but the first is lazy.
