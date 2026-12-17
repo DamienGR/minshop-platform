@@ -37,6 +37,13 @@ Si votre boutique est reliée à Boxtal, la commande propose d’acheter l’ét
 3. Cliquez sur **Acheter l’étiquette**. Boxtal la facture à votre compte.
 4. Imprimez l’**Étiquette (PDF)**. Le suivi s’enregistre et le client est prévenu, sans rien d’autre à faire.
 
+La boutique retire d’elle-même, des noms et de l’adresse envoyés à Boxtal, les signes qu’il refuse (une puce, un tiret long, des guillemets anglais…) : l’apostrophe du téléphone devient une apostrophe droite, « œ » devient « oe ». La commande garde l’adresse telle que le client l’a saisie.
+
+Boxtal refuse quand même l’achat ? Le message nomme le champ en cause, par exemple « le téléphone du destinataire » ou « un caractère de la ville de l’expéditeur ou du destinataire ».
+
+- C’est un champ du formulaire (expéditeur, prénom, nom ou téléphone du destinataire) : corrigez-le, puis cliquez de nouveau sur **Acheter l’étiquette**.
+- C’est l’adresse du client, que la commande ne permet pas de modifier : achetez l’étiquette depuis votre espace Boxtal, puis saisissez son numéro de suivi dans **Expédition**.
+
 ### Les virements
 
 Une commande à payer par virement attend en haut de la liste, parmi les virements attendus.

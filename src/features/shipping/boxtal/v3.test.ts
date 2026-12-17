@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { answer, recorded, replay } from '../../../../test/helpers/boxtal-corpus.mjs';
+import { answer, characterProbe, recorded, replay } from '../../../../test/helpers/boxtal-corpus.mjs';
 import { t } from '../../i18n/index.ts';
 import type { ShipmentParty, ShipmentRequest } from '../provider.ts';
 import { pointsForWeight } from '../relay.ts';
 import {
+  BOXTAL_TEXT_MAX,
   boxtalLabels,
   boxtalPickupPoints,
+  boxtalText,
   buildShipmentPayload,
+  errorCodes,
+  errorSummary,
+  fieldName,
   isLocker,
   parsePickupPoints,
   pointMaxWeightGrams,
+  shipmentTextProblem,
   trackingMatchesReference,
   type BoxtalOptions,
 } from './v3.ts';
@@ -83,6 +89,193 @@ describe('the shipment payload', () => {
       countryIsoCode: 'FR',
     });
     expect(body.shipment.toAddress.additionalInformation).toBe('Bâtiment B');
+  });
+});
+
+// ── #306: the texts Boxtal takes ─────────────────────────────────────────────
+
+const LATIN_1 = /^[\x20-\x7E\xA1-\xFF]*$/;
+const probe = characterProbe('56-address-characters');
+
+describe('a text sent to Boxtal (#306)', () => {
+  it('leaves none of the characters the sandbox refused', () => {
+    expect(probe.refused.length).toBeGreaterThan(0);
+    for (const char of probe.refused) {
+      const sent = boxtalText(`Appt N${char}2`);
+      expect(sent, char).toMatch(LATIN_1);
+      for (const refused of probe.refused) expect(sent.includes(refused), `${char} → ${sent}`).toBe(false);
+    }
+  });
+
+  it('keeps every printable Latin-1 character the sandbox took, `·` aside', () => {
+    // `·` becomes a space; the soft hyphen, invisible, goes.
+    const kept = probe.accepted.filter((char) => /^[\x21-\x7E\xA1-\xAC\xAE-\xFF]$/.test(char) && char !== '·');
+    expect(kept.length).toBeGreaterThan(60);
+    for (const char of kept) expect(boxtalText(`Appt N${char}2`)).toBe(`Appt N${char}2`);
+  });
+
+  it('sends an ASCII text as it is', () => {
+    for (const text of ['5 rue Pache', "Bat. B - 3e etage (code 1234#), porte gauche", 'Jeanne', "O'Brien & Fils"]) {
+      expect(boxtalText(text)).toBe(text);
+    }
+  });
+
+  it('maps each sign to what Boxtal takes', () => {
+    expect(boxtalText('Appt N•2')).toBe('Appt N 2');
+    expect(boxtalText('L’Haÿ-les-Roses')).toBe("L'Haÿ-les-Roses");
+    expect(boxtalText('“Le Clos” – Bât. B…')).toBe('"Le Clos" - Bât. B...');
+    expect(boxtalText('Œuvre — cœur')).toBe('OEuvre - coeur');
+    expect(boxtalText('Résidence « Les Pins », N° 3')).toBe('Résidence « Les Pins », N° 3');
+    expect(boxtalText('Łódź, ul. Świętego')).toBe('Lódz, ul. Swietego');
+    expect(boxtalText('ﬁlature Ａ №2')).toBe('filature A No2');
+  });
+
+  it('composes a decomposed accent instead of dropping it', () => {
+    expect(boxtalText('Rene\u0301e')).toBe('Renée');
+  });
+
+  it('folds spaces and line breaks, and drops what is invisible or unprintable', () => {
+    expect(boxtalText('  5\u202Frue\u00A0Pache\t\nBât.\u2009B  ')).toBe('5 rue Pache Bât. B');
+    expect(boxtalText('Bâti\u00ADment\u200B B')).toBe('Bâtiment B');
+    expect(boxtalText('Porte 😀 bleue')).toBe('Porte bleue');
+    expect(boxtalText('Иван')).toBe('');
+  });
+
+  it('sends the corrected body Boxtal accepted, and leaves out an emptied second line', () => {
+    const accepted = recorded('54-order-relay-cleaned').request.body as { shipment: { externalId: string } };
+    const request: ShipmentRequest = {
+      ...relay,
+      reference: accepted.shipment.externalId,
+      to: { ...to, number: null, street: '5 rue Pache', extra: 'Appt N•2' },
+    };
+    expect(buildShipmentPayload(request)).toEqual(accepted);
+
+    const emptied = buildShipmentPayload({ ...request, to: { ...request.to, extra: '😀 • ' } }) as {
+      shipment: { toAddress: Record<string, unknown> };
+    };
+    expect(emptied.shipment.toAddress).not.toHaveProperty('additionalInformation');
+  });
+
+  it('cleans the sender as well as the recipient', () => {
+    const body = buildShipmentPayload({ ...home, from: { ...from, company: 'Boutique • Essai', street: 'rue de Rivoli – cour' } }) as {
+      shipment: { fromAddress: { contact: { company: string }; location: { street: string } } };
+    };
+    expect(body.shipment.fromAddress.contact.company).toBe('Boutique Essai');
+    expect(body.shipment.fromAddress.location.street).toBe('rue de Rivoli - cour');
+  });
+
+  it('refuses before calling Boxtal a required text that empties, or one too long', async () => {
+    const unused = (async () => {
+      throw new Error('Boxtal must not be called');
+    }) as unknown as typeof fetch;
+    const labels = boxtalLabels(options(unused));
+
+    const emptied = await labels.purchase({ ...home, to: { ...to, lastName: 'Иванов' } });
+    expect(emptied).toEqual({
+      ok: false,
+      error: t('admin.shipping.boxtal.textEmpty', { champ: fieldName('shipment.toAddress.contact.lastName') }),
+      uncertain: false,
+    });
+    expect(fieldName('shipment.toAddress.contact.lastName')).toBe('le nom du destinataire');
+
+    const long = await labels.purchase({ ...home, to: { ...to, city: 'a'.repeat(BOXTAL_TEXT_MAX + 1) } });
+    expect(long).toMatchObject({ ok: false, uncertain: false });
+    expect(long.ok ? '' : long.error).toContain('la ville du destinataire');
+
+    // The number and the street make one line at Boxtal.
+    const line = { ...from, number: '10', street: 'r'.repeat(BOXTAL_TEXT_MAX - 2) };
+    expect(shipmentTextProblem({ ...home, from: line })).toContain('la rue de l’expéditeur');
+    expect(shipmentTextProblem({ ...home, from: { ...line, street: 'r'.repeat(BOXTAL_TEXT_MAX - 3) } })).toBeNull();
+    expect(shipmentTextProblem(home)).toBeNull();
+  });
+
+  it('searches the points of a city written as the label writes it', async () => {
+    const { fetch, sent } = replay('02-parcel-points-by-offer-mondial-relay');
+    await boxtalPickupPoints(options(fetch)).search({
+      offerCode: 'MONR-CpourToi',
+      country: 'FR',
+      postalCode: '94240',
+      city: 'L’Haÿ–les–Roses',
+      weightGrams: 800,
+    });
+    expect(new URL(sent[0].url).searchParams.get('city')).toBe("L'Haÿ-les-Roses");
+  });
+});
+
+// ── #305: the field Boxtal refuses ───────────────────────────────────────────
+
+describe('a refusal from Boxtal (#305)', () => {
+  const refusal = async (name: string) => {
+    const result = await boxtalLabels(options(replay(name).fetch)).purchase(relay);
+    if (result.ok) throw new Error('expected a refusal');
+    return result;
+  };
+  const codes = (...parts: string[]) => t('admin.shipping.boxtal.answeredCodes', { statut: 422, codes: parts.join(', ') });
+  const on = (code: string, champ: string) => t('admin.shipping.boxtal.codeOnField', { code, champ });
+
+  it('names the field it gives', async () => {
+    const result = await refusal('43-order-home-no-phone');
+    expect(result).toEqual({
+      ok: false,
+      error: codes('RequestValidationException', on('ValidationException.Null', 'le téléphone du destinataire')),
+      uncertain: false,
+    });
+  });
+
+  it('names the part of a refused character, which comes without a field', async () => {
+    const result = await refusal('53-order-relay-bullet');
+    expect(result.error).toBe(
+      codes('RequestValidationException', on('ValidationException.InvalidValue', t('admin.shipping.boxtal.characters.address'))),
+    );
+  });
+
+  it('names both fields of a two-parameter answer, and never copies Boxtal’s text', async () => {
+    const result = await refusal('55-order-relay-several-refused');
+    expect(result.error).toBe(
+      codes(
+        'RequestValidationException',
+        on('ValidationException.InvalidValue', 'l’e-mail de l’expéditeur'),
+        on('ValidationException.InvalidValue', t('admin.shipping.boxtal.characters.firstName')),
+      ),
+    );
+    for (const name of ['43-order-home-no-phone', '53-order-relay-bullet', '55-order-relay-several-refused']) {
+      const body = recorded(name).response.body as { errors: Array<{ parameters: Array<{ value: string }> }> };
+      const message = errorSummary(body).join(', ');
+      for (const parameter of body.errors.flatMap((error) => error.parameters)) {
+        expect(message).not.toContain(parameter.value);
+      }
+      expect(message).not.toMatch(/example|•|contains|may not/);
+    }
+  });
+
+  it('keeps the dedicated message of a refused point', async () => {
+    const result = await refusal('17-order-relay-unknown-point');
+    expect(result.error).toBe(t('admin.shipping.boxtal.pickupPointRefused'));
+  });
+
+  it('shows a path it does not know as Boxtal wrote it, and a text it does not know not at all', () => {
+    const body = {
+      errors: [
+        {
+          code: 'RequestValidationException',
+          parameters: [
+            { code: 'ValidationException.Min', field: 'shipment.packages[0].weight', value: 'must be greater than 0' },
+            { code: 'ValidationException.InvalidValue', field: null, value: 'size must be between 0 and 255' },
+          ],
+        },
+      ],
+    };
+    expect(errorSummary(body)).toEqual([
+      'RequestValidationException',
+      on('ValidationException.Min', 'shipment.packages[0].weight'),
+      'ValidationException.InvalidValue',
+    ]);
+    // Matching still reads the bare codes.
+    expect(errorCodes(body)).toEqual([
+      'RequestValidationException',
+      'ValidationException.Min',
+      'ValidationException.InvalidValue',
+    ]);
   });
 });
 

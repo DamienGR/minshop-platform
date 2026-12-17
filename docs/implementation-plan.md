@@ -5418,3 +5418,53 @@ Fait pour le socle v0.22.1, sans migration :
 
 Tenu par `stripeKeyRights.test.ts`, à travers le vrai SDK, et par
 `test/integration/stripe-mode.mjs` sur le Worker construit.
+
+### 13.63 Une adresse que Boxtal refuse, et le champ qu'il nomme (tickets #305 et #306)
+
+Le 2026-12-11, dans une boutique en production, l'achat d'une étiquette
+Mondial Relay a été refusé trois fois : « Boxtal a répondu 422
+(RequestValidationException, ValidationException.InvalidValue) ». En cause,
+une puce « • » dans le complément d'adresse de l'acheteur. Rien ne le disait :
+le diagnostic a demandé de comparer la tentative, champ par champ, avec les
+étiquettes achetées avant.
+
+Relevé dans le bac à sable le 2026-12-17 (`test/fixtures/boxtal/`, `53` à
+`56`, et la section « Les caractères d'une adresse » de son README) : Boxtal
+refuse un caractère hors de son alphabet dans un nom, une société, une rue, un
+numéro, une ville ou un complément, et ce refus-là ne nomme **aucun champ**.
+Seul son texte, en anglais, dit la partie (`Address`, `City`…), jamais le
+côté, et seulement la première partie refusée. La puce y est refusée comme en
+production.
+
+Fait pour le socle v0.23.0, sans migration :
+
+- **#306** : `boxtalText()` (`features/shipping/boxtal/v3.ts`), une fonction
+  pure appelée pour l'expéditeur et le destinataire, et pour la ville de la
+  recherche de points. Elle garde le Latin-1 imprimable, la règle la plus
+  prudente que le relevé permette, change les signes courants (`’` → `'`,
+  `–` → `-`, `…` → `...`, `œ` → `oe`, `•` et `·` → espace), ôte son signe à
+  une lettre d'un autre alphabet latin et retire le reste. La commande garde
+  l'adresse saisie : seule la copie envoyée change, dans l'adaptateur
+  (invariant 4). Un complément vidé disparaît du corps ; un champ obligatoire
+  vidé (un nom en cyrillique) ou un texte de plus de 255 caractères est
+  refusé par la boutique avant l'appel, en nommant le champ, sans rien
+  acheter ;
+- **#305** : `errorSummary()` donne à chaque paramètre le champ qu'il nomme,
+  en français pour les chemins connus (« le téléphone du destinataire »), tel
+  que Boxtal l'écrit sinon : un nom de schéma, jamais une donnée du client. Un
+  caractère refusé, sans champ, est rapporté à sa partie par une liste fermée
+  (« un caractère de la rue ou du complément d'adresse de l'expéditeur ou du
+  destinataire »). Le texte de Boxtal n'est que comparé, jamais recopié : il
+  porte la valeur refusée. `errorCodes()` ne change pas, la correspondance
+  des refus connus non plus. Le message arrive ainsi dans
+  `shipping_labels.error` et l'historique des tentatives ;
+- le guide (Commandes → « Acheter l'étiquette chez Boxtal ») dit ce que la
+  boutique retire et quoi faire d'un refus qui nomme un champ.
+
+Tenu par `v3.test.ts` : chaque caractère refusé de `56` disparaît, chaque
+caractère Latin-1 accepté reste, un texte ASCII ressort tel quel, le corps
+corrigé est celui que Boxtal a accepté (`54`), les refus de `43`, `53` et
+`55` nomment leur champ sans jamais recopier le texte de Boxtal.
+
+Hors périmètre, à discuter à part : corriger l'adresse de livraison depuis la
+fiche commande, avant l'achat de l'étiquette.
