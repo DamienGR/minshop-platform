@@ -65,14 +65,24 @@ Le plus long d'abord ; le reste tient en une soirée.
 
 | Clé | Droits | Ce que le code en fait |
 |---|---|---|
-| clé de la boutique (coffre) | Checkout Sessions en écriture, Shipping Rates en lecture, Refunds en écriture | `src/features/payments/stripe.ts` crée, relit et liste des sessions, relit le tarif d'expédition choisi, rembourse |
+| clé de la boutique (coffre) | Checkout Sessions en écriture, Shipping Rates en lecture, Refunds en écriture, Coupons en écriture | `src/features/payments/stripe.ts` crée, relit et liste des sessions, relit le tarif d'expédition choisi, rembourse, et crée pour la session le coupon d'un code promo ou d'une carte cadeau (ADR 0033, ADR 0040) |
 | clé du nocturne | Checkout Sessions en écriture | `test/remote/stripe-webhook.mjs` expire une session ; une clé live est refusée |
 
-Si un droit manque, l'erreur de Stripe le nomme, à une exception près : sans
+Depuis `v0.22.1`, Réglages → Paiements → Carte (Stripe) pose la question à
+Stripe avant d'enregistrer une clé saisie, et la refuse en nommant le droit
+qui manque. Avant, un droit manquant ne se voyait qu'au paiement qui en avait
+besoin : sans Coupons en écriture, ajouté aux codes promo en `v0.13.0` sans
+que cette liste suive, tout paiement par carte avec un code échouait derrière
+« Ce moyen de paiement est momentanément indisponible » (incident du
+2026-12-16, [runbook](../operations/runbooks/paiement-indisponible.md)). Sans
 Shipping Rates en lecture, la commande est écrite quand même, avec un mode de
 livraison inconnu (`delivery_method` à `unknown`), qui bloque l'achat
-d'étiquette. La vérification a lieu au premier checkout de l'étape 3, et de
-l'étape 10 pour la clé live, sur une commande expédiée.
+d'étiquette.
+
+Un droit ajouté plus tard à une clé restreinte (Développeurs → Clés API → la
+clé → Modifier) ne change pas sa valeur : rien à ressaisir dans la boutique.
+Un droit dont le socle a besoin entre dans cette liste avec l'appel qui
+l'exige, et dans les notes de la version qui l'ajoute.
 
 ## 2. Domaines
 

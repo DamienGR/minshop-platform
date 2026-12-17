@@ -12,6 +12,7 @@ certification).
 |---|---|
 | Le Worker répond en erreur, ou un quota du plan gratuit est atteint | [worker-en-erreur](runbooks/worker-en-erreur.md) |
 | Stripe ne livre plus les webhooks | [webhooks-stripe](runbooks/webhooks-stripe.md) |
+| Un client lit « Ce moyen de paiement est momentanément indisponible » au moment de payer | [paiement-indisponible](runbooks/paiement-indisponible.md) |
 | Les e-mails ne partent plus | [emails-bloques](runbooks/emails-bloques.md) |
 | La base est corrompue ou perdue | [base-corrompue](runbooks/base-corrompue.md) |
 | Un secret a fuité | [fuite-de-secret](runbooks/fuite-de-secret.md) |
