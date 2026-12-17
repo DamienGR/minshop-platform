@@ -9,4 +9,5 @@
  * celle que `tokens.css` nomme aussi.
  */
 import ebGaramond from './fonts/eb-garamond-latin-500-normal.woff2?url';
+
 export const preloadFonts = [ebGaramond];

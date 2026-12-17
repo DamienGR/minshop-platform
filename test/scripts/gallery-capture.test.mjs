@@ -129,6 +129,7 @@ describe('the served shop', () => {
     expect(readFileSync(join(ROOT, 'src/config.ts'), 'utf8')).toContain("alcohol: env.ALCOHOL === 'on'");
   });
 });
+
 describe('the manifest', () => {
   const thumb = { file: 'x/t.webp', width: 5, height: 10 };
   const shot = (view, device) => ({ view, device, file: `x/${view}-${device}.webp`, width: 10, height: 20, thumb });
