@@ -25,9 +25,23 @@ const PASSWORD = 'stripe mode suite password';
 const ORIGIN = 'https://store.test';
 const WHSEC = 'whsec_stripe_mode_suite';
 
-async function shop(environment) {
+/** Stripe's answer to a key holding the right: past the permission, no such object. */
+const noSuchObject = () =>
+  Response.json({ error: { type: 'invalid_request_error', code: 'resource_missing' } }, { status: 404 });
+
+/**
+ * `stripe` answers the Worker's calls to api.stripe.com, keyed "METHOD /path":
+ * by default, a Stripe that grants the suite's keys every right. Never the
+ * real one — it answers 401 to `rk_live_suite`, and the save refuses the key.
+ */
+async function shop(environment, { stripe = noSuchObject } = {}) {
   const worker = await startBuiltWorker({
     vars: { AUTH_SECRET, SECRETS_KEK, ...(environment === null ? {} : { MINSHOP_ENV: environment }) },
+    async outbound(request) {
+      const url = new URL(request.url);
+      if (url.hostname !== 'api.stripe.com') return new Response('unexpected outbound call', { status: 502 });
+      return stripe(`${request.method} ${url.pathname}`);
+    },
   });
   const setting = (key, value) =>
     worker.db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(key, value).run();
@@ -157,6 +171,71 @@ try {
   assert.deepEqual(await s.stored(), []);
   assert.match(await s.settingsPage(), /La boutique ne prend aucune commande/);
   console.log('✓ production: the keys are removed with "Supprimer", the end of step 10, and the shop says it is closed');
+} finally {
+  await s.worker.dispose();
+}
+
+/* ------------------------------------------------- the rights of the key */
+
+// A production whose restricted key had no Coupons in write: every card
+// payment carrying a code failed behind « Ce moyen de paiement est
+// momentanément indisponible », for two days of a promotion, with nothing
+// in the admin to say why. The save now asks Stripe first.
+const COUPON_PROBE = 'POST /v1/coupons/minshop_rights_probe';
+const stripeAsked = [];
+let stripeAnswer = noSuchObject;
+s = await shop('production', {
+  stripe: (endpoint) => {
+    stripeAsked.push(endpoint);
+    return stripeAnswer(endpoint);
+  },
+});
+try {
+  const missing = { error: { type: 'invalid_request_error', message: 'The provided key does not have the required permissions for this endpoint.' } };
+  stripeAnswer = (endpoint) => (endpoint === COUPON_PROBE ? Response.json(missing, { status: 403 }) : noSuchObject());
+  const noCoupons = await s.saveStripe({ 'secret:stripe_secret_key': 'rk_live_suite', 'secret:stripe_webhook_secret': WHSEC });
+  assert.equal(noCoupons.status, 200, 'a key missing a right re-renders the page with its reason');
+  assert.match(noCoupons.html, /Il manque à cette clé restreinte des droits dont la boutique a besoin\u202f: Coupons en écriture\./);
+  assert.deepEqual(await s.stored(), [], 'a key missing a right must store nothing, the webhook secret beside it included');
+  assert.ok(stripeAsked.includes(COUPON_PROBE), 'the save never asked Stripe about coupons');
+  const inBackground = await s.saveStripe(
+    { 'secret:stripe_secret_key': 'rk_live_suite', 'secret:stripe_webhook_secret': WHSEC },
+    { background: true },
+  );
+  assert.equal(inBackground.status, 400);
+  assert.equal(inBackground.refusal, '1');
+  assert.match(inBackground.html, /^Il manque à cette clé restreinte/);
+  console.log('✓ production: a restricted key without Coupons in write is refused, and the right is named');
+
+  stripeAnswer = () => Response.json({ error: { type: 'invalid_request_error', message: 'Invalid API Key provided' } }, { status: 401 });
+  const unknown = await s.saveStripe({ 'secret:stripe_secret_key': 'rk_live_revoked', 'secret:stripe_webhook_secret': WHSEC });
+  assert.match(unknown.html, /Stripe ne reconnaît pas cette clé/);
+  assert.deepEqual(await s.stored(), []);
+  console.log('✓ production: a key Stripe does not know is refused');
+
+  // A Stripe that cannot answer proves nothing: the key is stored, as before.
+  stripeAnswer = () => {
+    throw new Error('Stripe unreachable');
+  };
+  const unreachable = await s.saveStripe({ 'secret:stripe_secret_key': 'rk_live_suite', 'secret:stripe_webhook_secret': WHSEC });
+  assert.equal(unreachable.status, 303, 'an unreachable Stripe must not refuse a key');
+  assert.deepEqual(await s.stored(), ['enc:stripe_secret_key', 'enc:stripe_webhook_secret']);
+  await s.saveStripe({ 'clear:stripe_secret_key': '1', 'clear:stripe_webhook_secret': '1' });
+  assert.deepEqual(await s.stored(), []);
+  console.log('✓ production: a Stripe that cannot be reached refuses nothing');
+
+  stripeAnswer = noSuchObject;
+  const complete = await s.saveStripe({ 'secret:stripe_secret_key': 'rk_live_suite', 'secret:stripe_webhook_secret': WHSEC });
+  assert.equal(complete.status, 303);
+  assert.deepEqual(await s.stored(), ['enc:stripe_secret_key', 'enc:stripe_webhook_secret']);
+  console.log('✓ production: a key holding every right is stored');
+
+  // The webhook secret alone, the key left as stored: nothing to ask Stripe.
+  stripeAsked.length = 0;
+  const secretOnly = await s.saveStripe({ 'secret:stripe_webhook_secret': WHSEC });
+  assert.equal(secretOnly.status, 303);
+  assert.deepEqual(stripeAsked, [], 'a save that types no key must not call Stripe');
+  console.log('✓ production: saving the webhook secret alone asks Stripe nothing');
 } finally {
   await s.worker.dispose();
 }

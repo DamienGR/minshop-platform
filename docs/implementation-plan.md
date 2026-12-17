@@ -5384,3 +5384,31 @@ et `test/integration/gift-cards.mjs` sur un D1 réel : l'émission, le champ
 à deux emplacements, deux dépenses puis le refus, le rejeu, deux paiements
 simultanés, la TVA mixte, deux cartes sur une ligne, le recrédit unique,
 la carte expirée ou éteinte.
+
+### 13.62 Les droits de la clé Stripe, vérifiés à l'enregistrement
+
+Le 2026-12-16 et le 2026-12-17, dans une boutique en production, tout
+paiement par carte avec un code promo a échoué : onze tentatives, aucune
+aboutie, derrière « Ce moyen de paiement est momentanément indisponible ».
+Sa clé live était une clé restreinte faite selon le guide des comptes, qui
+ne donnait que Checkout Sessions, Shipping Rates et Refunds. Or depuis
+`v0.13.0` (ADR 0033), l'adaptateur crée pour chaque session le coupon du
+code, et depuis `v0.22.0` celui de la carte cadeau (ADR 0040) : il faut
+Coupons en écriture, et la liste n'avait pas suivi. Rien ne le montrait
+dans l'administration. Réparé dans le compte Stripe le 2026-12-17, sans
+déploiement.
+
+Fait pour le socle v0.22.1, sans migration :
+
+- `src/features/payments/stripeKeyRights.ts` : les quatre droits dont
+  l'adaptateur a besoin, et leur vérification auprès de Stripe, chacun sur
+  un objet qui ne peut pas exister (404 si le droit est là, 403 sinon, 401
+  pour une clé inconnue) ;
+- Réglages → Paiements → Carte (Stripe) refuse une clé saisie à laquelle
+  il manque un droit, en le nommant, ou que Stripe ne connaît pas. Un
+  Stripe injoignable ne refuse rien ;
+- Coupons en écriture dans [comptes et accès, §1](certification/comptes-et-acces.md#1-stripe),
+  et le runbook [paiement indisponible](operations/runbooks/paiement-indisponible.md).
+
+Tenu par `stripeKeyRights.test.ts`, à travers le vrai SDK, et par
+`test/integration/stripe-mode.mjs` sur le Worker construit.

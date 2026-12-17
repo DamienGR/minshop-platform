@@ -37,6 +37,7 @@ import {
   stripeKeyMode,
   stripeKeyRefusal,
 } from '../../features/payments/stripeMode';
+import { checkStripeKeyRights } from '../../features/payments/stripeKeyRights';
 import { adminCredential } from '../../features/auth/admin';
 import { lastAdminTokenUse } from '../../features/auth/adminToken';
 import { calendarDate, formatDateTime } from '../../features/i18n/format';
@@ -375,7 +376,20 @@ if (Astro.request.method === 'POST') {
     } else if (signing && !isWebhookSecret(signing)) {
       validationError = t('admin.settings.payments.stripe.refused.not_a_webhook_secret');
     } else {
-      await applySecrets(['stripe_secret_key', 'stripe_webhook_secret']);
+      // A typed key is asked of Stripe too: a restricted key without one of
+      // the rights the adapter uses fails at the first payment that needs it,
+      // behind a message the shopper cannot act on. Only a definite answer
+      // refuses; a Stripe that cannot be reached leaves the save as it was.
+      const check = key ? await checkStripeKeyRights(key) : null;
+      if (check?.verdict === 'unknown_key') {
+        validationError = t('admin.settings.payments.stripe.refused.unknown_key');
+      } else if (check?.verdict === 'missing_rights') {
+        validationError = t('admin.settings.payments.stripe.refused.missing_rights', {
+          droits: check.rights.map((right) => t(`admin.settings.payments.stripe.right.${right}` as const)).join(', '),
+        });
+      } else {
+        await applySecrets(['stripe_secret_key', 'stripe_webhook_secret']);
+      }
     }
   } else if (action === 'save_lightning') {
     const requestedBackend = String(form.get('lightning_backend') ?? '');
