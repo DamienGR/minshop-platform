@@ -21,10 +21,13 @@ export const CONFIG_FILE = 'theme.config.json';
 
 /** Ids upstream owns. A store may not claim one, or a later upstream release
  *  would have nowhere to put the theme the name was held for. `studio` and
- *  `market` are frozen here before the scaffolder can generate stores, even
- *  though those designs do not exist yet — reserving a string costs nothing;
- *  reclaiming one after stores exist costs a migration. */
-export const RESERVED_THEME_IDS = ['default', 'studio', 'market'];
+ *  `market` were frozen here before the scaffolder could generate stores, even
+ *  though those designs did not exist yet — reserving a string costs nothing;
+ *  reclaiming one after stores exist costs a migration. `cave` is the theme
+ *  library's category 6 (ticket #322). `atelier` is not here: it was the pilot
+ *  shop's own theme before it became a witness of the core, and a shop that
+ *  holds it keeps it as its own. */
+export const RESERVED_THEME_IDS = ['default', 'studio', 'market', 'cave'];
 
 /** Lowercase, digits, single inner hyphens. Deliberately narrow: this becomes a
  *  directory name, an import specifier, and a configuration value. */

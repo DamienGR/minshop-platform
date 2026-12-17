@@ -68,8 +68,8 @@ const PROBES = [
   { path: '/', name: 'en-tête', selector: 'header' },
   { path: '/', name: 'titre du catalogue', selector: 'main h1' },
   // The card heading is anatomy rather than a contract hook — there is no
-  // `data-` marker for "the product's name in a card". It holds for the four
-  // shipped designs, and a fifth that drops the list gets a failure naming this
+  // `data-` marker for "the product's name in a card". It holds for the five
+  // shipped designs, and a sixth that drops the list gets a failure naming this
   // probe, which is the right way to find out.
   { path: '/', name: 'nom de produit', selector: 'main ul li h2' },
   { path: '/', name: 'pied de page', selector: 'footer' },

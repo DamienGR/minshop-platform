@@ -62,7 +62,8 @@ categories by slug (created by the load), tags, photos relative to the CSV.
     "footer": [{ "type": "page", "slug": "mentions-legales" }]
   },
   "themeTexts": { "hero.title": "Le goût du Roussillon" },
-  "homeSelections": { "nouveautes": { "tag": "nouveau", "title": "Nouveautés" } }
+  "homeSelections": { "nouveautes": { "tag": "nouveau", "title": "Nouveautés" } },
+  "alcohol": true
 }
 ```
 
@@ -83,6 +84,10 @@ categories by slug (created by the load), tags, photos relative to the CSV.
 - `themeTexts` and `homeSelections` use the keys the theme declares
   (`texts.ts`, `selections.ts`). A key no theme of the category declares is
   stored and never shown.
+- `alcohol: true` says the shop sells alcohol (category 6, ADR 0039). The load
+  ignores it; the capture switches the shop's `legal.alcohol` on (below).
+  Nothing else comes with it: the core draws the banner of the arrêté du
+  17 octobre 2016 itself, so a set carries no file for it.
 
 ### Loading a set
 
@@ -129,7 +134,7 @@ A theme is in the library when its folder holds a `gallery.json`, its sheet:
 
 `set` names the set's folder inside the sets folder given to the command;
 the set must be of the theme's category, put a product forward, describe a
-category and publish a `la-marque` page. The four themes the core ships have
+category and publish a `la-marque` page. The five themes the core ships have
 one. `theme:check` reads only source files, so the sheet is no part of the
 theme's code; `shopctl new --from-theme` leaves it out of the copy, which is
 the shop's theme and not the library's. One series per theme: a theme holds
@@ -148,6 +153,12 @@ phone (390 × 844), both at scale 2: the home (first screen and whole page),
 the set's first category, the product it puts forward, its brand page, and
 the product's page with the cart drawer open. `--no-build` takes `dist/` as
 it is, for one theme.
+
+A set that declares `alcohol: true` is photographed as a cave shows itself:
+`wrangler dev` gets `ALCOHOL=on`, the value `legal.alcohol` takes under a
+store.config.ts that sets nothing (`serveArgs()`). The health message, the
+banner and the age box are in the pictures, drawn by the core as on any shop
+that sells alcohol.
 
 The same command run twice writes the same bytes: reduced motion,
 animations finished, the caret hidden, lazy images loaded, fonts ready, the

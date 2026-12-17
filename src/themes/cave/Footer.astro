@@ -1,0 +1,39 @@
+---
+import type { StorefrontShellModel } from '../../features/storefront/models';
+import { t } from '../../features/i18n';
+
+/**
+ * Cave — le bas de l'étiquette : l'enseigne et les liens utiles, centrés sur
+ * la pierre, entre les deux filets du thème.
+ *
+ * Le message sanitaire d'une boutique qui vend de l'alcool (ADR 0039) se pose
+ * juste au-dessus, rendu par `Layout.astro` : ce gabarit ne l'écrit pas et ne
+ * peut pas l'oublier.
+ */
+interface Props {
+  model: StorefrontShellModel;
+}
+
+const { model } = Astro.props;
+---
+
+<footer class="mt-24 bg-surface">
+  <div class="mx-auto flex max-w-[var(--page-max)] flex-col items-center gap-6 px-[var(--page-pad-x)] py-12 text-center">
+    <span class="font-serif text-2xl tracking-[0.01em]">{model.storeName}</span>
+    {
+      model.footerLinks.length > 0 && (
+        <nav
+          aria-label={t('shell.nav.footer')}
+          class="cave-filets flex w-full max-w-3xl flex-wrap items-center justify-center gap-x-8 gap-y-3 px-4 py-4 text-[11px] font-medium uppercase tracking-[0.2em] text-muted"
+        >
+          {model.footerLinks.map((link) => (
+            <a href={link.href} class="hover:text-accent">
+              {link.text}
+            </a>
+          ))}
+        </nav>
+      )
+    }
+    <p class="text-xs text-faint"><span aria-hidden="true">&copy;</span> {model.storeName}</p>
+  </div>
+</footer>

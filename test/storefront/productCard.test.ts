@@ -311,11 +311,12 @@ describe('the second photo of the gallery (ticket #319)', () => {
   });
 
   it('changes nothing in a card that does not draw it', async () => {
-    // The active theme's card, whichever it is: atelier draws it (below); a
-    // theme that does not read the field renders byte for byte as before.
+    // The active theme's card, whichever it is: atelier draws it (below), and
+    // cave, whose bottle gives way to its glass; a theme that does not read
+    // the field renders byte for byte as before.
     const withSecond = await render(ProductCard, cardFor(product({ card_second_image: second })));
     const without = await render(ProductCard, cardFor(product()));
-    if (resolveTheme().id === 'atelier') {
+    if (['atelier', 'cave'].includes(resolveTheme().id)) {
       expect(withSecond).toContain('/images/products/porte.jpg');
       // Decorative there: the link already names the product.
       // Astro writes an empty alt as the bare attribute, which HTML reads as "".

@@ -1,0 +1,199 @@
+---
+import type { ProductDetailModel, ProductPurchaseModel } from '../../features/storefront/models';
+import ProductCard from './ProductCard.astro';
+import ProductGallery from '../../features/storefront/controls/ProductGallery.astro';
+import ProductPurchaseForm from '../../features/storefront/controls/ProductPurchaseForm.astro';
+import UnitPriceLine from '../../features/storefront/controls/UnitPriceLine.astro';
+import SalePrice from '../../features/storefront/controls/SalePrice.astro';
+import { t } from '../../features/i18n';
+import { productFields } from './productFields';
+
+/**
+ * Cave — la fiche d'une bouteille : son étiquette, puis sa carte.
+ *
+ * La bouteille à gauche ; à droite, ce qu'on lit sur une étiquette, centré
+ * entre les deux filets du thème : le rayon, le nom en grand, puis l'origine
+ * en petites capitales (« AOP Languedoc »), comme l'appellation sous le nom
+ * d'un vin. Ensuite le prix, la contenance et le prix au litre que la loi
+ * demande (<UnitPriceLine>, que le script tient sur le format choisi), les
+ * options (bouteille ou magnum) et les boutons.
+ *
+ * La fiche technique (ticket #309) se lit comme une carte des vins : chaque
+ * libellé relié à sa valeur par des points de conduite (`.cave-carte`), dans
+ * l'ordre de productFields.ts, les champs remplis seulement. L'origine y
+ * figure aussi : sur l'étiquette elle nomme la bouteille, sur la carte elle
+ * se compare aux autres lignes.
+ *
+ * `lightbox` (ticket #320) : une étiquette se lit de près. Chaque photo s'ouvre
+ * en grand ; sans script, elle s'ouvre seule et Retour ramène à la fiche.
+ *
+ * Composition seulement : prix, URL, disponibilité et images arrivent finis,
+ * la route porte le 404, les métadonnées et le JSON-LD. <ProductGallery> et
+ * <ProductPurchaseForm> restent : la galerie porte les ancres que le choix
+ * d'une variante fait défiler, le formulaire ses noms de champs, ses états
+ * épuisés et `data-fullpage`, sans lequel « Acheter maintenant » serait
+ * intercepté par le tiroir du panier.
+ */
+interface Props {
+  model: ProductDetailModel;
+  purchase: ProductPurchaseModel;
+}
+
+const { model, purchase } = Astro.props;
+const small = 'text-[11px] font-medium uppercase tracking-[0.2em]';
+
+const sheet = productFields
+  .map((field) => ({ key: field.key, label: field.label, value: model.fields[field.key] }))
+  .filter((row) => row.value && row.value.text !== '');
+const origin = model.fields['origine']?.text ?? '';
+---
+
+<nav aria-label={t('shell.nav.breadcrumb')} class={`flex flex-wrap gap-x-3 gap-y-1 pt-2 text-faint ${small}`}>
+  <a href={model.backHref} class="hover:text-accent">{t('shell.nav.store')}</a>
+  {
+    model.categories.map((category) => (
+      <span class="flex gap-x-3">
+        <span aria-hidden="true">/</span>
+        <a href={category.href} class="hover:text-accent">
+          {category.text}
+        </a>
+      </span>
+    ))
+  }
+</nav>
+
+{
+  /* role="alert" : le message arrive après un aller-retour serveur (« choisissez
+     un format »), donc il s'annonce plutôt que d'attendre d'être trouvé. */
+  model.error && (
+    <p role="alert" class="mt-5 border-l-2 border-brand bg-surface px-4 py-3 text-sm">
+      {model.error}
+    </p>
+  )
+}
+
+<div class="mt-6 grid gap-x-16 gap-y-10 pb-4 lg:grid-cols-12">
+  {/* La galerie suit la lecture de la fiche au bureau : la colonne de droite,
+       carte et description, est la plus longue, et la bouteille reste en vue. */}
+  <div class="reveal lg:sticky lg:top-8 lg:col-span-6 lg:self-start">
+    <ProductGallery images={model.images} hero={model.heroImage} soldOut={model.soldOut} lightbox />
+  </div>
+
+  <div class="reveal lg:col-span-6 lg:pt-4 xl:col-span-5 xl:col-start-8" style="animation-delay:90ms">
+    <div class="cave-filets px-2 pb-7 pt-8 text-center">
+      {
+        model.categories.length > 0 && (
+          <p class={`text-accent ${small}`}>{model.categories.map((category) => category.text).join(' · ')}</p>
+        )
+      }
+      <h1 class="mt-3 text-balance font-serif text-[clamp(2.25rem,3.6vw,3.125rem)] leading-[1.04]">
+        {model.name}
+      </h1>
+      {origin && <p class={`mt-3 text-muted ${small}`}>{origin}</p>}
+      {
+        model.digitalDelivery && (
+          <p class={`mt-3 text-accent ${small}`}>{t('product.digitalDelivery')}</p>
+        )
+      }
+    </div>
+
+    <div class="mt-7 text-center">
+      <p
+        class="font-serif text-[2rem] leading-none tabular-nums"
+        data-price-display
+        data-base={model.priceCents}
+        data-currency={model.currency}
+      >
+        {model.priceVaries && <span class="font-sans text-sm text-muted">{t('product.priceFrom')}</span>}
+        {model.formattedPrice}
+      </p>
+      <SalePrice price={model} variants={purchase.variants} class="mt-2 justify-center text-sm" />
+      <UnitPriceLine model={model} purchase={purchase} class="mt-1.5 justify-center text-sm text-faint" />
+      {
+        /* `data-low-stock` est le contrat, pas la formulation : la rareté reste
+           distinguable d'une disponibilité normale sans publier de quantité. */
+        model.lowStock && (
+          <p data-low-stock class={`mt-3 text-accent ${small}`}>
+            {t('product.lowStock')}
+          </p>
+        )
+      }
+    </div>
+
+    {/* Le formulaire du socle se borne à max-w-sm : centré sous le prix,
+         dans l'axe de l'étiquette, au bureau comme au téléphone. */}
+    <div class="[&>*]:mx-auto">
+      <ProductPurchaseForm model={purchase} />
+    </div>
+
+    {
+      sheet.length > 0 && (
+        <section class="mt-12" data-product-sheet>
+          <h2 class="text-center font-serif text-2xl">{t('product.fields')}</h2>
+          <dl class="cave-carte mt-5 space-y-3 text-[0.95rem]">
+            {sheet.map((row) => (
+              <div>
+                <dt class={`text-muted ${small}`}>{row.label}</dt>
+                {row.value.html ? (
+                  <dd class="markdown-content" set:html={row.value.html} />
+                ) : (
+                  <dd>{row.value.text}</dd>
+                )}
+              </div>
+            ))}
+          </dl>
+        </section>
+      )
+    }
+
+    {
+      model.descriptionHtml && (
+        <section class="mt-12 border-t border-line pt-8">
+          <h2 class="text-center font-serif text-2xl">{t('product.details')}</h2>
+          <div class="markdown-content mt-4 text-[0.95rem]" set:html={model.descriptionHtml} />
+        </section>
+      )
+    }
+
+    {/* Partage : masqué tant que le script n'a pas confirmé que le navigateur
+        sait partager ou copier. */}
+    <button
+      type="button"
+      data-share
+      data-share-title={model.name}
+      class={`mx-auto mt-10 hidden w-fit items-center gap-2 text-faint transition hover:text-accent ${small}`}
+    >
+      <svg
+        width="13"
+        height="13"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="18" cy="5" r="3" />
+        <circle cx="6" cy="12" r="3" />
+        <circle cx="18" cy="19" r="3" />
+        <line x1="8.6" y1="13.5" x2="15.4" y2="17.5" />
+        <line x1="15.4" y1="6.5" x2="8.6" y2="10.5" />
+      </svg>
+      <span data-share-label>{t('product.share')}</span>
+    </button>
+  </div>
+</div>
+
+{
+  model.related.length > 0 && (
+    <section class="mt-16 border-t border-line pt-14">
+      <h2 class="text-center font-serif text-[2rem]">{t('product.related')}</h2>
+      <ul class="mt-10 grid grid-cols-2 gap-x-5 gap-y-12 sm:gap-x-8 lg:grid-cols-4">
+        {model.related.map((card, i) => (
+          <ProductCard card={card} index={i} headingLevel="h3" />
+        ))}
+      </ul>
+    </section>
+  )
+}

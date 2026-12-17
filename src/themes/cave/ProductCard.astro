@@ -1,0 +1,83 @@
+---
+import type { ProductCardModel } from '../../features/storefront/models';
+import StoreImage from '../../features/storefront/controls/StoreImage.astro';
+import SalePrice from '../../features/storefront/controls/SalePrice.astro';
+import { t } from '../../features/i18n';
+
+/**
+ * Cave — une bouteille dans sa niche, son étiquette dessous.
+ *
+ * La photo s'inscrit dans l'arc de la niche (`.cave-niche`), creusé dans la
+ * pierre : une bouteille debout, plus haute que large, d'où le portrait (4/5).
+ * Dessous, l'étiquette, centrée : le nom en Garamond, la contenance en petites
+ * capitales (« 75 cl »), puis le prix, et le prix au litre quand il existe,
+ * que la loi demande partout où la bouteille est vendue.
+ *
+ * Une seule ancre pour toute la carte : deux liens vers la même bouteille
+ * obligeraient le clavier à passer deux fois, et une ancre qui n'enveloppe que
+ * l'image n'aurait aucun texte à elle.
+ *
+ * La deuxième photo (ticket #319) se pose sur la première au survol : la
+ * bouteille, puis l'étiquette de près ou le verre. CSS seul, sous `hover:`,
+ * qui ne s'applique qu'à un pointeur qui survole : au toucher, le premier
+ * appui suit le lien. Son texte alternatif est vide, le nom du lien dit déjà
+ * le produit.
+ *
+ * Le contrat : `card` arrive fini (prix formaté, URL, disponibilité), l'image
+ * passe par <StoreImage>, et `inStock` est un booléen, jamais une quantité.
+ */
+interface Props {
+  card: ProductCardModel;
+  /** Décalage de l'apparition à la charge de la page (plafonné à 8 crans). */
+  index?: number;
+  /** Niveau de titre, pour que les cartes sous un titre de section ne cassent
+   *  pas le plan du document. */
+  headingLevel?: 'h2' | 'h3';
+}
+
+const { card, index = 0, headingLevel = 'h2' } = Astro.props;
+const Heading = headingLevel;
+---
+
+<li class="reveal group text-center" style={`animation-delay:${Math.min(index, 8) * 60}ms`}>
+  <a href={card.href} class="block">
+    <div class="cave-niche relative overflow-hidden bg-surface">
+      <StoreImage
+        image={card.image}
+        fade
+        class={`aspect-[4/5] w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03] motion-reduce:transition-none${card.inStock ? '' : ' opacity-50'}`}
+      />
+      {
+        card.secondaryImage && (
+          <StoreImage
+            image={{ ...card.secondaryImage, alt: '' }}
+            class={`absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-500 ease-out motion-reduce:transition-none ${card.inStock ? 'group-hover:opacity-100' : 'group-hover:opacity-50'}`}
+          />
+        )
+      }
+    </div>
+
+    <Heading class="mt-5 text-balance font-serif text-xl leading-tight transition-colors group-hover:text-accent sm:text-[1.375rem]">
+      {card.name}
+    </Heading>
+    {
+      card.netQuantity && (
+        <p class="mt-1.5 text-[11px] font-medium uppercase tracking-[0.2em] text-faint">{card.netQuantity}</p>
+      )
+    }
+    <p class="mt-2 font-serif text-lg tabular-nums">
+      {card.priceVaries && <span class="font-sans text-xs text-muted">{t('product.priceFrom')}</span>}
+      {card.formattedPrice}
+    </p>
+    <SalePrice price={card} class="justify-center text-xs" />
+    {card.unitPrice && <p class="mt-0.5 text-xs tabular-nums text-faint">{card.unitPrice}</p>}
+
+    {
+      /* L'indisponibilité s'écrit, elle ne se devine pas : la photo pâlie ne
+         dit rien à qui ne voit pas la page. */
+      !card.inStock && (
+        <p class="mt-2 text-[11px] font-medium uppercase tracking-[0.2em] text-accent">{t('product.soldOut')}</p>
+      )
+    }
+  </a>
+</li>

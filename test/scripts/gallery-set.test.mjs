@@ -148,6 +148,18 @@ describe('a set’s document (ticket #323)', () => {
     ]);
   });
 
+  it('says whether the shop sells alcohol, and nothing more (ADR 0039)', () => {
+    expect(judgeSet(SET).set.alcohol).toBe(false);
+    expect(judgeSet({ ...SET, alcohol: true }).set.alcohol).toBe(true);
+    expect(judgeSet({ ...SET, alcohol: false }).set.alcohol).toBe(false);
+    // The banner is the core's to draw: a set carries no file for it.
+    for (const alcohol of ['oui', { banner: 'photos/bandeau.png' }, 1]) {
+      const { set, issues } = judgeSet({ ...SET, alcohol });
+      expect(set, JSON.stringify(alcohol)).toBeNull();
+      expect(issues).toEqual([{ at: 'alcohol', message: expect.stringContaining('true') }]);
+    }
+  });
+
   it('insists on the tool the photos come from', () => {
     const { issues } = judgeSet({ ...SET, generator: '  ' });
     expect(issues).toEqual([{ at: 'generator', message: expect.stringContaining('usage commercial') }]);

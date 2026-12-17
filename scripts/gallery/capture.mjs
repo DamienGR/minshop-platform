@@ -85,7 +85,7 @@ function planRun(themes, setsDir) {
       const set = readSet(setDir);
       const { targets, issues } = captureTargets(set, sheet);
       if (!targets) problems.push(...issues.map((issue) => `${theme} (jeu ${sheet.set}) : ${issue}`));
-      else runs.push({ theme, sheet, setDir, targets });
+      else runs.push({ theme, sheet, setDir, targets, alcohol: set.alcohol });
     } catch (error) {
       if (!(error instanceof SetError || error instanceof CaptureError)) throw error;
       problems.push(`${theme} : ${error.message}`, ...error.details.map((detail) => `${theme} :   ${detail}`));
@@ -112,12 +112,25 @@ function freePort() {
   });
 }
 
+/**
+ * `wrangler dev`'s arguments for the built Worker on `state`. A set that sells
+ * alcohol switches the shop's `legal.alcohol` on through the `ALCOHOL` var,
+ * the default a store.config.ts that says nothing takes (ADR 0039): the age
+ * box, the health message and the banner, all drawn by the core, are captured
+ * as a real cave shows them.
+ */
+export function serveArgs({ state, port, alcohol = false }) {
+  const args = ['dev', '--config', 'dist/server/wrangler.json', '--persist-to', state, '--port', String(port), '--ip', '127.0.0.1'];
+  if (alcohol) args.push('--var', 'ALCOHOL:on');
+  return args;
+}
+
 /** The built Worker on `state`, until `stop()`. */
-async function serve(state) {
+async function serve(state, { alcohol = false } = {}) {
   const port = await freePort();
   const child = spawn(
     bin('wrangler'),
-    ['dev', '--config', 'dist/server/wrangler.json', '--persist-to', state, '--port', String(port), '--ip', '127.0.0.1'],
+    serveArgs({ state, port, alcohol }),
     // Its own process group, so that stopping it stops workerd with it.
     { detached: true, stdio: ['ignore', 'ignore', 'pipe'] },
   );
@@ -298,7 +311,7 @@ export async function capture({ themes, setsDir, out, skipBuild = false, log = (
       try {
         log('  chargement du jeu…');
         loadSetAs(run.theme, { setDir: run.setDir, persistTo: state, bucket: builtBucket() });
-        const server = await serve(state);
+        const server = await serve(state, { alcohol: run.alcohol });
         try {
           const shots = await photograph({ browser, converter, base: server.base, theme: run.theme, targets: run.targets, out, log });
           entries.push(manifestEntry(run.theme, run.sheet, shots, core));

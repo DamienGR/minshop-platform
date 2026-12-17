@@ -9,6 +9,7 @@ import { join } from 'node:path';
 
 import { discoverThemeIds, THEMES_DIR } from '../../scripts/themes.mjs';
 import { judgeSet } from '../../scripts/gallery/set.mjs';
+import { serveArgs } from '../../scripts/gallery/capture.mjs';
 import {
   BRAND_PAGE,
   DEVICES,
@@ -44,8 +45,10 @@ describe('the library’s theme sheets', () => {
     .map((theme) => [theme, join(ROOT, THEMES_DIR, theme, GALLERY_SHEET)])
     .filter(([, file]) => existsSync(file));
 
-  it('covers the four themes the core ships', () => {
-    expect(sheets.map(([theme]) => theme)).toEqual(expect.arrayContaining(['atelier', 'default', 'market', 'studio']));
+  it('covers the five themes the core ships', () => {
+    expect(sheets.map(([theme]) => theme)).toEqual(
+      expect.arrayContaining(['atelier', 'cave', 'default', 'market', 'studio']),
+    );
   });
 
   it.each(sheets)('%s has a sheet the gallery accepts', (_theme, file) => {
@@ -114,6 +117,16 @@ describe('the views', () => {
     expect(fitThumb(2880, 1800)).toEqual({ width: THUMB_WIDTH, height: 450 });
     expect(fitThumb(780, 3182)).toEqual({ width: THUMB_WIDTH, height: Math.round(3182 * (THUMB_WIDTH / 780)) });
     expect(fitThumb(600, 400)).toEqual({ width: 600, height: 400 });
+  });
+});
+
+describe('the served shop', () => {
+  it('sells alcohol only for a set that declares it (ADR 0039)', () => {
+    const plain = serveArgs({ state: '/tmp/etat', port: 8790 });
+    expect(plain).toEqual(['dev', '--config', 'dist/server/wrangler.json', '--persist-to', '/tmp/etat', '--port', '8790', '--ip', '127.0.0.1']);
+    // The var `legal.alcohol` takes under a store.config.ts that says nothing (src/config.ts).
+    expect(serveArgs({ state: '/tmp/etat', port: 8790, alcohol: true })).toEqual([...plain, '--var', 'ALCOHOL:on']);
+    expect(readFileSync(join(ROOT, 'src/config.ts'), 'utf8')).toContain("alcohol: env.ALCOHOL === 'on'");
   });
 });
 

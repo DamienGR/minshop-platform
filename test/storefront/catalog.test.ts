@@ -165,6 +165,7 @@ describe('a showcase home', () => {
     );
     expect(shippedDeclarations.map(([path]) => path.split('/').at(-2)).sort()).toEqual([
       'atelier',
+      'cave',
       'default',
       'market',
       'studio',

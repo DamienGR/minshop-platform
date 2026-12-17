@@ -6,8 +6,9 @@
  * repository, which knows it by a path. It holds the catalogue, in the
  * contract of `shopctl catalog` (its CSV and photos), and a `set.json` for
  * what the import does not carry: the shop's name and logo, the categories'
- * photo and text, the pages, the menus, the theme's texts, the home's rows and
- * the product put forward. docs/agents/gallery.md describes the format.
+ * photo and text, the pages, the menus, the theme's texts, the home's rows,
+ * the product put forward, and whether the shop sells alcohol.
+ * docs/agents/gallery.md describes the format.
  *
  * Pure: this file judges the document and turns it into SQL statements and
  * the photos to send; load-set.mjs talks to wrangler. A slug names every row
@@ -152,6 +153,12 @@ export function judgeSet(doc) {
     if (row.title !== undefined && typeof row.title !== 'string') fail(`${at}.title`, 'un texte.');
   }
 
+  // A shop that sells alcohol (ADR 0039): the capture switches `legal.alcohol`
+  // on, and the core draws what goes with it. Nothing else to carry.
+  if (doc.alcohol !== undefined && typeof doc.alcohol !== 'boolean') {
+    fail('alcohol', 'true pour une boutique qui vend de l’alcool (ADR 0039), sinon rien.');
+  }
+
   if (issues.length > 0) return { set: null, issues };
   return {
     set: {
@@ -165,6 +172,7 @@ export function judgeSet(doc) {
       menus: { header: menus.header ?? null, footer: menus.footer ?? null },
       themeTexts: doc.themeTexts ?? {},
       homeSelections: doc.homeSelections ?? {},
+      alcohol: doc.alcohol === true,
     },
     issues,
   };
