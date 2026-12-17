@@ -1,0 +1,86 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/shipping/v3.1/shipping-order",
+    "body": {
+      "shippingOfferCode": "MONR-CpourToi",
+      "labelType": "PDF_10x15",
+      "shipment": {
+        "externalId": "essai-car-mxs1t3z4",
+        "packages": [
+          {
+            "type": "PARCEL",
+            "weight": 0.8,
+            "length": 30,
+            "width": 20,
+            "height": 10,
+            "value": {
+              "value": 42.4,
+              "currency": "EUR"
+            },
+            "content": {
+              "id": "content:v1:40110",
+              "description": "Vêtements neufs"
+            },
+            "externalId": "essai-car-mxs1t3z4-1"
+          }
+        ],
+        "fromAddress": {
+          "type": "BUSINESS",
+          "contact": {
+            "firstName": "Boutique",
+            "lastName": "Essai",
+            "company": "Boutique Essai",
+            "email": "expediteur@example.com",
+            "phone": "+33612345678"
+          },
+          "location": {
+            "number": "10",
+            "street": "rue de Rivoli",
+            "city": "Paris",
+            "postalCode": "75004",
+            "countryIsoCode": "FR"
+          }
+        },
+        "toAddress": {
+          "type": "RESIDENTIAL",
+          "contact": {
+            "firstName": "Jeanne",
+            "lastName": "Essai",
+            "email": "destinataire@example.com",
+            "phone": "+33698765432"
+          },
+          "location": {
+            "street": "5 rue Pache",
+            "city": "Paris",
+            "postalCode": "75011",
+            "countryIsoCode": "FR"
+          },
+          "additionalInformation": "Appt N•2"
+        },
+        "pickupPointCode": "41132"
+      }
+    }
+  },
+  "response": {
+    "status": 422,
+    "ms": 1256,
+    "contentType": "application/json",
+    "body": {
+      "timestamp": "2026-12-17T22:05:19.112463+01:00",
+      "status": 422,
+      "errors": [
+        {
+          "code": "RequestValidationException",
+          "parameters": [
+            {
+              "code": "ValidationException.InvalidValue",
+              "field": null,
+              "value": "Address contains invalid characters: •."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

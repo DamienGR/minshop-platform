@@ -16,7 +16,7 @@
  * - a document URL is signed for 31 days and re-signed on every read (`24`).
  */
 
-import { t } from '../../i18n/index.ts';
+import { t, type MessageKey } from '../../i18n/index.ts';
 import { toMajorUnits, toMinorUnits } from '../../../money.ts';
 import type {
   LabelProvider,
@@ -59,6 +59,143 @@ export function packageReference(reference: string, index = 0): string {
   return `${reference}-${index + 1}`;
 }
 
+// ── Texts ────────────────────────────────────────────────────────────────────
+
+/**
+ * Boxtal refuses a name, a street, a city or a second address line holding a
+ * character outside its alphabet: 422, `ValidationException.InvalidValue`, no
+ * field named (`53`, #306). The sandbox took the whole of Latin-1 and a few
+ * signs past it (`’`, `œ`, `€`, emoji), and refused the rest (`•`, `–`, `“`,
+ * `Œ`, the narrow no-break space…; `56`). Production refused `•` the same way.
+ * The rule kept is the prudent one: printable Latin-1, nothing past it.
+ */
+const KEPT = /^[\x20-\x7E\xA1-\xFF]$/;
+
+/** Signs a phone or a word processor types, mapped to what Boxtal takes. */
+const TYPOGRAPHIC: Readonly<Record<string, string>> = {
+  '\u2018': "'", // ‘
+  '\u2019': "'", // ’, the apostrophe of every phone keyboard
+  '\u201A': "'", // ‚
+  '\u201B': "'", // ‛
+  '\u02BC': "'", // ʼ
+  '\u2032': "'", // ′
+  '\u201C': '"', // “
+  '\u201D': '"', // ”
+  '\u201E': '"', // „
+  '\u2033': '"', // ″
+  '\u2010': '-', // ‐
+  '\u2011': '-', // non-breaking hyphen
+  '\u2012': '-', // ‒
+  '\u2013': '-', // –
+  '\u2014': '-', // —
+  '\u2015': '-', // ―
+  '\u2212': '-', // −
+  '\u2022': ' ', // •, the character of #306
+  '\u00B7': ' ', // ·
+  '\u2027': ' ', // ‧
+  '\u2219': ' ', // ∙
+  '\u2026': '...', // …
+  '\u0152': 'OE', // Œ, refused where œ is taken
+  '\u0153': 'oe', // œ
+  '\u0141': 'L', // Ł, no decomposition
+  '\u0142': 'l', // ł
+  '\u0110': 'D', // Đ
+  '\u0111': 'd', // đ
+  '\u0131': 'i', // ı
+};
+
+/** Invisible characters: they go, without leaving a space. */
+const INVISIBLE = /[\u00AD\u200B-\u200D\u2060\uFEFF]/g;
+
+const allKept = (text: string) => [...text].every((char) => KEPT.test(char));
+
+function boxtalChar(char: string): string {
+  // First: `·` is Latin-1, but a separator in an address all the same.
+  const mapped = TYPOGRAPHIC[char];
+  if (mapped !== undefined) return mapped;
+  if (KEPT.test(char)) return char;
+  // `ﬁ` → `fi`, `Ａ` → `A`, `№` → `No`.
+  const compatible = char.normalize('NFKC');
+  if (allKept(compatible)) return compatible;
+  // `ą` → `a`, `ș` → `s`, `Ÿ` → `Y`: the letter without its mark.
+  const bare = char.normalize('NFKD').replace(/\p{M}/gu, '');
+  if (bare && allKept(bare)) return bare;
+  // Another script, an emoji, a control character: nothing Boxtal could print.
+  return '';
+}
+
+/**
+ * A name or an address line as Boxtal takes it (#306). The order keeps what
+ * the buyer typed; only the copy sent to Boxtal changes. An ASCII text comes
+ * out as it went in, spaces folded. Pure.
+ */
+export function boxtalText(value: string): string {
+  return [...value.normalize('NFC').replace(INVISIBLE, '').replace(/\s/g, ' ')]
+    .map(boxtalChar)
+    .join('')
+    .replace(/ {2,}/g, ' ')
+    .trim();
+}
+
+/** Boxtal refuses a text past 255 characters (sandbox, 2026-12-17). */
+export const BOXTAL_TEXT_MAX = 255;
+
+const optional = (value: string | null | undefined) => (value ? boxtalText(value) || null : null);
+
+/** A party with every text Boxtal validates made acceptable to it. Pure. */
+export function boxtalParty(party: ShipmentParty): ShipmentParty {
+  return {
+    ...party,
+    firstName: boxtalText(party.firstName),
+    lastName: boxtalText(party.lastName),
+    company: optional(party.company),
+    street: boxtalText(party.street),
+    number: optional(party.number),
+    extra: optional(party.extra),
+    city: boxtalText(party.city),
+  };
+}
+
+const PARTY_TEXTS = [
+  ['firstName', 'contact.firstName', true],
+  ['lastName', 'contact.lastName', true],
+  ['company', 'contact.company', false],
+  ['street', 'location.street', true],
+  ['number', 'location.number', false],
+  ['city', 'location.city', true],
+  ['extra', 'additionalInformation', false],
+] as const;
+
+/**
+ * Why Boxtal would refuse this request's texts once cleaned, in the shop's
+ * words, or null. A required text left empty (a name in another script) or
+ * one past the length Boxtal takes is refused here rather than by a 422 that
+ * names nothing. Pure.
+ */
+export function shipmentTextProblem(request: ShipmentRequest): string | null {
+  for (const [side, party] of [
+    ['fromAddress', request.from],
+    ['toAddress', request.to],
+  ] as const) {
+    const clean = boxtalParty(party);
+    for (const [key, path, required] of PARTY_TEXTS) {
+      const value = clean[key] ?? '';
+      const champ = fieldName(`shipment.${side}.${path}`);
+      if (required && !value) return t('admin.shipping.boxtal.textEmpty', { champ });
+      if (value.length > BOXTAL_TEXT_MAX) {
+        return t('admin.shipping.boxtal.textTooLong', { champ, max: BOXTAL_TEXT_MAX });
+      }
+    }
+    // Boxtal reads the number and the street as one address line.
+    const line = [clean.number, clean.street].filter(Boolean).join(' ');
+    if (line.length > BOXTAL_TEXT_MAX) {
+      const champ = fieldName(`shipment.${side}.location.street`);
+      return t('admin.shipping.boxtal.textTooLong', { champ, max: BOXTAL_TEXT_MAX });
+    }
+  }
+  return null;
+}
+
 // ── Payloads ─────────────────────────────────────────────────────────────────
 
 interface BoxtalAddress {
@@ -74,7 +211,8 @@ interface BoxtalAddress {
   additionalInformation?: string;
 }
 
-function address(party: ShipmentParty): BoxtalAddress {
+function address(raw: ShipmentParty): BoxtalAddress {
+  const party = boxtalParty(raw);
   return {
     type: party.kind === 'business' ? 'BUSINESS' : 'RESIDENTIAL',
     contact: {
@@ -97,7 +235,8 @@ function address(party: ShipmentParty): BoxtalAddress {
 
 /**
  * The create-shipment body. Pure, so tests pin the wire shape against the
- * bodies Boxtal accepted (`10`, `11`).
+ * bodies Boxtal accepted (`10`, `11`, `54`). Names and address lines go
+ * through `boxtalText()`.
  *
  * `PDF_10x15` is asked for the thermal printers merchants use; the sandbox
  * answered with A4 anyway, which the campaign checks on a real account.
@@ -325,17 +464,102 @@ export function trackingMatchesReference(tracking: readonly PackageTracking[], r
 
 // ── Errors ───────────────────────────────────────────────────────────────────
 
-interface BoxtalErrorBody {
-  errors?: Array<{ code?: string; parameters?: Array<{ code?: string; field?: string }> }>;
+interface BoxtalErrorParameter {
+  code?: string;
+  field?: string | null;
+  /** Boxtal's own text, often the refused value: read to match, never copied. */
+  value?: unknown;
 }
 
-/** Every error and parameter code of an error answer, for matching and display. Pure. */
+interface BoxtalErrorBody {
+  errors?: Array<{ code?: string; parameters?: BoxtalErrorParameter[] }>;
+}
+
+/** Every error and parameter code of an error answer, for matching. Pure. */
 export function errorCodes(body: unknown): string[] {
   const errors = (body as BoxtalErrorBody | null)?.errors;
   if (!Array.isArray(errors)) return [];
   return errors.flatMap((error) => [
     ...(error.code ? [error.code] : []),
     ...(error.parameters ?? []).flatMap((p) => (p.code ? [p.code] : [])),
+  ]);
+}
+
+/** The fields of an address Boxtal names, under `shipment.fromAddress.` or `shipment.toAddress.`. */
+const ADDRESS_FIELDS: Readonly<Record<string, MessageKey>> = {
+  'contact.firstName': 'admin.shipping.boxtal.field.firstName',
+  'contact.lastName': 'admin.shipping.boxtal.field.lastName',
+  'contact.company': 'admin.shipping.boxtal.field.company',
+  'contact.email': 'admin.shipping.boxtal.field.email',
+  'contact.phone': 'admin.shipping.boxtal.field.phone',
+  'location.number': 'admin.shipping.boxtal.field.number',
+  'location.street': 'admin.shipping.boxtal.field.street',
+  'location.city': 'admin.shipping.boxtal.field.city',
+  'location.postalCode': 'admin.shipping.boxtal.field.postalCode',
+  'location.countryIsoCode': 'admin.shipping.boxtal.field.country',
+  additionalInformation: 'admin.shipping.boxtal.field.extra',
+};
+
+const PARTIES: Readonly<Record<string, MessageKey>> = {
+  fromAddress: 'admin.shipping.boxtal.party.from',
+  toAddress: 'admin.shipping.boxtal.party.to',
+};
+
+const SHIPMENT_FIELDS: Readonly<Record<string, MessageKey>> = {
+  shippingOfferCode: 'admin.shipping.boxtal.field.offer',
+  'shipment.pickupPointCode': 'admin.shipping.boxtal.field.pickupPoint',
+  'shipment.dropoffPointCode': 'admin.shipping.boxtal.field.dropoffPoint',
+};
+
+/**
+ * A field Boxtal names, as the merchant reads it: « le téléphone du
+ * destinataire ». A path this list does not know stays as Boxtal wrote it:
+ * a schema name, never a customer's data (#305). Pure.
+ */
+export function fieldName(path: string): string {
+  const known = SHIPMENT_FIELDS[path];
+  if (known) return t(known);
+  const match = /^shipment\.(fromAddress|toAddress)\.(.+)$/.exec(path);
+  const field = match ? ADDRESS_FIELDS[match[2]] : undefined;
+  return match && field ? t('admin.shipping.boxtal.fieldOf', { champ: t(field), partie: t(PARTIES[match[1]]) }) : path;
+}
+
+/**
+ * A refused character names no field (`53`, `55`): Boxtal's text names the
+ * part, in English, and only the first part refused. Matched on this closed
+ * list, never copied: the rest of the text is the buyer's characters.
+ */
+const CHARACTER_PARTS: Readonly<Record<string, MessageKey>> = {
+  Firstname: 'admin.shipping.boxtal.characters.firstName',
+  Lastname: 'admin.shipping.boxtal.characters.lastName',
+  Company: 'admin.shipping.boxtal.characters.company',
+  Address: 'admin.shipping.boxtal.characters.address',
+  City: 'admin.shipping.boxtal.characters.city',
+};
+
+function refusedPart(parameter: BoxtalErrorParameter): string | null {
+  if (parameter.field) return fieldName(parameter.field);
+  if (typeof parameter.value !== 'string') return null;
+  const match = /^(\w+) contains invalid characters\b/.exec(parameter.value);
+  const part = match ? CHARACTER_PARTS[match[1]] : undefined;
+  return part ? t(part) : null;
+}
+
+/**
+ * The codes of an error answer, each parameter with the field it names, for
+ * the operator: `ValidationException.Null sur le téléphone du destinataire`
+ * (#305). Pure.
+ */
+export function errorSummary(body: unknown): string[] {
+  const errors = (body as BoxtalErrorBody | null)?.errors;
+  if (!Array.isArray(errors)) return [];
+  return errors.flatMap((error) => [
+    ...(error.code ? [error.code] : []),
+    ...(error.parameters ?? []).flatMap((parameter) => {
+      if (!parameter.code) return [];
+      const champ = refusedPart(parameter);
+      return [champ ? t('admin.shipping.boxtal.codeOnField', { code: parameter.code, champ }) : parameter.code];
+    }),
   ]);
 }
 
@@ -347,7 +571,8 @@ type Call =
 
 // Every error here reaches the operator: the order route shows it and keeps it
 // in `shipping_labels.error`, an Admin note, so it is French. Boxtal's own
-// messages are never copied in, only its error codes.
+// messages are never copied in, only its error codes and the fields they name:
+// a field's path is a schema name, never a customer's data (#305).
 async function call(
   options: BoxtalOptions,
   method: 'GET' | 'POST' | 'DELETE',
@@ -392,7 +617,7 @@ async function call(
       ok: false,
       status: res.status,
       error: codes.length
-        ? t('admin.shipping.boxtal.answeredCodes', { statut: res.status, codes: codes.join(', ') })
+        ? t('admin.shipping.boxtal.answeredCodes', { statut: res.status, codes: errorSummary(json).join(', ') })
         : t('admin.shipping.boxtal.answered', { statut: res.status }),
       // 4xx = judged and refused; 5xx = who knows what committed first.
       uncertain: res.status >= 500,
@@ -412,10 +637,13 @@ const orderPath = (id: string) => `/shipping/v3.1/shipping-order/${encodeURIComp
 export function boxtalPickupPoints(options: BoxtalOptions): PickupPointProvider {
   return {
     async search(query: PickupPointQuery) {
+      // The search took every character tried (2026-12-17); the label's rule
+      // applies all the same, so that both calls read the same city.
+      const city = query.city ? boxtalText(query.city) : '';
       const params = new URLSearchParams({
         countryIsoCode: query.country.toUpperCase(),
         postalCode: query.postalCode,
-        ...(query.city && { city: query.city }),
+        ...(city && { city }),
         shippingOfferCode: query.offerCode,
         operationType: 'ARRIVAL',
       });
@@ -442,6 +670,9 @@ export function boxtalLabels(options: BoxtalOptions): LabelProvider {
 
   return {
     async purchase(request: ShipmentRequest) {
+      // Refused before the call: nothing is bought, nothing is uncertain.
+      const problem = shipmentTextProblem(request);
+      if (problem) return { ok: false, error: problem, uncertain: false };
       const result = await call(options, 'POST', '/shipping/v3.1/shipping-order', buildShipmentPayload(request));
       if (!result.ok) {
         if (result.codes.includes('ValidationException.PickupPointCode')) {

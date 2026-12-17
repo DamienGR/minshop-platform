@@ -204,6 +204,36 @@ export const shipping = {
   'admin.shipping.boxtal.unreadable': 'Boxtal a répondu {statut} avec un contenu illisible.',
   'admin.shipping.boxtal.answered': 'Boxtal a répondu {statut}.',
   'admin.shipping.boxtal.answeredCodes': 'Boxtal a répondu {statut} ({codes}).',
+  // A code with the field it names (#305): « ValidationException.Null sur le téléphone du destinataire ».
+  'admin.shipping.boxtal.codeOnField': '{code} sur {champ}',
+  'admin.shipping.boxtal.fieldOf': '{champ} {partie}',
+  'admin.shipping.boxtal.party.from': 'de l’expéditeur',
+  'admin.shipping.boxtal.party.to': 'du destinataire',
+  'admin.shipping.boxtal.field.firstName': 'le prénom',
+  'admin.shipping.boxtal.field.lastName': 'le nom',
+  'admin.shipping.boxtal.field.company': 'la société',
+  'admin.shipping.boxtal.field.email': 'l’e-mail',
+  'admin.shipping.boxtal.field.phone': 'le téléphone',
+  'admin.shipping.boxtal.field.number': 'le numéro de rue',
+  'admin.shipping.boxtal.field.street': 'la rue',
+  'admin.shipping.boxtal.field.city': 'la ville',
+  'admin.shipping.boxtal.field.postalCode': 'le code postal',
+  'admin.shipping.boxtal.field.country': 'le pays',
+  'admin.shipping.boxtal.field.extra': 'le complément d’adresse',
+  'admin.shipping.boxtal.field.offer': 'l’offre',
+  'admin.shipping.boxtal.field.pickupPoint': 'le point relais',
+  'admin.shipping.boxtal.field.dropoffPoint': 'le point de dépôt',
+  // A refused character: Boxtal names the part, never the side.
+  'admin.shipping.boxtal.characters.firstName': 'un caractère du prénom de l’expéditeur ou du destinataire',
+  'admin.shipping.boxtal.characters.lastName': 'un caractère du nom de l’expéditeur ou du destinataire',
+  'admin.shipping.boxtal.characters.company': 'un caractère de la société de l’expéditeur ou du destinataire',
+  'admin.shipping.boxtal.characters.address':
+    'un caractère de la rue ou du complément d’adresse de l’expéditeur ou du destinataire',
+  'admin.shipping.boxtal.characters.city': 'un caractère de la ville de l’expéditeur ou du destinataire',
+  // Refused by the shop before the call (#306).
+  'admin.shipping.boxtal.textEmpty':
+    'Boxtal refuse tous les caractères de {champ}. Écrivez-le en lettres latines si le formulaire le propose, sinon achetez cette étiquette depuis votre espace Boxtal et saisissez son suivi dans la commande.',
+  'admin.shipping.boxtal.textTooLong': 'Boxtal n’accepte pas plus de {max} caractères pour {champ}.',
   'admin.shipping.boxtal.unexpected': 'Boxtal a répondu dans un format inattendu.',
   'admin.shipping.boxtal.unknownOffer': 'Boxtal ne connaît pas l’offre {offre}.',
   'admin.shipping.boxtal.pickupPointRefused':

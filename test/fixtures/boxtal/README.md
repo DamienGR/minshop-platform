@@ -14,7 +14,9 @@ l'application v1 du même compte. Le corps de leur réponse est le XML tel que
 Boxtal l'a rendu, en une chaîne. `40` à `42` reviennent à la v3, pour vérifier
 qu'un devis v1 désigne bien une offre v3. `43` à `52`, relevés le même jour
 pour le lot 3, y reviennent aussi : le téléphone du destinataire, et ce que
-rend une commande tant qu'elle est `PENDING`.
+rend une commande tant qu'elle est `PENDING`. `53` à `56`, relevés le
+2026-12-17 pour les tickets #305 et #306, fixent les caractères qu'une adresse
+peut porter.
 
 Chaque fichier garde la requête (`method`, `path`, `body`) et la réponse
 (`status`, `ms`, `contentType`, `body`), jamais un en-tête : aucune clé n'y
@@ -29,6 +31,9 @@ Quatre retouches seulement, après le relevé :
   leur nombre ;
 - le corps de `35` est celui de `31`, octet pour octet : il n'est pas recopié,
   `sameBodyAs` y renvoie.
+
+`56` n'est pas un échange : il résume 106 appels, un par caractère essayé, en
+points de code (`U+0065 U+0301` pour une suite).
 
 ## Les fichiers
 
@@ -68,6 +73,10 @@ Quatre retouches seulement, après le relevé :
 | `44` | la même commande, avec le téléphone | `PENDING` |
 | `45`, `46`, `47` | aussitôt après `44` : suivi, étiquette, `DELETE` | une liste vide ; `422` ; `422` |
 | `48` à `52` | 20 s plus tard : la commande, son suivi, son étiquette, `DELETE`, `GET` | `CONFIRMED`, tout est prêt ; puis `CANCELLED` |
+| `53` | v3, `POST /shipping-order` en `MONR-CpourToi`, complément d'adresse « Appt N•2 » | `422`, `ValidationException.InvalidValue` sans champ |
+| `54` | le même corps, « Appt N 2 » | `PENDING` ; annulée 25 s plus tard |
+| `55` | une puce dans le prénom du destinataire, un tiret long dans sa ville, un e-mail d'expéditeur invalide | deux paramètres : l'e-mail avec son champ, le prénom sans champ ; la ville n'est pas citée |
+| `56` | 106 caractères essayés un à un dans le complément d'adresse | ceux que Boxtal prend et ceux qu'il refuse, par point de code |
 
 ## Ce que le bac à sable a établi
 
@@ -247,6 +256,46 @@ Quatre retouches seulement, après le relevé :
 - Une souscription ne reçoit que les événements des commandes de sa propre
   application.
 - Pas essayé ici : il faut une URL publique.
+
+**Les caractères d'une adresse (2026-12-17).**
+
+- Boxtal refuse un nom, une société, une rue, un numéro, une ville ou un
+  complément qui porte un caractère hors de son alphabet : `422`,
+  `ValidationException.InvalidValue`, **sans champ** (`field: null`). Seul son
+  texte dit la partie, en anglais (`Firstname`, `Lastname`, `Company`,
+  `Address` pour la rue, le numéro et le complément, `City`), suivie du
+  caractère refusé ; jamais le côté, expéditeur ou destinataire (`53`).
+- Il ne cite que la première partie refusée : avec une puce dans le prénom et
+  un tiret long dans la ville, seul le prénom ressort (`55`). Les autres
+  contrôles nomment leur champ (`shipment.fromAddress.contact.email`), mais
+  leur texte recopie la valeur refusée : la boutique ne le recopie jamais.
+- La nature du contenu (`content.description`) n'est pas contrôlée : la puce
+  y passe.
+- `56` : la méthode omet le téléphone du destinataire. Chaque réponse est donc
+  un `422` et aucune commande n'est créée ; un caractère accepté ne laisse que
+  `ValidationException.Null` sur le téléphone.
+  - Pris : tout Latin-1 essayé (lettres accentuées, `« »`, `°`, `º`, `²`,
+    `½`, `×`, l'espace insécable), ainsi que `’`, `‘`, `œ`, `€`, `№`, un
+    emoji, une tabulation, un saut de ligne, l'espace sans chasse (U+200B),
+    un accent combinant.
+  - Refusés : `•`, `–`, `—`, `“`, `”`, `…`, `Œ`, `Ÿ`, l'espace fine
+    insécable (U+202F) et l'espace fine (U+2009), `ı`, `ł`, `ą`, `ș`, `ő`, le
+    cyrillique, le grec, le chinois, `ﬁ`, les lettres pleine chasse.
+  - L'alphabet n'est donc ni Latin-1 (`’` et `œ` passent), ni Windows-1252
+    (`–` et `Œ` n'y passent pas), ni Latin-9 (`Œ`).
+- En production, le 2026-12-11, la même puce a fait refuser trois fois une
+  étiquette Mondial Relay, et l'achat est passé une fois la puce retirée
+  (#306) : le bac à sable valide ici comme la production.
+- La règle retenue par l'adaptateur (`boxtalText()`, `v3.ts`) est la plus
+  prudente : Latin-1 imprimable seul. Les signes typographiques courants
+  deviennent leur équivalent (`’` → `'`, `–` → `-`, `…` → `...`, `œ` →
+  `oe`, `•` et `·` → espace), une lettre d'un autre alphabet latin perd son
+  signe (`ą` → `a`), et le reste disparaît. La commande garde l'adresse que
+  l'acheteur a saisie ; seule la copie envoyée change.
+- Chaque champ tient au plus 255 caractères, le numéro et la rue ensemble.
+  Au-delà, `422` et `size must be between 0 and 255`, sans champ non plus.
+- La recherche de points relais prend tous ces caractères dans la ville, la
+  puce comprise : elle ne valide rien.
 
 ## Ce qui reste ouvert
 

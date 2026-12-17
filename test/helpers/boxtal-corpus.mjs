@@ -74,3 +74,17 @@ export function answer(status, body) {
   const fake = async () => new Response(body, { status });
   return /** @type {typeof fetch} */ (/** @type {unknown} */ (fake));
 }
+
+/**
+ * The characters one probe found Boxtal to take and refuse (`56`), as strings:
+ * the file lists code points, `U+0065 U+0301` for a sequence.
+ * @param {string} name
+ * @returns {{ accepted: string[], refused: string[] }}
+ */
+export function characterProbe(name) {
+  /** @type {{ accepted: string[], refused: string[] }} */
+  const file = JSON.parse(readFileSync(new URL(`${name}.json`, DIR), 'utf8'));
+  /** @param {string} entry */
+  const text = (entry) => String.fromCodePoint(...entry.split(' ').map((cp) => parseInt(cp.slice(2), 16)));
+  return { accepted: file.accepted.map(text), refused: file.refused.map(text) };
+}
