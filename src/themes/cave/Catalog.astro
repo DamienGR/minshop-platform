@@ -1,0 +1,174 @@
+---
+import type { CatalogPageModel } from '../../features/storefront/models';
+import ProductCard from './ProductCard.astro';
+import CatalogSort from '../../features/storefront/controls/CatalogSort.astro';
+import CatalogPagination from '../../features/storefront/controls/CatalogPagination.astro';
+import StoreImage from '../../features/storefront/controls/StoreImage.astro';
+import SalePrice from '../../features/storefront/controls/SalePrice.astro';
+import { t } from '../../features/i18n';
+
+/**
+ * Cave — l'entrée du caveau, puis les casiers.
+ *
+ * L'accueil ouvre sur une niche (texts.ts) : la bouteille mise en avant dans
+ * son arc, à droite ; à gauche le titre et l'accroche du commerçant, puis
+ * l'étiquette de la bouteille (son nom et son prix entre les deux filets) et
+ * un lien. Sans titre, le nom de la bouteille en tient lieu. Au téléphone, la
+ * niche passe au-dessus, plus petite, pour que le titre reste dans le premier
+ * écran. Première page de l'accueil seulement.
+ *
+ * Les sélections (ticket #313) viennent ensuite, chacune sous un titre centré,
+ * comme une rubrique de carte des vins. Une rangée vide n'est pas dessinée ;
+ * `/products` n'en reçoit aucune.
+ *
+ * Puis la cave entière : les rayons en petites capitales à gauche, le tri à
+ * droite, sur une bande fermée par deux filets fins, et quatre niches de front
+ * sur grand écran, deux au téléphone.
+ *
+ * <CatalogSort> et <CatalogPagination> sont habillés par `class` seulement :
+ * leurs `href` portent la sémantique de requête dont dépendent l'URL canonique
+ * et le cache du catalogue.
+ */
+interface Props {
+  model: CatalogPageModel;
+}
+
+const { model } = Astro.props;
+const selections = Object.entries(model.selections).filter(([, row]) => row.products.length > 0);
+const featured = model.featured;
+const written = model.texts['hero.title']?.text ?? '';
+const heroTitle = written || featured?.name || '';
+const intro = model.texts['hero.intro']?.html ?? null;
+const hero = model.route === 'home' && model.pagination.page === 1 && heroTitle !== '';
+const ListHeading = hero ? 'h2' : 'h1';
+const small = 'text-[11px] font-medium uppercase tracking-[0.2em]';
+---
+
+{
+  hero && (
+    <section
+      class={`grid items-center gap-x-16 gap-y-8 pt-4 ${featured ? 'md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]' : 'text-center'}`}
+    >
+      {featured && (
+        <a
+          href={featured.href}
+          tabindex="-1"
+          aria-hidden="true"
+          class="cave-niche mx-auto block w-full max-w-[15rem] overflow-hidden bg-surface md:order-last md:max-w-none"
+        >
+          {/* The niche is 15rem on a phone and 22 to 26rem past it: the core's
+              hint is the product page's slot. */}
+          <StoreImage
+            image={{ ...featured.image, sizes: '(min-width: 64rem) 26rem, (min-width: 48rem) 22rem, 15rem' }}
+            class="aspect-[4/5] w-full object-cover"
+          />
+        </a>
+      )}
+      <div class={featured ? 'text-center md:text-left' : 'mx-auto max-w-2xl'}>
+        <h1 class="text-balance font-serif text-[clamp(2.5rem,5.6vw,4.25rem)] leading-[1.02] tracking-[-0.01em]">
+          {heroTitle}
+        </h1>
+        {intro && (
+          <div
+            class={`mt-5 font-serif text-[1.375rem] italic leading-snug text-muted [&_p+p]:mt-3 ${featured ? 'mx-auto max-w-[34ch] md:mx-0' : 'mx-auto max-w-[40ch]'}`}
+            set:html={intro}
+          />
+        )}
+        {featured && (
+          <div class="cave-filets mx-auto mt-9 flex max-w-md flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-1 py-3.5 md:mx-0">
+            {written && <span class="font-serif text-lg italic">{featured.name}</span>}
+            <span class="ml-auto font-serif text-xl tabular-nums">{featured.formattedPrice}</span>
+          </div>
+        )}
+        {featured && <SalePrice price={featured} class="mt-2 justify-center text-xs md:justify-start" />}
+        {featured && featured.unitPrice && <p class="mt-1 text-xs tabular-nums text-faint">{featured.unitPrice}</p>}
+        {featured && (
+          <a
+            href={featured.href}
+            class={`mt-8 inline-block border-b border-brand pb-1 text-accent hover:border-brand-hover hover:text-brand-hover ${small}`}
+          >
+            {model.texts['hero.link']?.text}
+          </a>
+        )}
+      </div>
+    </section>
+  )
+}
+
+{
+  selections.length > 0 && (
+    <div class={`space-y-20 ${hero ? 'pt-20' : 'pt-10'}`}>
+      {selections.map(([key, row]) => (
+        <section aria-labelledby={`selection-${key}`} data-home-selection={key}>
+          <div class="flex flex-col items-center gap-2 text-center">
+            <h2 id={`selection-${key}`} class="font-serif text-[2rem] leading-tight">
+              {row.title}
+            </h2>
+            {row.href && (
+              <a
+                href={row.href}
+                aria-label={t('catalog.selection.seeAllNamed', { titre: row.title })}
+                class={`text-muted hover:text-accent ${small}`}
+              >
+                {t('catalog.selection.seeAll')}
+              </a>
+            )}
+          </div>
+          <ul class="grid grid-cols-2 gap-x-5 gap-y-12 pt-10 sm:gap-x-8 lg:grid-cols-4">
+            {row.products.map((card, i) => (
+              <ProductCard card={card} index={i} headingLevel="h3" />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+<header class={`text-center ${hero || selections.length > 0 ? 'pt-24' : 'pt-6'}`}>
+  <p class={`text-accent ${small}`}>{model.eyebrow}</p>
+  <ListHeading class="mt-3 font-serif text-[clamp(2.25rem,4.6vw,3.25rem)] leading-[1.04]">{model.heading}</ListHeading>
+</header>
+
+<div class={`cave-filets mt-8 flex flex-wrap items-center gap-x-8 gap-y-3 px-1 py-4 text-muted ${small}`}>
+  {
+    model.categories.length > 0 && (
+      <nav aria-label={t('catalog.categories.label')} class="flex min-w-0 flex-wrap gap-x-6 gap-y-2">
+        {model.categories.map((category) => (
+          <a href={category.href} class="hover:text-accent">
+            {category.text}
+          </a>
+        ))}
+      </nav>
+    )
+  }
+  <CatalogSort
+    model={model.sort}
+    class="ml-auto flex flex-wrap items-baseline gap-x-5 gap-y-2 [&_a:hover]:text-accent [&_a[aria-current]]:text-accent"
+  />
+</div>
+
+{
+  /* role="status" est le contrat, pas la formulation : un catalogue vide doit
+     s'annoncer au lieu d'afficher une grille blanche. */
+  model.products.length === 0 && (
+    <p role="status" class="py-24 text-center font-serif text-2xl italic text-muted">
+      {t('catalog.empty.default')}
+    </p>
+  )
+}
+
+{
+  model.products.length > 0 && (
+    <ul class="grid grid-cols-2 gap-x-5 gap-y-14 py-12 sm:grid-cols-3 sm:gap-x-8 lg:grid-cols-4">
+      {model.products.map((card, i) => (
+        <ProductCard card={card} index={i} />
+      ))}
+    </ul>
+  )
+}
+
+<CatalogPagination
+  model={model.pagination}
+  class={`flex items-center justify-center gap-5 border-t border-line py-10 text-muted [&_a:hover]:text-accent [&_a[aria-current]]:text-accent ${small}`}
+/>

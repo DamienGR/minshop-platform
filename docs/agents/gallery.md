@@ -136,7 +136,7 @@ A theme is in the library when its folder holds a `gallery.json`, its sheet:
 
 `set` names the set's folder inside the sets folder given to the command;
 the set must be of the theme's category, put a product forward, describe a
-category and publish a `la-marque` page. The four themes the core ships have
+category and publish a `la-marque` page. The five themes the core ships have
 one. `theme:check` reads only source files, so the sheet is no part of the
 theme's code; `shopctl new --from-theme` leaves it out of the copy, which is
 the shop's theme and not the library's. One series per theme: a theme holds

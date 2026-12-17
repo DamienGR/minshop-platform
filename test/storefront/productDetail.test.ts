@@ -490,12 +490,13 @@ describe('the gallery opened large (ticket #320)', () => {
     expect(none).not.toContain('data-lightbox');
     expect(none).not.toContain('data-page-lightbox');
   });
-  it('opens large only in a theme that asks: atelier, the witness', async () => {
+  it('opens large only in a theme that asks: atelier, the witness, and cave', async () => {
+    // A label is read up close: cave asks too (ticket #322, category 6).
     const pages = import.meta.glob<{ default: unknown }>('../../src/themes/*/ProductDetail.astro', { eager: true });
     const model = detail({ images: frames, heroImage: hero });
     for (const [path, module] of Object.entries(pages)) {
       const html = await render(module.default, { model, purchase: purchase() });
-      const asks = path.includes('/themes/atelier/');
+      const asks = path.includes('/themes/atelier/') || path.includes('/themes/cave/');
       expect(html.includes('data-page-lightbox'), path).toBe(asks);
     }
   });

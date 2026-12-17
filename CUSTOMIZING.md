@@ -926,9 +926,9 @@ That separation is the point: edit your own theme and an upstream change to the
 default can never collide with your work. Editing `default/` directly gives that
 guarantee up.
 
-The same rule covers the other shipped designs, `studio/` and `market/`, and
-their ids are reserved along with `default` so upstream always has somewhere to
-put them.
+The same rule covers the other shipped designs, `studio/`, `market/` and
+`cave/`, and their ids are reserved along with `default` so upstream always
+has somewhere to put them.
 
 ## Starting from Studio or Market
 
@@ -950,10 +950,13 @@ npm run test:storefront-contract
 npm run verify
 ```
 
-Provenance: `default`, `studio`, and `market` are original designs written for
-this repository. They embed no third-party assets — every font stack resolves
-to system faces, and Studio's grain texture is an inline SVG authored here — so
-copying one into your theme carries no license or attribution obligation.
+Provenance: `default`, `studio`, `market` and `cave` are original designs
+written for this repository. `default` and `studio` embed no third-party
+assets — their font stacks resolve to system faces, and Studio's grain texture
+is an inline SVG authored here — so copying one carries no license or
+attribution obligation. `market` (Archivo) and `cave` (EB Garamond)
+embed fonts under the SIL Open Font License: copy their `fonts/` folder whole,
+its `OFL.txt` included, which `theme:check` requires beside the files.
 
 Which theme is active is one value:
 

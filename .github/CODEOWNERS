@@ -26,6 +26,8 @@
 /src/ @DamienGR
 # client: The shop's own design.
 /src/themes/*/
+# core: Shipped design "cave". A shop customizes its own theme, never this one, or the next upgrade conflicts.
+/src/themes/cave/ @DamienGR
 # core: Shipped design "market". A shop customizes its own theme, never this one, or the next upgrade conflicts.
 /src/themes/market/ @DamienGR
 # core: Shipped design "studio". A shop customizes its own theme, never this one, or the next upgrade conflicts.

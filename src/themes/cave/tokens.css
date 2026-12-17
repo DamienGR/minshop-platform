@@ -1,0 +1,211 @@
+/*
+ * ── Cave — la pierre et la lie-de-vin ─────────────────────────────────────
+ *
+ * Pour le caviste, le domaine ou la brasserie (catégorie 6 de la librairie,
+ * ticket #322). Le socle a déjà le papier chaud de `default`, le mur sombre de
+ * `studio`, l'étal dense de `market` et le tarif d'atelier d'`atelier`. Celle-ci
+ * est une cave voûtée : chaque bouteille dans sa niche, chaque nom sur son
+ * étiquette.
+ *
+ * Deux gestes font le dessin, et la couleur ne fait que les poser :
+ *
+ *   - la NICHE (`.cave-niche`) : la photo d'un produit s'inscrit dans un arc en
+ *     plein cintre, creusé dans la pierre (`surface`), comme une bouteille
+ *     rangée dans le mur d'un caveau. Une bouteille est plus haute que large ;
+ *     l'arc la tient debout, là où un cadre carré la couche. Le bandeau d'un
+ *     rayon prend l'arc surbaissé d'une voûte (`.cave-voute`) ;
+ *   - l'ÉTIQUETTE : le nom en serif, centré, l'origine en petites capitales
+ *     espacées, entre deux filets fins (`.cave-filets`), comme sur une bouteille.
+ *     La fiche technique se lit comme une carte des vins, le libellé et la
+ *     valeur reliés par des points de conduite (`.cave-carte`).
+ *
+ * Couleur : la pierre calcaire pour le papier, une pierre plus soutenue pour
+ * les niches, une encre presque noire tirée vers le vin, et la lie-de-vin pour
+ * tout ce qui se clique. Un seul accent : une carte de caviste est imprimée à
+ * une encre, et un second ton rendrait la page bavarde. Chaque couleur de texte
+ * dépasse 4,5:1 sur le papier comme sur la pierre (la plus faible : 4,93).
+ *
+ * EB Garamond pour les titres, les noms et les prix : la lettre d'une étiquette
+ * de vin, servie par la boutique (ticket #321, 50 Kio, licence OFL à côté,
+ * affichée en `swap`). Le romain 500 porte `font-serif`, que le socle donne
+ * aussi à ses titres (panier, commande, pages) ; l'italique 400 porte les
+ * accroches. Cormorant, essayée d'abord, dessine un accent circonflexe haut et
+ * pointu qui, sur « Château » ou « goût », se lit comme une coquille. Le texte
+ * courant reste en faces système : une Garamond fatigue sous 16 px.
+ */
+@font-face {
+  font-family: 'EB Garamond';
+  font-style: normal;
+  /* Toute graisse demandée à `font-serif` reçoit le romain 500 : une Garamond
+     maigre se perd en petit corps sur la pierre, et un gras fabriqué par le
+     navigateur l'empâte. */
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./fonts/eb-garamond-latin-500-normal.woff2') format('woff2');
+  /* Le sous-ensemble latin du fichier. Un caractère qui n'y est pas (l'espace
+     fine insécable, U+202F, devant € et :) vient de la face suivante de la
+     pile. */
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'EB Garamond';
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./fonts/eb-garamond-latin-400-italic.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@theme {
+  /* Lie-de-vin : tout ce qui se clique, et rien d'autre. 9,93:1 sur le papier,
+     8,69:1 sur la pierre : le lien de texte passe AA partout où il se pose. */
+  --color-brand: #6b1e32;
+  /* Le survol fonce : sur une page claire, éclaircir un lien le fait reculer
+     au moment où on le vise. */
+  --color-brand-hover: #531526;
+  --color-accent: #6b1e32;
+  --color-on-brand: #f3f0e8;
+
+  /* Presque noir, tiré vers le vin plutôt que vers le bleu : 14,76:1. */
+  --color-ink: #241b1d;
+  /* La pierre calcaire d'un mur de cave, plus grise que le lin d'`atelier`. */
+  --color-paper: #f3f0e8;
+  /* La pierre des niches et des panneaux, un cran plus soutenue. */
+  --color-surface: #e6e0d3;
+  --color-line: #d2c9b8;
+  --color-muted: #5b4f50;
+  --color-faint: #685c5c;
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  /* Chaque secours est une face système : le titre s'affiche avant la fonte,
+     et sans elle. */
+  --font-serif: 'EB Garamond', 'Garamond', 'Iowan Old Style', 'Palatino Linotype', Palatino,
+    Georgia, 'Times New Roman', serif;
+
+  /* Des angles à peine adoucis : une pierre taillée, pas une pastille. L'arc
+     des niches est un geste à part (`.cave-niche`). */
+  --radius-md: 3px;
+  --radius-lg: 4px;
+}
+
+/* Une colonne de cave, ni étroite comme un livre ni large comme un étal :
+   quatre bouteilles de front tiennent dans 80rem avec leur air. */
+:root {
+  --page-max: 80rem;
+  --page-pad-x: clamp(1.25rem, 4vw, 3rem);
+  --page-pad-y: 2rem;
+}
+
+/* Les pages (la maison, les conditions) se lisent comme une lettre du
+   domaine : mesure étroite, titres en Garamond, plus grands qu'ailleurs, car
+   la Garamond paraît petite à corps égal. */
+:root {
+  --prose-measure: 38rem;
+  --prose-leading: 1.7;
+  --prose-h1-size: 2.75rem;
+  --prose-h1-tracking: -0.01em;
+  --prose-h2-size: 1.875rem;
+  --prose-h2-tracking: -0.005em;
+  --prose-h3-size: 1.375rem;
+}
+
+/* Le doré des filets d'étiquette. Décoratif seulement : aucun texte ne
+   s'écrit dans cette couleur. */
+:root {
+  --cave-or: #a8894e;
+}
+
+@layer base {
+  :where(a, button, input, select, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 3px;
+  }
+
+  /* La Garamond a des chiffres elzéviriens, qui montent et descendent : dans un
+     prix, des chiffres alignés se lisent mieux. */
+  .font-serif.tabular-nums,
+  .tabular-nums .font-serif {
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  .markdown-content h2,
+  .markdown-content h3 {
+    font-family: var(--font-serif);
+  }
+}
+
+@layer components {
+  /* La niche : un arc en plein cintre au-dessus d'un rectangle. `9999px` est
+     ramené par le navigateur à la moitié de la largeur, quelle que soit la
+     taille de la carte : l'arc reste un demi-cercle. */
+  .cave-niche {
+    border-radius: 9999px 9999px 0 0;
+  }
+
+  /* La voûte surbaissée d'un bandeau large : une demi-ellipse, plate comme le
+     plafond d'un caveau, là où un plein cintre mangerait la photo. */
+  .cave-voute {
+    border-radius: 50% 50% 0 0 / 2.5rem 2.5rem 0 0;
+  }
+
+  @media (min-width: 64rem) {
+    .cave-voute {
+      border-radius: 50% 50% 0 0 / 4.5rem 4.5rem 0 0;
+    }
+  }
+
+  /* Les deux filets d'une étiquette, au-dessus et au-dessous de ce qu'ils
+     encadrent : un trait, puis un second trois pixels plus loin. Le second
+     est un fond, transparent ailleurs, pour se poser sur la pierre comme sur
+     le papier. */
+  .cave-filets {
+    border-top: 1px solid var(--cave-or);
+    border-bottom: 1px solid var(--cave-or);
+    background-image: linear-gradient(var(--cave-or), var(--cave-or)), linear-gradient(var(--cave-or), var(--cave-or));
+    background-size: 100% 1px;
+    background-position:
+      0 3px,
+      0 calc(100% - 3px);
+    background-repeat: no-repeat;
+  }
+
+  /* La carte des vins : le libellé, des points de conduite, la valeur. Les
+     points sont un fond, pas des caractères : un lecteur d'écran lit le
+     libellé puis la valeur, sans rien entre les deux. */
+  .cave-carte > div {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+
+  .cave-carte dt {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: baseline;
+    gap: 0.5rem;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .cave-carte dt::after {
+    content: '';
+    flex: 1 1 1.5rem;
+    min-width: 1.5rem;
+    height: 1px;
+    background-image: radial-gradient(circle, var(--color-faint) 0.6px, transparent 0.8px);
+    background-size: 5px 1px;
+    background-repeat: repeat-x;
+    transform: translateY(-0.2em);
+  }
+
+  .cave-carte dd {
+    flex: 0 1 auto;
+    max-width: 62%;
+    text-align: right;
+  }
+}

@@ -45,8 +45,10 @@ describe('the library’s theme sheets', () => {
     .map((theme) => [theme, join(ROOT, THEMES_DIR, theme, GALLERY_SHEET)])
     .filter(([, file]) => existsSync(file));
 
-  it('covers the four themes the core ships', () => {
-    expect(sheets.map(([theme]) => theme)).toEqual(expect.arrayContaining(['atelier', 'default', 'market', 'studio']));
+  it('covers the five themes the core ships', () => {
+    expect(sheets.map(([theme]) => theme)).toEqual(
+      expect.arrayContaining(['atelier', 'cave', 'default', 'market', 'studio']),
+    );
   });
 
   it.each(sheets)('%s has a sheet the gallery accepts', (_theme, file) => {

@@ -1,0 +1,110 @@
+---
+import type { CategoryPageModel } from '../../features/storefront/models';
+import ProductCard from './ProductCard.astro';
+import StoreImage from '../../features/storefront/controls/StoreImage.astro';
+import CatalogSort from '../../features/storefront/controls/CatalogSort.astro';
+import CatalogPagination from '../../features/storefront/controls/CatalogPagination.astro';
+import { t } from '../../features/i18n';
+
+/**
+ * Cave — un rayon : sous sa voûte, ses bouteilles dans leurs niches.
+ *
+ * La photo de la catégorie (Admin → Catégories), quand il y en a une, s'étire
+ * en bandeau sous l'arc surbaissé d'une voûte (`.cave-voute`), bas sur grand
+ * écran pour que la première rangée reste dans le premier écran. Dessous, le
+ * nom du rayon et sa phrase, centrés comme une rubrique de carte des vins ;
+ * puis la bande des sous-rayons et du tri entre deux filets, et la même
+ * grille de niches que l'accueil.
+ *
+ * Le texte de la page (`pageTextHtml`) vient après les bouteilles, sur la
+ * première page seulement, à la mesure d'une lettre du domaine.
+ *
+ * <CatalogSort> et <CatalogPagination> sont habillés par `class` seulement :
+ * leurs liens portent l'ordre du commerçant et l'URL canonique.
+ */
+interface Props {
+  model: CategoryPageModel;
+}
+
+const { model } = Astro.props;
+const [store, ...trail] = model.breadcrumb;
+const small = 'text-[11px] font-medium uppercase tracking-[0.2em]';
+---
+
+<nav aria-label={t('shell.nav.breadcrumb')} class={`flex flex-wrap gap-x-3 gap-y-1 pt-2 text-faint ${small}`}>
+  {store && <a href={store.href} class="hover:text-accent">{store.text}</a>}
+  {
+    trail.map((link) => (
+      <span class="flex gap-x-3">
+        <span aria-hidden="true">/</span>
+        <a href={link.href} class="hover:text-accent">
+          {link.text}
+        </a>
+      </span>
+    ))
+  }
+</nav>
+
+{
+  model.image && (
+    <div class="cave-voute mt-5 overflow-hidden bg-surface">
+      <StoreImage image={model.image} class="aspect-[2/1] w-full object-cover sm:aspect-[3/1] lg:aspect-[4/1]" />
+    </div>
+  )
+}
+
+<header class={`text-center ${model.image ? 'mt-10' : 'mt-8'}`}>
+  <h1 class="font-serif text-[clamp(2.5rem,5vw,3.75rem)] leading-[1.02]">{model.name}</h1>
+  {
+    model.description && (
+      <p class="mx-auto mt-4 max-w-2xl font-serif text-xl italic leading-snug text-muted">{model.description}</p>
+    )
+  }
+</header>
+
+<div class={`cave-filets mt-10 flex flex-wrap items-center gap-x-8 gap-y-3 px-1 py-4 text-muted ${small}`}>
+  {
+    model.children.length > 0 && (
+      <nav aria-label={t('catalog.categories.label')} class="flex min-w-0 flex-wrap gap-x-6 gap-y-2">
+        {model.children.map((link) => (
+          <a href={link.href} class="hover:text-accent">
+            {link.text}
+          </a>
+        ))}
+      </nav>
+    )
+  }
+  <CatalogSort
+    model={model.sort}
+    class="ml-auto flex flex-wrap items-baseline gap-x-5 gap-y-2 [&_a:hover]:text-accent [&_a[aria-current]]:text-accent"
+  />
+</div>
+
+{
+  model.products.length === 0 && (
+    <p role="status" class="py-24 text-center font-serif text-2xl italic text-muted">
+      {t('catalog.empty.category')}
+    </p>
+  )
+}
+
+{
+  model.products.length > 0 && (
+    <ul class="grid grid-cols-2 gap-x-5 gap-y-14 py-12 sm:grid-cols-3 sm:gap-x-8 lg:grid-cols-4">
+      {model.products.map((card, i) => (
+        <ProductCard card={card} index={i} />
+      ))}
+    </ul>
+  )
+}
+
+<CatalogPagination
+  model={model.pagination}
+  class={`flex items-center justify-center gap-5 border-t border-line py-10 text-muted [&_a:hover]:text-accent [&_a[aria-current]]:text-accent ${small}`}
+/>
+
+{
+  model.pageTextHtml && (
+    <div class="markdown-content mx-auto mt-12 max-w-[38rem]" set:html={model.pageTextHtml} />
+  )
+}
