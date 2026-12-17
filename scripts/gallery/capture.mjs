@@ -16,13 +16,14 @@
  * theme, so the build left behind is the last theme's.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { THEMES_DIR, discoverThemeIds, isValidThemeId } from '../themes.mjs';
+import { ALCOHOL_BANNER_DEFAULT } from '../../src/features/legal/alcohol.ts';
 import { SetError, builtBucket, loadSet, readSet } from './load-set.mjs';
 import {
   DEVICES,
@@ -45,6 +46,8 @@ const FROZEN_TIME = new Date('2026-06-15T10:00:00+02:00');
 const WEBP_QUALITY = 0.86;
 const READY_TIMEOUT_MS = 120_000;
 const bin = (name) => resolve('node_modules/.bin', name);
+/** Where the built Worker's static files are served from (its `assets`). */
+const BUILT_ASSETS = 'dist/client';
 
 class CaptureError extends Error {
   constructor(message, code, details = []) {
@@ -84,8 +87,12 @@ function planRun(themes, setsDir) {
       const setDir = join(setsDir, sheet.set);
       const set = readSet(setDir);
       const { targets, issues } = captureTargets(set, sheet);
-      if (!targets) problems.push(...issues.map((issue) => `${theme} (jeu ${sheet.set}) : ${issue}`));
-      else runs.push({ theme, sheet, setDir, targets });
+      const banner = set.alcohol ? join(setDir, set.alcohol.banner) : null;
+      if (banner && !existsSync(banner)) {
+        issues.push(`le bandeau officiel ${set.alcohol.banner} n’est pas dans le jeu (ADR 0039).`);
+      }
+      if (!targets || issues.length > 0) problems.push(...issues.map((issue) => `${theme} (jeu ${sheet.set}) : ${issue}`));
+      else runs.push({ theme, sheet, setDir, targets, banner });
     } catch (error) {
       if (!(error instanceof SetError || error instanceof CaptureError)) throw error;
       problems.push(`${theme} : ${error.message}`, ...error.details.map((detail) => `${theme} :   ${detail}`));
@@ -112,12 +119,24 @@ function freePort() {
   });
 }
 
+/**
+ * `wrangler dev`'s arguments for the built Worker on `state`. A set that sells
+ * alcohol switches the shop's `legal.alcohol` on through the `ALCOHOL` var,
+ * the default a store.config.ts that says nothing takes (ADR 0039): the age
+ * box, the health message and the banner are captured as a real cave shows
+ * them.
+ */
+export function serveArgs({ state, port, alcohol = false }) {
+  const args = ['dev', '--config', 'dist/server/wrangler.json', '--persist-to', state, '--port', String(port), '--ip', '127.0.0.1'];
+  if (alcohol) args.push('--var', 'ALCOHOL:on');
+  return args;
+}
 /** The built Worker on `state`, until `stop()`. */
-async function serve(state) {
+async function serve(state, { alcohol = false } = {}) {
   const port = await freePort();
   const child = spawn(
     bin('wrangler'),
-    ['dev', '--config', 'dist/server/wrangler.json', '--persist-to', state, '--port', String(port), '--ip', '127.0.0.1'],
+    serveArgs({ state, port, alcohol }),
     // Its own process group, so that stopping it stops workerd with it.
     { detached: true, stdio: ['ignore', 'ignore', 'pipe'] },
   );
@@ -295,10 +314,17 @@ export async function capture({ themes, setsDir, out, skipBuild = false, log = (
         build(run.theme);
       }
       const state = mkdtempSync(join(tmpdir(), 'minshop-gallery-'));
+      // The official banner, where the Worker serves it from: a file of the
+      // shop's public/, which the build copies into its static files.
+      const banner = run.banner ? join(BUILT_ASSETS, ALCOHOL_BANNER_DEFAULT) : null;
       try {
         log('  chargement du jeu…');
         loadSetAs(run.theme, { setDir: run.setDir, persistTo: state, bucket: builtBucket() });
-        const server = await serve(state);
+        if (banner) {
+          mkdirSync(dirname(banner), { recursive: true });
+          copyFileSync(run.banner, banner);
+        }
+        const server = await serve(state, { alcohol: Boolean(banner) });
         try {
           const shots = await photograph({ browser, converter, base: server.base, theme: run.theme, targets: run.targets, out, log });
           entries.push(manifestEntry(run.theme, run.sheet, shots, core));
@@ -307,6 +333,7 @@ export async function capture({ themes, setsDir, out, skipBuild = false, log = (
         }
       } finally {
         rmSync(state, { recursive: true, force: true });
+        if (banner) rmSync(banner, { force: true });
       }
     }
     await converter.close();

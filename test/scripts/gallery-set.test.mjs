@@ -148,6 +148,17 @@ describe('a set’s document (ticket #323)', () => {
     ]);
   });
 
+  it('takes the official banner of a shop that sells alcohol, and nothing else for it (ADR 0039)', () => {
+    expect(judgeSet(SET).set.alcohol).toBeNull();
+    expect(judgeSet({ ...SET, alcohol: { banner: 'photos/bandeau-mineurs.png' } }).set.alcohol).toEqual({
+      banner: 'photos/bandeau-mineurs.png',
+    });
+    for (const alcohol of [true, {}, { banner: '/etc/bandeau.png' }, { banner: '../bandeau.png' }]) {
+      const { set, issues } = judgeSet({ ...SET, alcohol });
+      expect(set, JSON.stringify(alcohol)).toBeNull();
+      expect(issues).toEqual([{ at: 'alcohol.banner', message: expect.stringContaining('bandeau officiel') }]);
+    }
+  });
   it('insists on the tool the photos come from', () => {
     const { issues } = judgeSet({ ...SET, generator: '  ' });
     expect(issues).toEqual([{ at: 'generator', message: expect.stringContaining('usage commercial') }]);

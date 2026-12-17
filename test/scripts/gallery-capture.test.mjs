@@ -9,6 +9,7 @@ import { join } from 'node:path';
 
 import { discoverThemeIds, THEMES_DIR } from '../../scripts/themes.mjs';
 import { judgeSet } from '../../scripts/gallery/set.mjs';
+import { serveArgs } from '../../scripts/gallery/capture.mjs';
 import {
   BRAND_PAGE,
   DEVICES,
@@ -117,6 +118,15 @@ describe('the views', () => {
   });
 });
 
+describe('the served shop', () => {
+  it('sells alcohol only for a set that declares it (ADR 0039)', () => {
+    const plain = serveArgs({ state: '/tmp/etat', port: 8790 });
+    expect(plain).toEqual(['dev', '--config', 'dist/server/wrangler.json', '--persist-to', '/tmp/etat', '--port', '8790', '--ip', '127.0.0.1']);
+    // The var `legal.alcohol` takes under a store.config.ts that says nothing (src/config.ts).
+    expect(serveArgs({ state: '/tmp/etat', port: 8790, alcohol: true })).toEqual([...plain, '--var', 'ALCOHOL:on']);
+    expect(readFileSync(join(ROOT, 'src/config.ts'), 'utf8')).toContain("alcohol: env.ALCOHOL === 'on'");
+  });
+});
 describe('the manifest', () => {
   const thumb = { file: 'x/t.webp', width: 5, height: 10 };
   const shot = (view, device) => ({ view, device, file: `x/${view}-${device}.webp`, width: 10, height: 20, thumb });
