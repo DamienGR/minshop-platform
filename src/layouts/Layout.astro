@@ -42,7 +42,8 @@ interface Props {
   noindex?: boolean;
   /** This page carries the banner of the arrêté du 17 octobre 2016 on a shop
    *  that sells alcohol (ADR 0039): the home page and the pages that lead to
-   *  payment. The health message stands on every page regardless. */
+   *  payment, across the bottom, under the theme's footer. The health message
+   *  stands on every page regardless. */
   alcoholBanner?: boolean;
 }
 
@@ -236,7 +237,6 @@ const shell = buildShellModel({
   </head>
   <body class="flex min-h-screen flex-col bg-paper text-ink antialiased">
     <StoreHeader model={shell} />
-    {showsAlcoholBanner && <AlcoholBanner />}
 
     <main class="page-shell">
       <slot />
@@ -244,6 +244,7 @@ const shell = buildShellModel({
 
     <HealthMessage />
     <StoreFooter model={shell} />
+    {showsAlcoholBanner && <AlcoholBanner />}
 
     {/* Slide-out cart drawer. Progressive enhancement: hidden + inert until JS
         opens it; the /cart page and plain form posts are the no-JS baseline. */}

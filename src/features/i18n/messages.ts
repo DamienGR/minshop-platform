@@ -320,7 +320,11 @@ export const fr = {
   // ─── Vente d’alcool (ADR 0039) ─────────────────────────────────────────────────
   'alcohol.ageConfirm': 'Je certifie avoir 18 ans révolus.',
   'alcohol.healthMessage': 'L’abus d’alcool est dangereux pour la santé, à consommer avec modération.',
-  'alcohol.bannerAlt': 'Interdiction de vente de boissons alcooliques aux mineurs de moins de 18 ans.',
+  // The banner's three levels, as the arrêté du 17 octobre 2016 words them:
+  // reproduced, never reworded (AlcoholBanner.astro).
+  'alcohol.banner.ban': 'Interdiction de vente de boissons alcooliques aux mineurs de moins de 18 ans',
+  'alcohol.banner.proof': 'La preuve de majorité de l’acheteur est exigée au moment de la vente en ligne.',
+  'alcohol.banner.law': 'Code de la santé publique, art. L. 3342-1 et L. 3353-3',
   'checkout.error.age': 'Vous devez certifier avoir 18 ans révolus pour commander : la vente d’alcool aux mineurs est interdite.',
 
   'http.notFound': 'Introuvable',

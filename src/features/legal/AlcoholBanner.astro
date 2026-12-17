@@ -1,11 +1,15 @@
 ---
 /**
- * The banner of the arrêté du 17 octobre 2016 (ticket #311, ADR 0039): on a
- * shop that sells alcohol, full width under the header of the home page and
- * of every page that leads to payment. It is the official image, a file of
- * the shop's own `public/` (`legal.alcoholBanner`), drawn as it is: never
- * cropped, never animated, never restyled. Renders nothing on a shop that
- * sells no alcohol.
+ * The banner of the arrêté du 17 octobre 2016 (ticket #311, ADR 0039 and its
+ * amendment of 2026-12-17): on a shop that sells alcohol, across the bottom of
+ * the home page and of every page that leads to payment, under the theme's
+ * footer. Renders nothing on a shop that sells no alcohol.
+ *
+ * The arrêté gives a model and its graphic rules, not a file: the core draws
+ * it in HTML, to those rules, and its look lives in base.css (`.alcohol-banner`)
+ * rather than in a theme, which can neither restyle nor leave it out. Three
+ * levels of text, worded as the model words them: the ban, the proof of age,
+ * the articles of the code. No logo: the rules name none.
  */
 import { getConfig } from '../../config';
 import { t } from '../i18n';
@@ -17,7 +21,11 @@ const gate = alcoholGate(getConfig().legal);
 {
   gate.required && (
     <div class="alcohol-banner" data-alcohol-banner>
-      <img src={gate.bannerSrc} alt={t('alcohol.bannerAlt')} decoding="async" />
+      <div class="alcohol-banner-text">
+        <p class="alcohol-banner-ban">{t('alcohol.banner.ban')}</p>
+        <p class="alcohol-banner-proof">{t('alcohol.banner.proof')}</p>
+        <p class="alcohol-banner-law">{t('alcohol.banner.law')}</p>
+      </div>
     </div>
   )
 }

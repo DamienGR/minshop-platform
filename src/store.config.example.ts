@@ -53,10 +53,9 @@ export const storeOverrides: DeepPartial<SiteConfig> = {
   // A shop that sells alcohol (ADR 0039): the cart, /checkout and Buy now ask
   // « Je certifie avoir 18 ans révolus » and the server refuses without it,
   // every page prints the health message, and the home and payment pages the
-  // official banner of the arrêté du 17 octobre 2016, a file the shop puts in
-  // public/legal/interdiction-vente-mineurs.png (or names in alcoholBanner).
-  // The manifest declares `commerce.alcohol: true`, and `npm run
-  // config:validate` refuses the two when they disagree, or the banner missing.
+  // banner of the arrêté du 17 octobre 2016, which the core draws (no file to
+  // provide). The manifest declares `commerce.alcohol: true`, and `npm run
+  // config:validate` refuses the two when they disagree.
   //
   // legal: { alcohol: true },
   //

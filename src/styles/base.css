@@ -26,17 +26,60 @@
   padding-block: var(--page-pad-y, 3rem);
 }
 
-/* The sale of alcohol (ADR 0039). The official banner spans the page under
-   the header and is drawn whole: never cropped, never restyled. The health
-   message sits above the footer, at the page's width, readable rather than
-   small print. */
+/* The sale of alcohol (ADR 0039). The banner follows the graphic rules of the
+   arrêté du 17 octobre 2016, point by point, and no theme's colours or fonts:
+   - Helvetica Neue, bold for the first level, regular for the second, medium
+     for the third (the legal references); where the face is not installed,
+     its closest metric twin takes it (Arial, Liberation Sans);
+   - black at 100 % on white;
+   - a rule of at least 3 pt (4 px) around the text, adjusted edge to edge;
+   - first and second levels centred, the third set right, aligned on the
+     end of the first: the text block is as wide as its widest line, and
+     centred;
+   - a white margin kept inside the frame;
+   - one scale for the three levels (em), so the composition grows and shrinks
+     as one (« l'homothétie »);
+   - at least 60 px high, across the whole width of the page.
+   The health message sits above the footer, at the page's width, readable
+   rather than small print. */
 .alcohol-banner {
+  display: flex;
+  justify-content: center;
+  align-items: center;
   width: 100%;
+  min-height: 60px;
+  padding: 0.625em 1.25em;
+  border: 4px solid #000;
+  background: #fff;
+  color: #000;
+  font-family: 'Helvetica Neue', Helvetica, Arial, 'Liberation Sans', sans-serif;
+  /* 16 px on a phone, so the third level, the smallest, stays readable. */
+  font-size: clamp(1rem, 0.8rem + 0.6vw, 1.375rem);
+  line-height: 1.25;
+  letter-spacing: normal;
+  text-transform: none;
 }
-.alcohol-banner img {
-  display: block;
-  width: 100%;
-  height: auto;
+.alcohol-banner-text {
+  width: fit-content;
+  max-width: 100%;
+}
+.alcohol-banner-ban {
+  margin: 0;
+  font-weight: 700;
+  text-align: center;
+}
+.alcohol-banner-proof {
+  margin: 0.25em 0 0;
+  font-size: 0.8em;
+  font-weight: 400;
+  text-align: center;
+}
+.alcohol-banner-law {
+  margin: 0.5em 0 0;
+  font-size: 0.6em;
+  font-weight: 500;
+  text-align: right;
+  text-transform: uppercase;
 }
 .health-message {
   margin-inline: auto;

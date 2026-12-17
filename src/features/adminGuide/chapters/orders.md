@@ -65,7 +65,7 @@ Quand votre boutique vend de l’alcool, l’agence l’active avec vous, et la 
 
 - le panier, l’achat immédiat et la page de commande demandent au client de cocher « Je certifie avoir 18 ans révolus. » ; sans cette case, la commande est refusée avant de réserver le stock ;
 - chaque page de la boutique affiche « L’abus d’alcool est dangereux pour la santé, à consommer avec modération. » ;
-- l’accueil et les pages qui mènent au paiement affichent le bandeau officiel d’interdiction de vente aux mineurs.
+- l’accueil et les pages qui mènent au paiement affichent en bas de page, sur toute la largeur, le bandeau d’interdiction de vente aux mineurs, composé comme l’arrêté le demande. Vous n’avez aucun fichier à fournir.
 
 La preuve reste sur la commande : **Exporter en CSV** donne, dans la colonne « Age confirmed at », le jour et l’heure où le client a coché la case.
 

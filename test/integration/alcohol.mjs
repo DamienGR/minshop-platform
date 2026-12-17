@@ -18,7 +18,6 @@ import { startBuiltWorker } from '../helpers/built-worker.mjs';
 import { encryptSecret } from '../../src/features/secrets/crypto.ts';
 import { t } from '../../src/features/i18n/index.ts';
 import { hashPassword } from '../../src/features/auth/password.ts';
-import { ALCOHOL_BANNER_DEFAULT } from '../../src/features/legal/alcohol.ts';
 
 const ORIGIN = 'https://store.test';
 const SECRETS_KEK = 'alcohol-suite-key-encryption-key';
@@ -37,7 +36,9 @@ const ADDRESS = {
 /** As an escaped page writes them: the catalog's apostrophes are typographic. */
 const HEALTH = t('alcohol.healthMessage');
 const BOX = /<input[^>]*name="confirm_age"[^>]*required/;
-const BANNER = `src="${ALCOHOL_BANNER_DEFAULT}"`;
+/** The banner the core draws (AlcoholBanner.astro): its marker, then its three levels. */
+const BANNER = 'data-alcohol-banner';
+const BANNER_LINES = ['alcohol.banner.ban', 'alcohol.banner.proof', 'alcohol.banner.law'].map((key) => t(key));
 /** UTC to the second, as datetime() writes it. */
 const MOMENT = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 
@@ -133,6 +134,17 @@ try {
     for (const path of ['/', '/cart', `/express?product_id=${PRODUCT}`]) {
       assert.ok((await text(path)).includes(BANNER), `${path} has no banner`);
     }
+    // Drawn by the core, in text, under the theme's footer: no file to serve.
+    const home = await text('/');
+    const at = home.indexOf(BANNER);
+    assert.ok(at > home.lastIndexOf('</footer>'), 'the banner is not under the footer');
+    let from = at;
+    for (const line of BANNER_LINES) {
+      const found = home.indexOf(line, from);
+      assert.ok(found > from, `the banner does not say « ${line} » in its place`);
+      from = found;
+    }
+    assert.doesNotMatch(home.slice(at, from), /<img/, 'the banner is an image');
     assert.ok(!(await text('/products/cidre-brut')).includes(BANNER), 'the product page carries the banner');
   });
 
