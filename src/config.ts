@@ -4,7 +4,6 @@ import { DEFAULT_CURRENCY, DEFAULT_TIME_ZONE } from './features/i18n/locale.ts';
 import { formatDateTime } from './features/i18n/format.ts';
 import type { ShippingConfig } from './features/shipping/calculator';
 import { DEFAULT_VAT_RATE_BPS, type VatExemption } from './features/legal/vat.ts';
-import { ALCOHOL_BANNER_DEFAULT } from './features/legal/alcohol.ts';
 import { OPEN_AI_POLICY, type AiPolicy } from './features/seo/robots.ts';
 
 /**
@@ -101,18 +100,17 @@ export interface SiteConfig {
      * The shop sells alcohol (ADR 0039): the cart, /checkout and Buy now ask
      * the buyer to certify being of age and the server refuses without it,
      * every storefront page prints the health message, and the home and
-     * payment pages the banner of the arrêté du 17 octobre 2016.
+     * payment pages the banner of the arrêté du 17 octobre 2016, which the
+     * core draws (AlcoholBanner.astro): the shop has no file to provide.
      *
      * The manifest's `commerce.alcohol` is the agency's record of it;
      * `npm run config:validate` refuses a shop whose manifest and build
-     * disagree, or whose build has no banner file. The `ALCOHOL` var (`on`)
+     * disagree. The `ALCOHOL` var (`on`)
      * is the default under a store.config.ts that does not set it, for a test
      * that boots the built Worker, as `INVOICING` is; the wrangler template
      * renders no such var.
      */
     alcohol: boolean;
-    /** The official banner, a root-relative file of the shop's `public/`. */
-    alcoholBanner: string;
   };
   /**
    * The numbered invoice (ADR 0036): every paid order gets its invoice, issued
@@ -364,7 +362,6 @@ function defaultConfig(): SiteConfig {
       vatRateBps: DEFAULT_VAT_RATE_BPS, // 20 % — the French standard rate
       vatExemption: null, // 'franchise' for a seller under art. 293 B du CGI
       alcohol: env.ALCOHOL === 'on', // ADR 0039: with commerce.alcohol in the manifest
-      alcoholBanner: ALCOHOL_BANNER_DEFAULT, // the official banner, in the shop's public/
     },
     invoicing: {
       enabled: env.INVOICING === 'on', // the numbered invoice (ADR 0036): with invoiceStrategy: invoice in the manifest

@@ -11,44 +11,35 @@
  * refuses both through `alcoholDisagreement()`, as it refuses a VAT the build
  * would not charge (scripts/store-vat.mjs).
  *
- * Switched on, the build also needs the official banner of the arrêté du
- * 17 octobre 2016 among the shop's own files: the core does not ship it, and a
- * page without it would miss an obligation in silence.
+ * The banner of the arrêté du 17 octobre 2016 asks nothing of the shop: the
+ * core draws it (AlcoholBanner.astro), so the switch is the whole of it.
  *
  * Usage:
- *   node scripts/store-alcohol.mjs    → {"alcohol":false,"banner":"/legal/interdiction-vente-mineurs.png"}
+ *   node scripts/store-alcohol.mjs    → {"alcohol":false}
  */
-import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { alcoholBannerSrc } from '../src/features/legal/alcohol.ts';
 
 export const STORE_CONFIG = 'src/store.config.ts';
 
 /**
- * What the build at `root` sells under: `{ alcohol, banner, bannerFound }`,
- * from `storeOverrides.legal` over the core's default (off). Throws when
+ * What the build at `root` sells under: `{ alcohol }`, from
+ * `storeOverrides.legal` over the core's default (off). Throws when
  * store.config.ts cannot be loaded in Node.
  *
  * @param {string} [root]
- * @returns {Promise<{ alcohol: boolean, banner: string, bannerFound: boolean }>}
+ * @returns {Promise<{ alcohol: boolean }>}
  */
 export async function builtAlcohol(root = process.cwd()) {
   const { storeOverrides } = await import(pathToFileURL(resolve(root, STORE_CONFIG)).href);
-  const legal = storeOverrides?.legal ?? {};
-  const banner = alcoholBannerSrc(legal);
-  return {
-    alcohol: legal.alcohol === true,
-    banner,
-    bannerFound: existsSync(resolve(root, 'public', `.${banner}`)),
-  };
+  return { alcohol: storeOverrides?.legal?.alcohol === true };
 }
 
 /**
  * Why a manifest and a build disagree on alcohol, or null when they agree.
  *
  * @param {{ commerce?: { alcohol?: boolean } }} manifest a valid manifest
- * @param {{ alcohol: boolean, banner: string, bannerFound: boolean }} built what `builtAlcohol()` read
+ * @param {{ alcohol: boolean }} built what `builtAlcohol()` read
  * @returns {string|null}
  */
 export function alcoholDisagreement(manifest, built) {
@@ -59,13 +50,9 @@ export function alcoholDisagreement(manifest, built) {
   if (!declared && built.alcohol) {
     return `${STORE_CONFIG} sets legal.alcohol but client/client.yaml does not declare commerce.alcohol: every buyer would be asked to certify being of age on a shop whose record sells no alcohol. Declare commerce.alcohol: true, or remove legal.alcohol (ADR 0039).`;
   }
-  if (built.alcohol && !built.bannerFound) {
-    return `${STORE_CONFIG} sets legal.alcohol but public${built.banner} is missing: the banner of the arrêté du 17 octobre 2016 must stand on the home and payment pages, unaltered. Put the official file there, or name its path in legal.alcoholBanner (ADR 0039).`;
-  }
   return null;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const { alcohol, banner } = await builtAlcohol(process.cwd());
-  console.log(JSON.stringify({ alcohol, banner }));
+  console.log(JSON.stringify(await builtAlcohol(process.cwd())));
 }

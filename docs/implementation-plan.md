@@ -4889,6 +4889,12 @@ et `test/integration/alcohol.mjs` (chaque chemin de la commande, l'export, et
 une boutique qui n'en vend pas).
 Livré dans le socle v0.19.0.
 
+Amendé le 2026-12-17 (ADR 0039, amendement) : l'arrêté donne un modèle et
+des dispositions graphiques, pas un fichier. Le socle dessine donc le bandeau
+en HTML selon ces règles (`AlcoholBanner.astro`, `.alcohol-banner` dans
+`base.css`), en bas de page, sous le pied de page du thème. `legal.alcoholBanner`
+et le refus de `config:validate` sans fichier disparaissent.
+
 ### 13.49 La page catégorie et la page de recherche dessinées par le thème (ticket #312)
 
 Quatrième manque de la librairie de thèmes (#322), commun à toutes les

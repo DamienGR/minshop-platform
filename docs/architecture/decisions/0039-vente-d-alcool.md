@@ -1,6 +1,7 @@
 # ADR 0039 — La vente d'alcool : la case de majorité, le bandeau et le message sanitaire
 
-- **Statut** : Proposé
+- **Statut** : Proposé ; amendé le 2026-12-17 (le bandeau dessiné par le
+  socle, en bas de page)
 - **Date** : 2026-12-13
 - **Jalon** : après le pilote (plan §13.48) ; aucun des jalons 0 à 10
 
@@ -52,7 +53,8 @@ commerçant peut vider (ticket #311).
    page de la boutique, paiement compris : le thème ne l'écrit pas et ne peut
    pas l'oublier.
 
-4. **Le bandeau est l'image officielle, fournie par la boutique.** L'arrêté
+4. **Le bandeau est l'image officielle, fournie par la boutique.** (Remplacé
+   par l'amendement du 2026-12-17, plus bas.) L'arrêté
    fixe un modèle dont le contenu ne peut être altéré : une reproduction en
    texte n'en est pas une. Le socle ne le livre pas (le texte de l'arrêté et
    ses annexes n'ont pas pu être relus avec leurs images au moment de cette
@@ -77,10 +79,57 @@ commerçant peut vider (ticket #311).
 
 ## Conséquences
 
-- Une boutique d'alcool déclare `commerce.alcohol: true`, règle
-  `legal.alcohol: true` et dépose le bandeau officiel : trois gestes, que
-  `config:validate` vérifie ensemble.
+- Une boutique d'alcool déclare `commerce.alcohol: true` et règle
+  `legal.alcohol: true` : deux gestes, que `config:validate` vérifie
+  ensemble (depuis l'amendement du 2026-12-17 ; il y en avait trois, le
+  fichier du bandeau compris).
 - Une commande garde la preuve de la case cochée, à la seconde, comme celle
   des CGV.
 - La catégorie 6 de la librairie de thèmes peut ouvrir sans que ses thèmes
   aient rien à écrire de légal.
+
+## Amendement (2026-12-17) — le bandeau dessiné par le socle, en bas de page
+
+Le point 4 tenait le bandeau pour une image officielle, que la boutique
+déposait. Il n'y en a pas : l'arrêté du 17 octobre 2016 donne un modèle
+(l'image qui circule en est un exemple) et ses dispositions graphiques pour
+les sites de vente en ligne, que Damien a transmises ce jour-là :
+
+- la typographie est l'Helvetica Neue : Gras pour le texte de premier niveau,
+  Regular pour le deuxième, Medium pour le troisième (les références
+  juridiques) ;
+- le texte est composé sur un fond blanc en caractères noirs à 100 % ;
+- il est encadré d'un filet d'au moins 3 pt, ajusté de bord à bord, avec un
+  blanc tournant à l'intérieur du cadre ;
+- les textes de premier et de deuxième niveau sont centrés ; celui de
+  troisième niveau est ferré à droite, dans l'alignement du premier ;
+- la composition respecte la logique graphique et l'homothétie ;
+- le bandeau fait au moins 60 pixels de haut et occupe toute la largeur des
+  pages d'accueil et de paiement.
+
+Aucune ne parle d'un logo. Le bloc Marianne de l'exemple, marque de l'État,
+n'est donc pas repris.
+
+**Le socle dessine le bandeau en HTML, selon ces règles.**
+`AlcoholBanner.astro` écrit les trois niveaux tels que le modèle les libelle
+(`alcohol.banner.*` au catalogue) ; `.alcohol-banner` dans `base.css` les
+compose, hors de toute couche, de sorte qu'aucun thème n'en change la police,
+les couleurs ou le cadre. Le texte est du texte : net à toute taille, lu par un
+lecteur d'écran. Là où l'Helvetica Neue n'est pas installée, Arial puis
+Liberation Sans, ses équivalents métriques, la remplacent : le socle ne sert
+pas de police sous licence commerciale.
+
+**En bas de page, sous le pied de page du thème**, sur les mêmes pages
+qu'avant : l'accueil, le panier, `/checkout`, l'achat immédiat et la page de
+paiement Lightning. Les textes demandent le bandeau sur ces pages, pas en haut
+de celles-ci ; les sites de vente d'alcool le placent d'ordinaire en pied de
+page, et il y dérange moins l'achat qu'entre l'en-tête et la page.
+
+Disparaissent avec le fichier : le réglage `legal.alcoholBanner`, l'adresse du
+bandeau dans `features/legal/alcohol.ts`, et le refus de `config:validate`
+quand `public/` n'a pas le fichier. Une boutique qui l'avait déposé peut le
+supprimer ; une ligne `alcoholBanner` restée dans son `store.config.ts` ne
+compile plus et se retire.
+
+Tenu par `test/integration/alcohol.mjs` : le bandeau sur les pages voulues, en
+texte, sous le pied de page, ses trois niveaux dans l'ordre.

@@ -880,7 +880,7 @@ describe('whether a build issues invoices, against its manifest', () => {
 });
 
 // ADR 0039: the sale of alcohol is declared in the manifest and switched on in
-// the build, and the build needs the official banner among the shop's files.
+// the build. The banner is the core's to draw: the shop provides no file.
 describe('whether a build sells alcohol, against its manifest', () => {
   const storeConfig = (dir, overrides) => {
     mkdirSync(join(dir, 'src'), { recursive: true });
@@ -895,17 +895,14 @@ describe('whether a build sells alcohol, against its manifest', () => {
     expect((await builtAlcohol(root)).alcohol).toBe(getConfig().legal.alcohol);
   });
 
-  it('reads a store.config.ts that sells alcohol, and looks for its banner in public/', async () => {
+  it('reads a store.config.ts that sells alcohol, with no banner file anywhere', async () => {
     const dir = scratchDir('store-alcohol-');
-    storeConfig(dir, "{ legal: { alcohol: true, alcoholBanner: '/legal/bandeau.png' } }");
-    expect(await builtAlcohol(dir)).toEqual({ alcohol: true, banner: '/legal/bandeau.png', bannerFound: false });
-    mkdirSync(join(dir, 'public/legal'), { recursive: true });
-    writeFileSync(join(dir, 'public/legal/bandeau.png'), 'png');
-    expect((await builtAlcohol(dir)).bannerFound).toBe(true);
+    storeConfig(dir, '{ legal: { alcohol: true } }');
+    expect(await builtAlcohol(dir)).toEqual({ alcohol: true });
   });
 
-  const SELLS = { alcohol: true, banner: '/legal/interdiction-vente-mineurs.png', bannerFound: true };
-  const NONE = { alcohol: false, banner: '/legal/interdiction-vente-mineurs.png', bannerFound: false };
+  const SELLS = { alcohol: true };
+  const NONE = { alcohol: false };
   const declared = (alcohol) => ({ commerce: alcohol === undefined ? {} : { alcohol } });
 
   it('agrees when both say the same thing', () => {
@@ -920,12 +917,6 @@ describe('whether a build sells alcohol, against its manifest', () => {
 
   it('refuses a build that asks every buyer’s age on a shop declared as selling none', () => {
     expect(alcoholDisagreement(declared(undefined), SELLS)).toMatch(/commerce.alcohol: true/);
-  });
-
-  it('refuses a build without the official banner', () => {
-    expect(alcoholDisagreement(declared(true), { ...SELLS, bannerFound: false })).toMatch(
-      /public\/legal\/interdiction-vente-mineurs.png is missing/,
-    );
   });
 });
 
