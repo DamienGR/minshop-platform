@@ -1,17 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import header from './email-icon-64.png?inline';
+import mention from './email-icon-32.png?inline';
+import app180 from './app-icon-180.png?inline';
+import app192 from './app-icon-192.png?inline';
+import app512 from './app-icon-512.png?inline';
 import { EMAIL_ICONS, POWERED_BY_URL, emailIconUrl } from './brand.ts';
 import { brandImage } from './images.ts';
 
-const file = (name: string): Buffer => readFileSync(fileURLToPath(new URL(`./${name}`, import.meta.url)));
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
-/** A PNG's signature, size and colour type, read off its IHDR chunk. */
+const payload = (dataUrl: string): string => dataUrl.slice(dataUrl.indexOf(',') + 1);
+
+const decode = (dataUrl: string): Uint8Array => Uint8Array.from(atob(payload(dataUrl)), (c) => c.charCodeAt(0));
+
+const encode = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes));
+
+/** A PNG's size and colour type, read off its IHDR chunk. */
 function png(bytes: Uint8Array): { width: number; height: number; colorType: number } {
-  const view = Buffer.from(bytes);
-  expect(view.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-  expect(view.subarray(12, 16).toString('latin1')).toBe('IHDR');
-  return { width: view.readUInt32BE(16), height: view.readUInt32BE(20), colorType: view[25] };
+  expect([...bytes.subarray(0, 8)]).toEqual(PNG_SIGNATURE);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  expect(String.fromCharCode(...bytes.subarray(12, 16))).toBe('IHDR');
+  return { width: view.getUint32(16), height: view.getUint32(20), colorType: bytes[25] };
 }
 
 describe('the e-mails’ SolistaShop images', () => {
@@ -29,13 +38,13 @@ describe('the e-mails’ SolistaShop images', () => {
   });
 
   it('serves each image as the PNG beside this module, at twice the size it is drawn', () => {
-    const sources = { header: 'email-icon-64.png', mention: 'email-icon-32.png' } as const;
-    for (const [icon, { file: name, size }] of Object.entries(EMAIL_ICONS)) {
-      const bytes = brandImage(name);
-      expect(bytes, name).not.toBeNull();
-      expect(Buffer.from(bytes!)).toEqual(file(sources[icon as keyof typeof sources]));
+    const sources = { header, mention };
+    for (const [icon, { file, size }] of Object.entries(EMAIL_ICONS)) {
+      const bytes = brandImage(file);
+      expect(bytes, file).not.toBeNull();
+      expect(encode(bytes!), file).toBe(payload(sources[icon as keyof typeof sources]));
       const { width, height } = png(bytes!);
-      expect([width, height], name).toEqual([size * 2, size * 2]);
+      expect([width, height], file).toEqual([size * 2, size * 2]);
     }
   });
 
@@ -52,8 +61,8 @@ describe('the e-mails’ SolistaShop images', () => {
 
 describe('the admin’s SolistaShop icons', () => {
   it('installs the full square at the three sizes a phone asks for, with no transparency', () => {
-    for (const size of [180, 192, 512]) {
-      const { width, height, colorType } = png(file(`app-icon-${size}.png`));
+    for (const [size, dataUrl] of [[180, app180], [192, app192], [512, app512]] as const) {
+      const { width, height, colorType } = png(decode(dataUrl));
       expect([width, height]).toEqual([size, size]);
       // 2 = truecolour without alpha: a home screen that rounds the corners
       // finds no hole in them.

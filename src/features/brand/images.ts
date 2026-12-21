@@ -15,9 +15,9 @@ const SOURCES = new Map<string, string>([
   [EMAIL_ICONS.mention.file, icon32],
 ]);
 
-const decoded = new Map<string, Uint8Array>();
+const decoded = new Map<string, Uint8Array<ArrayBuffer>>();
 
-function fromDataUrl(dataUrl: string): Uint8Array {
+function fromDataUrl(dataUrl: string): Uint8Array<ArrayBuffer> {
   const binary = atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
@@ -25,7 +25,7 @@ function fromDataUrl(dataUrl: string): Uint8Array {
 }
 
 /** The PNG served under this name, or null for any other name. */
-export function brandImage(file: string): Uint8Array | null {
+export function brandImage(file: string): Uint8Array<ArrayBuffer> | null {
   const source = SOURCES.get(file);
   if (source === undefined) return null;
   let bytes = decoded.get(file);
