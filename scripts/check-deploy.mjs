@@ -45,8 +45,13 @@ const KIB = 1024;
 // gzip), 5.5 KiB client JS. Cloudflare's own ceiling is 3 MiB gzipped on the
 // free plan, so the Worker budget leaves a year of ordinary growth while still
 // failing on a step change.
+// Raised from 1024 to 1152 KiB at v0.24.0 (ticket #350): the year had passed,
+// the Worker at 1010 KiB, and the SolistaShop mark took it to 1026 — the logo
+// drawn on /admin/login and /admin/token (7.7 KiB), the e-mails' two icons
+// served from the bundle (4.8 KiB), the rest in the e-mail shell. 128 KiB of
+// headroom again, still a fraction of any SDK pulled in by mistake.
 const BUDGETS = {
-  workerGzipKiB: 1024,
+  workerGzipKiB: 1152,
   clientJsKiB: 24,
   themeFontsKiB: THEME_FONTS_BUDGET_KIB,
 };
