@@ -4,6 +4,9 @@ import mention from './email-icon-32.png?inline';
 import app180 from './app-icon-180.png?inline';
 import app192 from './app-icon-192.png?inline';
 import app512 from './app-icon-512.png?inline';
+import logoSvg from './logo.svg?raw';
+import faviconSvg from './favicon.svg?raw';
+import { ADMIN_LOGO } from './assets.ts';
 import { EMAIL_ICONS, POWERED_BY_URL, emailIconUrl } from './brand.ts';
 import { brandImage } from './images.ts';
 
@@ -60,6 +63,18 @@ describe('the e-mails’ SolistaShop images', () => {
 });
 
 describe('the admin’s SolistaShop icons', () => {
+  it('draws the footer’s logo at the proportions of its file', () => {
+    const viewBox = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(logoSvg);
+    expect(viewBox).not.toBeNull();
+    expect([ADMIN_LOGO.width, ADMIN_LOGO.height]).toEqual([Number(viewBox![1]), Number(viewBox![2])]);
+  });
+
+  it('ships the kit’s drawings without the provenance manifest, which the Worker would carry', () => {
+    for (const [name, svg] of [['logo.svg', logoSvg], ['favicon.svg', faviconSvg]]) {
+      expect(svg, name).not.toMatch(/<metadata|c2pa/);
+    }
+  });
+
   it('installs the full square at the three sizes a phone asks for, with no transparency', () => {
     for (const [size, dataUrl] of [[180, app180], [192, app192], [512, app512]] as const) {
       const { width, height, colorType } = png(decode(dataUrl));

@@ -1,6 +1,6 @@
 import faviconIco from './favicon.ico?url&no-inline';
-import faviconSvg from './favicon.svg';
-import logo from './logo.svg';
+import faviconSvg from './favicon.svg?url&no-inline';
+import logo from './logo.svg?url&no-inline';
 import appIcon180 from './app-icon-180.png';
 import appIcon192 from './app-icon-192.png';
 import appIcon512 from './app-icon-512.png';
@@ -11,14 +11,21 @@ import appIcon512 from './app-icon-512.png';
  * anonymous, cached, and outside `public/`, which belongs to the shop. An
  * address changes with its file, which is what an `/_astro/` file is for;
  * the e-mails, which keep an address for years, have their own route.
+ *
+ * The SVGs come in as `?url`: imported plain, Astro makes each a component
+ * and writes its markup into the Worker, which only needs the address.
  */
 
 /** The admin tab's icon, so it stands apart from the storefront's beside it. */
 export const ADMIN_FAVICON_ICO: string = faviconIco;
-export const ADMIN_FAVICON_SVG: string = faviconSvg.src;
+export const ADMIN_FAVICON_SVG: string = faviconSvg;
 
-/** The logo of the admin's footer, on the admin's own light paper. */
-export const ADMIN_LOGO = { src: logo.src, width: logo.width, height: logo.height } as const;
+/**
+ * The logo of the admin's footer, on the admin's own light paper. Its size is
+ * the file's viewBox, written here because a `?url` import carries none
+ * (`brand.test.ts` holds the two together).
+ */
+export const ADMIN_LOGO = { src: logo, width: 414.79, height: 106.5 } as const;
 
 /**
  * The installed page's icons (ADR 0037): the full square, which a home
