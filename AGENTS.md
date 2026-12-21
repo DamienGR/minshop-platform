@@ -256,6 +256,8 @@ src/
     adminGuide/  guide (chapters → HTML, anchors, order; pure) · content (the build's chapters) · GuidePanel
                chapters/<section>.md (the core's; a shop's own in client/guide/*.md)
     adminShell/  footer (core version, support link)
+    brand/     brand (the SolistaShop mark: the e-mails' icons, their fixed addresses; pure) · images (their bytes)
+               assets (the admin's favicon, logo, app icons) · mark · SolistaShopMark (the logo in a theme's ink; ticket #350)
     discounts/  code (the rule, pure) · db (rows, uses counted) · form · cookie · DiscountCodeField
     giftCards/  card (spend, VAT base, last day, code; pure) · db (cards, ledger, balance) · settlement (issue, spend)
                codeField (one field, two slots) · cookie (ADR 0040)
@@ -276,6 +278,7 @@ src/
           products, products/[slug] — public machine-readable catalog)
     images/[...key] (serves R2), sitemap.xml, robots.txt
     map-tiles/[slug]/[z]/[x]/[y] (a published page's map tiles, relayed; ADR 0029)
+    brand/[file] (the e-mails' SolistaShop icons, fixed addresses; ticket #350)
 ```
 
 **Ports & adapters (the seams).** Routes depend on interfaces, never on a vendor.
