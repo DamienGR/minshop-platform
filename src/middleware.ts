@@ -90,12 +90,16 @@ async function gate(context: APIContext, next: MiddlewareNext): Promise<Response
   // static assets skip it (one indexed D1 read per page, not per asset/API call).
   const path = context.url.pathname;
   // A map's tiles (ADR 0029) are images, a dozen per map: none needs the
-  // settings or the menus, and none should pay a D1 read for them.
+  // settings or the menus, and none should pay a D1 read for them. Nor do the
+  // e-mails' SolistaShop images (ticket #350), which an inbox asks for long
+  // after the e-mail left, and which the first-run funnel below must never
+  // turn into a redirect.
   const isDocument =
     !path.startsWith('/api/') &&
     !path.startsWith('/_') &&
     !path.startsWith('/partials/') &&
-    !path.startsWith('/map-tiles/');
+    !path.startsWith('/map-tiles/') &&
+    !path.startsWith('/brand/');
   if (isDocument) {
     // Storefront documents also need the header/footer menus and, when the
     // theme declares any, the merchant's texts (ticket #225). All go in ONE

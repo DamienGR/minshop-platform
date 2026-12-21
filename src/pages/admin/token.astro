@@ -15,6 +15,7 @@ import { getSecret } from '../../features/secrets/store';
 import Turnstile from '../../features/auth/Turnstile.astro';
 import Rich from '../../features/i18n/Rich.astro';
 import { t } from '../../features/i18n';
+import SolistaShopMark from '../../features/brand/SolistaShopMark.astro';
 
 // The one-time token door (ticket #227, ADR 0032): the second admin page that
 // answers anonymously, beside /admin/login. A token is written by `shopctl admin
@@ -129,5 +130,8 @@ if (form && !token) {
         {t('admin.token.submit')}
       </button>
     </form>
+    {/* The SolistaShop logo under the form (ticket #350), drawn in the
+        page's ink: the theme stays the shop's. */}
+    <SolistaShopMark label={t('admin.shell.brand')} class="mx-auto mt-10 block opacity-70" />
   </div>
 </Layout>

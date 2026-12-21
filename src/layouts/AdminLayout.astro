@@ -14,6 +14,7 @@ import { guideHref } from '../features/adminGuide/guide';
 import { CORE_VERSION, supportHref } from '../features/adminShell/footer';
 import { invoicingState } from '../features/invoices/context';
 import { APPLE_TOUCH_ICON } from '../features/mobile/icons';
+import { ADMIN_FAVICON_ICO, ADMIN_FAVICON_SVG, ADMIN_LOGO } from '../features/brand/assets';
 import { MOBILE_THEME_COLOR } from '../features/mobile/manifest';
 // Admin's OWN stylesheet — never global.css, which carries the active
 // storefront set's tokens and base-layer rules. A dark set would otherwise
@@ -126,8 +127,11 @@ const footerSupportHref = supportHref(
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    {/* The SolistaShop icon (ticket #350), the core's file and not the shop's
+        `public/favicon.*`: the admin's tab stands apart from the storefront's
+        open beside it. */}
+    <link rel="icon" href={ADMIN_FAVICON_ICO} sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/svg+xml" href={ADMIN_FAVICON_SVG} />
     {/* The « Mobile » section installs on a phone's home screen (ADR 0037).
         Linked from the admin only: the storefront is not an application.
         iOS prefers its touch icon and its title to the manifest's, and an
@@ -328,7 +332,18 @@ const footerSupportHref = supportHref(
       class="sticky bottom-0 z-30 border-t border-line bg-paper"
     >
       <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-6 py-2 text-xs text-gray-600">
-        <span>{t('admin.shell.footer.version', { version: CORE_VERSION })}</span>
+        {/* The SolistaShop logo in front of the version (ticket #350); its
+            name is the image's, so the line still reads « SolistaShop v… ». */}
+        <span data-admin-footer-version class="inline-flex items-center gap-1.5">
+          <img
+            src={ADMIN_LOGO.src}
+            alt={t('admin.shell.brand')}
+            width={Math.round((ADMIN_LOGO.width * 16) / ADMIN_LOGO.height)}
+            height="16"
+            class="h-4 w-auto"
+          />
+          <span>{t('admin.shell.footer.version', { version: CORE_VERSION })}</span>
+        </span>
         <a href={footerGuideHref} data-guide-link class="underline-offset-2 hover:text-brand hover:underline">
           {t('admin.shell.footer.guide')}
         </a>

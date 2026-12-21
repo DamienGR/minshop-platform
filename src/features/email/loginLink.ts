@@ -1,9 +1,11 @@
 import type { EmailMessage } from './provider';
-import { PALETTE, emailShell, emailButton, escapeHtml } from './layout';
+import { PALETTE, emailBrandText, emailShell, emailButton, escapeHtml } from './layout';
+import { emailBrand } from './brand.ts';
 import { t } from '../i18n/index.ts';
 
 /** Passwordless sign-in email — a single-use, short-lived magic link. */
-export function loginLinkEmail(to: string, link: string, storeName: string): EmailMessage {
+export function loginLinkEmail(to: string, link: string, storeName: string, origin: string): EmailMessage {
+  const brand = emailBrand('customer', origin);
   const subject = t('email.login.subject', { boutique: storeName });
   const text = [
     t('email.login.text', { boutique: storeName }),
@@ -11,9 +13,11 @@ export function loginLinkEmail(to: string, link: string, storeName: string): Ema
     link,
     ``,
     t('email.login.textExpiry'),
+    ...emailBrandText(brand),
   ].join('\n');
   const html = emailShell({
     storeName,
+    brand,
     heading: t('email.login.heading'),
     subheading: t('email.login.subheading'),
     body:

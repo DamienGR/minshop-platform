@@ -308,12 +308,35 @@ try {
       ['/admin/', '/admin/mobile'],
     );
     for (const icon of manifest.icons) {
-      assert.match(icon.src, /^\/_astro\/icon-\d+\.[\w-]+\.png$/, 'an icon is served from somewhere other than the build');
+      assert.match(icon.src, /^\/_astro\/app-icon-\d+\.[\w-]+\.png$/, 'an icon is served from somewhere other than the build');
       const image = await fetch(icon.src);
       assert.equal(image.status, 200, `${icon.src} is closed to an anonymous caller`);
       assert.equal(image.headers.get('content-type'), 'image/png');
     }
     ok('the phone section’s manifest and icons answer anonymously, with the shop’s name alone');
+  }
+
+  {
+    // The e-mails' SolistaShop images (ticket #350): a route of the core at a
+    // fixed address, asked for by a mail client's image proxy, without a
+    // cookie and long after the e-mail left. A closed list of two PNGs: any
+    // other name is a 404, and none opens a session or reads a setting.
+    for (const [path, size] of [['/brand/icon-32.png', 32], ['/brand/icon-64.png', 64]]) {
+      const response = await fetch(path);
+      assert.equal(response.status, 200, `${path} is closed to an anonymous caller`);
+      assert.equal(response.headers.get('content-type'), 'image/png', path);
+      assert.equal(response.headers.get('set-cookie'), null, `${path} opened a session`);
+      assert.match(response.headers.get('cache-control') ?? '', /^public, max-age=\d{6,}$/, `${path} is not cached for long`);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      assert.equal(bytes.subarray(1, 4).toString('latin1'), 'PNG', `${path} is not a PNG`);
+      assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [size, size], `${path} is not ${size} px`);
+    }
+    for (const path of ['/brand/', '/brand/icon-16.png', '/brand/email-icon-64.png', '/brand/__proto__', '/brand/constructor']) {
+      const response = await fetch(path);
+      assert.equal(response.status, 404, `${path} answered ${response.status}`);
+      await response.body?.cancel();
+    }
+    ok('the e-mails’ two images answer anyone, and no other name does');
   }
 
   /* ======================================================== 2. CSRF */
@@ -957,6 +980,9 @@ try {
       '/images/media/%00../../package.json',
       '/pages/../admin/settings',
       '/pages/..%2fadmin%2fsettings',
+      '/brand/..%2f..%2fpackage.json',
+      '/brand/%2e%2e%2fwrangler.jsonc',
+      '/brand/....//package.json',
     ];
     for (const path of attempts) {
       const response = await fetch(path);
@@ -996,6 +1022,7 @@ try {
       ['the health endpoint', '/api/health', {}],
       ['a robots file', '/robots.txt', {}],
       ['the sitemap', '/sitemap.xml', {}],
+      ['an e-mail’s image', '/brand/icon-64.png', {}],
     ];
     for (const [name, path, init] of classes) {
       const response = await fetch(path, init);

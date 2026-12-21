@@ -9,7 +9,17 @@
  *
  * Colors mirror src/styles/theme.css. They're literals because a stylesheet
  * variable can't reach an inbox; rebrand by editing PALETTE here and theme.css.
+ *
+ * Every e-mail says who reads it (`EmailBrand`, ticket #350): the merchant's
+ * carry the SolistaShop icon beside the shop's name and the mention under the
+ * footer; a customer's stays the shop's, with the mention alone, unless the
+ * shop switched it off. Its images are PNG at twice their size (no inbox
+ * draws an SVG), at a fixed address on the shop's domain, their width and
+ * height written; the text beside them stands alone where images are blocked.
  */
+
+import { t } from '../i18n/index.ts';
+import { EMAIL_ICONS, POWERED_BY_URL, emailIconUrl } from '../brand/brand.ts';
 
 export const PALETTE = {
   brand: '#111827', // --color-brand: buttons, headings
@@ -50,8 +60,76 @@ export function emailLabel(text: string): string {
   return `<p style="margin:24px 0 6px;font-family:${SANS};font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:${PALETTE.muted};">${escapeHtml(text)}</p>`;
 }
 
+/** Who reads an e-mail, and what that makes of the SolistaShop mark. */
+export interface EmailBrand {
+  /** The merchant gets the icon and the mention; a customer, the mention alone. */
+  audience: 'merchant' | 'customer';
+  /** The shop's origin (https://…), for the images' absolute address. */
+  origin: string;
+  /** `brand.poweredBy`: whether a CUSTOMER's e-mail carries the mention. */
+  poweredBy: boolean;
+}
+
+/** The merchant's always do (the admin's mark); a customer's, unless switched off. */
+const carriesMention = (brand: EmailBrand): boolean => brand.audience === 'merchant' || brand.poweredBy;
+
+/** The image of an icon, or '' when the shop's origin gives it no address. */
+function iconImage(brand: EmailBrand, icon: keyof typeof EMAIL_ICONS, alt: string, style: string): string {
+  const src = emailIconUrl(brand.origin, icon);
+  if (!src) return '';
+  const size = EMAIL_ICONS[icon].size;
+  return `<img src="${escapeHtml(src)}" width="${size}" height="${size}" alt="${escapeHtml(alt)}" style="${style}border:0;outline:none;text-decoration:none;" />`;
+}
+
+/**
+ * The shop's name at the top, the SolistaShop icon in front of it in an e-mail
+ * to the merchant. Its `alt` names the product, which is what a blocked image
+ * shows in its place.
+ */
+function headerCell(storeName: string, brand: EmailBrand): string {
+  const icon =
+    brand.audience === 'merchant'
+      ? iconImage(brand, 'header', t('email.brand.iconAlt'), 'display:block;')
+      : '';
+  const name = `font-family:${SERIF};font-size:22px;letter-spacing:-0.01em;color:${PALETTE.brand};`;
+  if (!icon) return `<td style="padding:0 4px 16px;${name}">
+        ${escapeHtml(storeName)}
+      </td>`;
+  return `<td style="padding:0 4px 16px;">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+          <td style="padding:0 12px 0 0;vertical-align:middle;">${icon}</td>
+          <td style="vertical-align:middle;${name}">${escapeHtml(storeName)}</td>
+        </tr></table>
+      </td>`;
+}
+
+/**
+ * The mention under the footer: the small icon and « Boutique créée avec
+ * SolistaShop », muted, linked to the product's page. The icon is drawn
+ * beside text that already names SolistaShop, so it says nothing (`alt=""`):
+ * a blocked image leaves the sentence, not the name twice.
+ */
+function mentionRow(brand: EmailBrand): string {
+  if (!carriesMention(brand)) return '';
+  const icon = iconImage(brand, 'mention', '', 'display:inline-block;vertical-align:middle;margin:0 6px 0 0;');
+  return `<tr><td style="padding:20px 4px 0;font-size:11px;line-height:16px;color:${PALETTE.muted};">
+      <a href="${POWERED_BY_URL}" style="color:${PALETTE.muted};text-decoration:none;">${icon}<span style="vertical-align:middle;">${escapeHtml(t('email.brand.poweredBy'))}</span></a>
+    </td></tr>`;
+}
+
+/**
+ * The mention for the text part, its address written out: what the HTML
+ * part's link says, for a reader that shows the text. Nothing when the
+ * e-mail carries no mention.
+ */
+export function emailBrandText(brand: EmailBrand): string[] {
+  return carriesMention(brand) ? ['', t('email.brand.poweredByLine', { url: POWERED_BY_URL })] : [];
+}
+
 export interface ShellOptions {
   storeName: string;
+  /** Who reads it: what it carries of the SolistaShop mark (ticket #350). */
+  brand: EmailBrand;
   /** Big line at the top of the card. */
   heading: string;
   /** Optional smaller line under the heading. */
@@ -63,11 +141,13 @@ export interface ShellOptions {
 }
 
 /**
- * Wrap content in the branded shell: store wordmark, white card on paper, footer.
+ * Wrap content in the branded shell: store wordmark, white card on paper,
+ * footer, and the SolistaShop mark the reader gets (`brand`).
  * `body` is inserted as-is, so callers escape their own interpolations.
  */
 export function emailShell({
   storeName,
+  brand,
   heading,
   subheading,
   body,
@@ -76,9 +156,7 @@ export function emailShell({
   return `<div style="margin:0;padding:24px 12px;background:${PALETTE.paper};font-family:${SANS};color:${PALETTE.text};-webkit-font-smoothing:antialiased;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;margin:0 auto;">
     <tr>
-      <td style="padding:0 4px 16px;font-family:${SERIF};font-size:22px;letter-spacing:-0.01em;color:${PALETTE.brand};">
-        ${escapeHtml(storeName)}
-      </td>
+      ${headerCell(storeName, brand)}
     </tr>
     <tr>
       <td style="background:${PALETTE.card};border:1px solid ${PALETTE.line};border-radius:8px;padding:32px 28px;">
@@ -92,6 +170,7 @@ export function emailShell({
         ? `<tr><td style="padding:16px 4px 0;font-size:12px;line-height:1.5;color:${PALETTE.muted};">${footer}</td></tr>`
         : ''
     }
+    ${mentionRow(brand)}
   </table>
 </div>`;
 }

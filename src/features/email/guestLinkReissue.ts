@@ -2,7 +2,8 @@ import { getConfig } from '../../config';
 import type { Order } from '../orders/db';
 import { orderReference } from '../orders/number';
 import type { EmailMessage } from './provider';
-import { PALETTE, emailShell, emailButton, escapeHtml } from './layout';
+import { PALETTE, emailBrandText, emailShell, emailButton, escapeHtml } from './layout';
+import { emailBrand } from './brand.ts';
 import { t } from '../i18n/index.ts';
 
 /**
@@ -17,7 +18,10 @@ export function guestLinkReissueEmail(
   order: Order,
   storeName: string,
   guestOrderUrl: string,
+  /** The shop's origin, for the SolistaShop mention's icon (ticket #350). */
+  origin: string,
 ): EmailMessage {
+  const brand = emailBrand('customer', origin);
   const num = orderReference(order.public_id, order.id, getConfig().orderNumber);
 
   const text = [
@@ -28,10 +32,12 @@ export function guestLinkReissueEmail(
     ``,
     t('email.reissue.ignore1'),
     t('email.reissue.ignore2'),
+    ...emailBrandText(brand),
   ].join('\n');
 
   const html = emailShell({
     storeName,
+    brand,
     heading: t('email.reissue.heading'),
     subheading: escapeHtml(t('email.reissue.subheading', { numero: num })),
     body:

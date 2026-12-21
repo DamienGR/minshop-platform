@@ -31,7 +31,18 @@ describe('the visible name is SolistaShop, not minshop', () => {
     }
   });
 
-  it('names SolistaShop in the admin footer', () => {
-    expect(fr['admin.shell.footer.version']).toBe('SolistaShop v{version}');
+  it('names SolistaShop in the admin footer, the logo before the version', () => {
+    // The logo's name is the image's (ticket #350): the line reads « SolistaShop v… ».
+    expect(fr['admin.shell.brand']).toBe('SolistaShop');
+    expect(fr['admin.shell.footer.version']).toBe('v{version}');
+    const layout = readFileSync('src/layouts/AdminLayout.astro', 'utf8');
+    const footer = layout.slice(layout.indexOf('data-admin-footer-version'));
+    expect(footer.indexOf("alt={t('admin.shell.brand')}")).toBeGreaterThan(0);
+    expect(footer.indexOf("alt={t('admin.shell.brand')}")).toBeLessThan(footer.indexOf("t('admin.shell.footer.version'"));
+  });
+
+  it('names SolistaShop in the e-mails’ mention', () => {
+    expect(fr['email.brand.iconAlt']).toBe('SolistaShop');
+    expect(fr['email.brand.poweredBy']).toBe('Boutique créée avec SolistaShop');
   });
 });

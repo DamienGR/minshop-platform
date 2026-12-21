@@ -298,6 +298,18 @@ export interface SiteConfig {
     supportEmail: string;
   };
   /**
+   * The SolistaShop mark (ticket #350). The admin and the e-mails to the
+   * merchant carry it whatever this says. `poweredBy` is the one line an
+   * e-mail to a CUSTOMER carries of it, under its footer: a small icon and
+   * « Boutique créée avec SolistaShop », linked to the product's page, in the
+   * HTML and the text part alike. On by default; the agency switches it off
+   * for a shop in store.config.ts, never in Admin → Réglages: it is part of
+   * what the shop was sold with, not a setting of the merchant's.
+   */
+  brand: {
+    poweredBy: boolean;
+  };
+  /**
    * What AI robots may do with the shop (ticket #281): `answerEngines`, the
    * engines that read it to answer a question and the assistants that fetch a
    * page for their user; `training`, the crawlers that collect its text and
@@ -438,6 +450,9 @@ function defaultConfig(): SiteConfig {
     },
     admin: {
       supportEmail: env.MINSHOP_SUPPORT_EMAIL ?? '', // the footer's help link, from the deploy ('' = none)
+    },
+    brand: {
+      poweredBy: true, // the mention under a customer's e-mail (ticket #350); false = none
     },
     ai: { ...OPEN_AI_POLICY }, // answer engines, training, agent checkout: all open
   };

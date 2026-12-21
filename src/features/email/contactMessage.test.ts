@@ -9,7 +9,7 @@ const message = {
   message: 'Bonjour,\n<script>alert(1)</script> un sac & un prénom ?',
 };
 
-const email = () => contactMessageEmail(message, 'atelier@exemple.fr', 'Atelier Essai', 'https://boutique.test/pages/contact');
+const email = () => contactMessageEmail(message, 'atelier@exemple.fr', 'Atelier Essai', 'https://boutique.test/pages/contact', 'https://boutique.test');
 
 describe('contactMessageEmail', () => {
   it('goes to the merchant and is answered to the visitor', () => {
@@ -41,7 +41,7 @@ describe('contactMessageEmail', () => {
   });
 
   it('leaves out the phone line when none was given', () => {
-    const sent = contactMessageEmail({ ...message, phone: '' }, 'atelier@exemple.fr', 'Atelier Essai', 'https://boutique.test/');
+    const sent = contactMessageEmail({ ...message, phone: '' }, 'atelier@exemple.fr', 'Atelier Essai', 'https://boutique.test/', 'https://boutique.test');
     expect(sent.text).not.toContain('Téléphone');
     expect(sent.html).not.toContain('Téléphone');
   });

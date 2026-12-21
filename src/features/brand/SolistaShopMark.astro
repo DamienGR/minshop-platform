@@ -1,0 +1,19 @@
+---
+import logo from './logo.svg?raw';
+import { inlineMark } from './mark.ts';
+
+/**
+ * The SolistaShop logo in the page's own ink (ticket #350): under the forms
+ * of the two admin doors that wear the storefront's theme. `mark.ts` says why.
+ */
+interface Props {
+  label: string;
+  height?: number;
+  class?: string;
+}
+
+const { label, height = 26, class: className } = Astro.props;
+const svg = inlineMark(logo, { label, height, className });
+---
+
+<Fragment set:html={svg} />

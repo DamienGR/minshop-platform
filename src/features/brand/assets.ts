@@ -1,0 +1,31 @@
+import faviconIco from './favicon.ico?url&no-inline';
+import faviconSvg from './favicon.svg';
+import logo from './logo.svg';
+import appIcon180 from './app-icon-180.png';
+import appIcon192 from './app-icon-192.png';
+import appIcon512 from './app-icon-512.png';
+
+/**
+ * The admin's SolistaShop files (ticket #350), imported so the build publishes
+ * them under `/_astro/`, which the asset server answers ahead of the Worker:
+ * anonymous, cached, and outside `public/`, which belongs to the shop. An
+ * address changes with its file, which is what an `/_astro/` file is for;
+ * the e-mails, which keep an address for years, have their own route.
+ */
+
+/** The admin tab's icon, so it stands apart from the storefront's beside it. */
+export const ADMIN_FAVICON_ICO: string = faviconIco;
+export const ADMIN_FAVICON_SVG: string = faviconSvg.src;
+
+/** The logo of the admin's footer, on the admin's own light paper. */
+export const ADMIN_LOGO = { src: logo.src, width: logo.width, height: logo.height } as const;
+
+/**
+ * The installed page's icons (ADR 0037): the full square, which a home
+ * screen rounds itself. PNG because iOS takes no SVG for the home screen.
+ */
+export const APP_ICONS = {
+  180: appIcon180.src,
+  192: appIcon192.src,
+  512: appIcon512.src,
+} as const;

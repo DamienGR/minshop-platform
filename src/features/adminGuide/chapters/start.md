@@ -10,9 +10,15 @@ Ce guide explique chaque écran de l’administration. Il s’ouvre à côté de
 
 ### Le bas de l’écran
 
-- La version (« SolistaShop v… ») dit quelle version de la boutique vous utilisez. Donnez-la si vous signalez un problème.
+- Le logo SolistaShop et la version (« v… ») disent quelle version de la boutique vous utilisez. Donnez-la si vous signalez un problème.
 - **Guide de l’administration** ouvre ce guide, au chapitre de l’écran où vous êtes.
 - **Vous rencontrez un problème ou une difficulté ?** prépare un e-mail à la personne qui s’occupe de votre boutique. Ce lien n’apparaît que si elle a donné son adresse.
+
+### Reconnaître l’administration
+
+- L’onglet de l’administration porte l’icône SolistaShop, et celui de votre boutique garde la sienne : quand les deux sont ouverts, vous les distinguez d’un coup d’œil.
+- Les e-mails que la boutique vous envoie (nouvelle commande, virement attendu, message du formulaire de contact) portent la même icône à côté du nom de la boutique.
+- Les e-mails à vos clients restent ceux de votre boutique. Ils se terminent par une ligne discrète, « Boutique créée avec SolistaShop ». La personne qui s’occupe de votre boutique peut la retirer si vous le souhaitez.
 
 ### Lire le guide
 
