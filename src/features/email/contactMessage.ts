@@ -1,5 +1,6 @@
 import type { EmailMessage } from './provider';
-import { PALETTE, emailLabel, emailShell, escapeHtml } from './layout.ts';
+import { PALETTE, emailBrandText, emailLabel, emailShell, escapeHtml } from './layout.ts';
+import { emailBrand } from './brand.ts';
 import type { ContactValues } from '../contact/form.ts';
 import { t } from '../i18n/index.ts';
 
@@ -20,7 +21,10 @@ export function contactMessageEmail(
   to: string,
   storeName: string,
   pageUrl: string,
+  /** The shop's origin, for the SolistaShop icon (ticket #350). */
+  origin: string,
 ): EmailMessage {
+  const brand = emailBrand('merchant', origin);
   const subject = t('email.contact.subject', { motif: message.reason, nom: message.name });
   const rows: [string, string][] = [
     [t('email.contact.name'), message.name],
@@ -39,10 +43,12 @@ export function contactMessageEmail(
     '',
     t('email.contact.reply', { nom: message.name }),
     t('email.contact.pageLine', { url: pageUrl }),
+    ...emailBrandText(brand),
   ].join('\n');
 
   const html = emailShell({
     storeName,
+    brand,
     heading: t('email.contact.heading'),
     subheading: escapeHtml(message.reason),
     body:

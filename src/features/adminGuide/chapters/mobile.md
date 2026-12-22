@@ -18,7 +18,7 @@ Sur un téléphone Android, avec Chrome :
 2. Touchez le menu « ⋮ », en haut à droite.
 3. Touchez « Installer l’application » ou « Ajouter à l’écran d’accueil », puis confirmez.
 
-L’icône de la boutique apparaît sur l’écran d’accueil : elle ouvre **Mobile** directement. Connectez-vous une première fois dans la page installée, avec votre mot de passe : sur iPhone, elle ne partage pas la session de Safari. La session dure sept jours, puis le mot de passe vous est redemandé.
+L’icône SolistaShop apparaît sur l’écran d’accueil, sous le nom de la boutique : elle ouvre **Mobile** directement. Connectez-vous une première fois dans la page installée, avec votre mot de passe : sur iPhone, elle ne partage pas la session de Safari. La session dure sept jours, puis le mot de passe vous est redemandé.
 
 ### Prendre les photos
 

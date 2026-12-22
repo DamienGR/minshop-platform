@@ -89,7 +89,9 @@ export async function submitContact(
   }
   const storeName = settings.storeName ?? getConfig().storeName;
   try {
-    await emailer.send(contactMessageEmail(checked.message, contact.to, storeName, pageUrl));
+    await emailer.send(
+      contactMessageEmail(checked.message, contact.to, storeName, pageUrl, new URL(request.url).origin),
+    );
   } catch (err) {
     console.error(JSON.stringify({ event: 'contact_send_failed', error: logSafe(err) }));
     return { kind: 'refused', status: 503, values, errors: {}, formError: 'contact.error.sendFailed' };

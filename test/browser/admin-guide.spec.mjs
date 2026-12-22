@@ -25,7 +25,14 @@ const footerLink = (page) => page.locator('[data-admin-footer]').getByRole('link
 
 test('le pied de page ouvre le guide à côté de l’écran, sur son chapitre', async ({ page }) => {
   await login(page, '/admin/orders');
-  await expect(page.locator('[data-admin-footer]')).toContainText(/SolistaShop v\d+\.\d+\.\d+/);
+  // The logo names the product (ticket #350), the text gives the version: the
+  // line still reads « SolistaShop v… » to a screen reader, and the logo is
+  // served, not a broken image.
+  const version = page.locator('[data-admin-footer-version]');
+  const logo = version.getByRole('img', { name: 'SolistaShop' });
+  await expect(logo).toBeVisible();
+  await expect.poll(() => logo.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+  await expect(version).toHaveText(/^\s*v\d+\.\d+\.\d+\s*$/);
 
   const link = footerLink(page);
   await expect(link).toHaveAttribute('aria-expanded', 'false');

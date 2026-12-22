@@ -90,11 +90,13 @@ Elle arrive dans chaque boutique avec la version du socle qui la porte.
 depuis les pages de l'administration, jamais depuis la vitrine. Le manifeste
 est une route du socle, `/admin.webmanifest`, hors de la porte : il ne dit que
 le nom de la boutique, et un navigateur le demande sans cookie. Ses icônes
-sont des fichiers du socle (`src/features/mobile/icons/`) que la construction
+sont des fichiers du socle (`src/features/mobile/icons/`, devenu
+`src/features/brand/` avec le ticket #350) que la construction
 publie sous `/_astro/`, comme les autres ressources, et non sous `public/`,
 qui appartient à la boutique. L'icône est une icône PNG générique du socle,
 car iOS ne prend pas de SVG pour l'écran d'accueil ; une icône propre à
-chaque boutique viendra plus tard. Pas de service worker dans cette version :
+chaque boutique viendra plus tard. (Depuis le ticket #350, c'est l'icône
+SolistaShop, le carré plein du kit.) Pas de service worker dans cette version :
 rien à mettre en cache, rien de périmé à afficher.
 
 **Trois tâches courtes.**

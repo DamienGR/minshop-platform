@@ -45,6 +45,8 @@ export async function sendTransferInstructions(
       details,
       storeName,
       payUrl,
+      // The page's own origin: the shop's domain, where the mention's icon is.
+      new URL(payUrl).origin,
     );
     await emailer.send({ ...message, idempotencyKey: `bank-transfer-instructions/${pending.public_id}` });
   } catch (err) {
@@ -69,6 +71,7 @@ export async function sendTransferAwaited(
       to,
       storeName,
       `${origin}/admin/orders#bank-transfers`,
+      origin,
     );
     await emailer.send({ ...message, idempotencyKey: `bank-transfer-awaited/${pending.public_id}` });
   } catch (err) {

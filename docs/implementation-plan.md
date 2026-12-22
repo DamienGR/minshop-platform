@@ -5468,3 +5468,52 @@ corrigé est celui que Boxtal a accepté (`54`), les refus de `43`, `53` et
 
 Hors périmètre, à discuter à part : corriger l'adresse de livraison depuis la
 fiche commande, avant l'achat de l'étiquette.
+
+### 13.64 La marque SolistaShop dans l'administration et les e-mails (ticket #350)
+
+Le logo SolistaShop est choisi le 2026-12-19 (proposition 4A : « solista » en
+Fraunces, le point du i en terre cuite, l'icône « s. » crème sur bleu nuit).
+Décisions de Damien du 2026-12-20, portées dans le ticket : la mention
+« Boutique créée avec SolistaShop », un lien vers
+https://studiomaestro.fr/solistashop, une mention qui s'éteint par boutique,
+et l'icône en tête des e-mails au commerçant.
+
+Fait pour le socle v0.24.0, sans migration :
+
+- `src/features/brand/` : les fichiers du kit tels que livrés (`logo.svg`,
+  `favicon.svg`, `favicon.ico`, `icon-full.svg`), et les PNG rendus depuis
+  eux à leur taille exacte, comme le kit rend les siens. Hors de `public/`,
+  qui appartient au commerçant : la vitrine garde son favicon ;
+- l'administration : l'onglet porte l'icône SolistaShop, publiée sous
+  `/_astro/` ; les trois icônes d'installation d'Admin → Mobile (ADR 0037)
+  deviennent le carré plein ; le pied montre le logo (16 px de haut) devant
+  « v… », son nom d'image gardant « SolistaShop v… » à un lecteur d'écran.
+  Sous les formulaires de `/admin/login` et `/admin/token`, qui portent le
+  thème de la vitrine, le logo est écrit dans la page, ses lettres dans
+  l'encre du thème (`currentColor`) et le point en terre cuite : Studio,
+  sombre, l'aurait effacé. `/admin/setup` le porte par le pied de l'admin ;
+- les e-mails : chacun dit qui le lit (`EmailBrand` de `emailShell()`, que
+  TypeScript exige). Les trois au commerçant portent l'icône (32 px) devant
+  le nom de la boutique et la mention en pied ; les sept aux clients, la
+  mention seule, sous le texte du pied, en HTML et dans la partie texte avec
+  l'adresse. `brand.poweredBy: false` dans `store.config.ts` l'ôte de tous
+  les e-mails aux clients ; jamais dans Réglages ;
+- les images des e-mails : deux PNG en double densité, `width`, `height` et
+  `alt` écrits, servis par `/brand/icon-32.png` et `/brand/icon-64.png`, une
+  route du socle sur le domaine de la boutique, avec une semaine de cache.
+  Une adresse `/_astro/` change avec le fichier et disparaît au déploiement
+  suivant : un vieil e-mail perdrait son image. La liste est fermée ; le
+  middleware ne lit aucun réglage pour elles, et ne les détourne pas vers
+  `/admin/setup` sur une boutique pas encore configurée. Sans origine
+  absolue, l'e-mail garde le texte sans l'image.
+
+Tenu par `brand.test.ts` (adresses, tailles, octets servis, noms refusés),
+`mark.test.ts`, `brandMark.test.ts` (les dix e-mails, mention allumée et
+éteinte, un compte qui échoue si un e-mail nouveau n'y entre pas),
+`product-name.test.mjs` et la porte de sécurité (les deux images répondent
+à un anonyme, sans cookie, avec les en-têtes ; tout autre nom est un 404).
+
+Reste hors du code : la vérification dans Gmail (web et Android), Apple Mail
+et Outlook, en clair, en sombre et images bloquées, sur une boutique
+déployée, et la page https://studiomaestro.fr/solistashop, qui répond depuis
+le 2026-12-21, avant la publication de la version.

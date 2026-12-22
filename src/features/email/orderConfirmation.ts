@@ -17,8 +17,10 @@ import { customizationText, parseCustomization } from '../products/customization
 import { orderVatExemption } from '../legal/vat.ts';
 import type { EmailMessage } from './provider';
 import { emailMarkdownHtml } from './markdown.ts';
+import { emailBrand } from './brand.ts';
 import {
   PALETTE,
+  emailBrandText,
   emailShell,
   emailButton,
   emailLabel,
@@ -216,6 +218,7 @@ export function orderConfirmationEmail(
   giftCards: IssuedGiftCard[] = [],
 ): EmailMessage {
   const cfg = getConfig();
+  const brand = emailBrand('customer', baseUrl);
   const num = orderReference(order.public_id, order.id, cfg.orderNumber);
   const money = (cents: number) => formatPrice(cents, order.currency);
   const orderUrl = guestOrderUrl ?? null;
@@ -246,10 +249,12 @@ export function orderConfirmationEmail(
     ...(invoiceNumber ? [``, t('invoice.attached', { numero: invoiceNumber })] : []),
     ...(hasDigital && orderUrl ? [``, t('email.order.download')] : []),
     ...(orderUrl ? [``, t('email.order.viewOrderLine', { url: orderUrl })] : []),
+    ...emailBrandText(brand),
   ].join('\n');
 
   const html = emailShell({
     storeName,
+    brand,
     heading: t('email.order.heading'),
     // A pickup is never shipped (ticket #238): the next e-mail says it is ready.
     subheading:
@@ -326,6 +331,7 @@ export function orderNotificationEmail(
   // Read before the lines: it may change how they are made or packed.
   const comment = commentBlock(order, t('email.notification.comment'));
   const adminUrl = `${baseUrl}/admin/orders/${order.public_id ?? order.id}`;
+  const brand = emailBrand('merchant', baseUrl);
 
   const rows = items.flatMap((it) => [
     `${it.name} × ${it.quantity}: ${money(it.price_cents * it.quantity)}`,
@@ -349,10 +355,12 @@ export function orderNotificationEmail(
     ...totalLines(order, money),
     ``,
     t('email.notification.viewInAdminLine', { url: adminUrl }),
+    ...emailBrandText(brand),
   ].join('\n');
 
   const html = emailShell({
     storeName,
+    brand,
     heading: t('email.notification.heading', { numero: num }),
     subheading: t('email.notification.subheading', {
       montant: money(order.amount_total_cents),
@@ -403,7 +411,8 @@ export function orderShippedEmail(
   storeName: string,
   /** Tokenized guest link (allowlisted email position); null = omit the link. */
   guestOrderUrl?: string | null,
-  /** The site origin, for the links of the rate's instructions (ticket #237). */
+  /** The site origin, for the links of the rate's instructions (ticket #237)
+   *  and the SolistaShop mention's icon (ticket #350). */
   baseUrl = '',
 ): EmailMessage {
   const cfg = getConfig();
@@ -413,6 +422,7 @@ export function orderShippedEmail(
   const orderUrl = guestOrderUrl ?? null;
   const delivery = deliveryBlock(order, t('email.delivery.heading'), baseUrl);
   const relay = relayBlock(order, t('email.shipped.relayPoint'));
+  const brand = emailBrand('customer', baseUrl);
 
   const text = [
     t('email.shipped.text', { numero: num }),
@@ -427,6 +437,7 @@ export function orderShippedEmail(
     ...delivery.text,
     ...relay.text,
     ...(orderUrl ? [``, t('email.order.viewOrderLine', { url: orderUrl })] : []),
+    ...emailBrandText(brand),
   ].join('\n');
 
   const trackingHtml = order.tracking_number
@@ -443,6 +454,7 @@ export function orderShippedEmail(
 
   const html = emailShell({
     storeName,
+    brand,
     heading: t('email.shipped.heading'),
     subheading: t('email.shipped.subheading', { numero: num }),
     body:
@@ -491,6 +503,7 @@ export function orderPickupReadyEmail(
   const place = label || instructions;
   // The slot the buyer picked, so the e-mail says when as well as where.
   const slot = slotBlock(order);
+  const brand = emailBrand('customer', baseUrl);
 
   const text = [
     t('email.pickup.text', { numero: num }),
@@ -499,10 +512,12 @@ export function orderPickupReadyEmail(
       ? [``, `${heading} :`, ...(label ? [label] : []), ...(instructions ? instructions.split('\n') : [])]
       : []),
     ...(orderUrl ? [``, t('email.order.viewOrderLine', { url: orderUrl })] : []),
+    ...emailBrandText(brand),
   ].join('\n');
 
   const html = emailShell({
     storeName,
+    brand,
     heading: t('email.pickup.heading'),
     subheading: t('email.pickup.subheading', { numero: num }),
     body:
@@ -540,8 +555,11 @@ export function orderRefundedEmail(
   guestOrderUrl?: string | null,
   /** The number of the credit note attached to this message (ADR 0036), or null. */
   creditNoteNumber?: string | null,
+  /** The site origin, for the SolistaShop mention's icon (ticket #350). */
+  baseUrl = '',
 ): EmailMessage {
   const cfg = getConfig();
+  const brand = emailBrand('customer', baseUrl);
   const num = orderReference(order.public_id, order.id, cfg.orderNumber);
   const orderUrl = guestOrderUrl ?? null;
   const full = refundedCents >= order.amount_total_cents;
@@ -576,6 +594,7 @@ export function orderRefundedEmail(
     timing,
     ...(creditNoteNumber ? [``, t('invoice.creditAttached', { numero: creditNoteNumber })] : []),
     ...(orderUrl ? [``, t('email.order.viewOrderLine', { url: orderUrl })] : []),
+    ...emailBrandText(brand),
   ].join('\n');
 
   const rows: TotalRow[] = [
@@ -588,6 +607,7 @@ export function orderRefundedEmail(
 
   const html = emailShell({
     storeName,
+    brand,
     heading: full ? t('email.refund.headingFull') : t('email.refund.headingPartial'),
     subheading: t('email.refund.subheading', { numero: num }),
     body:

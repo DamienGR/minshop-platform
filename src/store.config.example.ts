@@ -84,6 +84,13 @@ export const storeOverrides: DeepPartial<SiteConfig> = {
   //
   // admin: { supportEmail: 'support@agence.example' },
   //
+  // An e-mail to a customer ends with one discreet line, « Boutique créée avec
+  // SolistaShop », a small icon and a link to the product's page (ticket #350).
+  // The agency switches it off here for a shop that asks, never in Admin. The
+  // admin and the e-mails to the merchant keep the mark either way.
+  //
+  // brand: { poweredBy: false },
+  //
   // What AI robots may do with the shop (ticket #281), all three open by
   // default: `answerEngines` (read it to answer a question and cite it),
   // `training` (collect its text and photos to train a model), `agentCheckout`

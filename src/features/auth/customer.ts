@@ -57,7 +57,7 @@ export async function requestLogin(email: string, origin: string): Promise<void>
   if (emailer) {
     try {
       const storeName = await readStoreName(env.DB);
-      await emailer.send(loginLinkEmail(addr, link, storeName));
+      await emailer.send(loginLinkEmail(addr, link, storeName, origin));
     } catch (err) {
       console.error('Login email failed:', logSafe(err));
     }

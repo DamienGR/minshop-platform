@@ -43,7 +43,7 @@ export async function sendRefundNotice(
     const storeName = await readStoreName(env.DB);
     const credit = await creditNoteFor(orderId);
     const message = orderRefundedEmail(order, deltaCents, order.refunded_cents, storeName,
-      await guestOrderUrl(env.DB, order.public_id, origin), credit?.number ?? null);
+      await guestOrderUrl(env.DB, order.public_id, origin), credit?.number ?? null, origin);
     await emailer.send(credit ? { ...message, attachments: [credit.attachment] } : message);
   } catch (err) {
     console.error('Refund email failed:', logSafe(err));

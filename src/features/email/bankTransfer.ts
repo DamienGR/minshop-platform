@@ -3,7 +3,8 @@ import type { PendingPayment } from '../payments/lightning/pending';
 import { formatIban, transferReference, type BankTransferDetails } from '../payments/bankTransfer.ts';
 import { t } from '../i18n/index.ts';
 import type { EmailMessage } from './provider';
-import { PALETTE, emailButton, emailItemsTable, emailLabel, emailShell, escapeHtml } from './layout';
+import { PALETTE, emailBrandText, emailButton, emailItemsTable, emailLabel, emailShell, escapeHtml } from './layout';
+import { emailBrand } from './brand.ts';
 
 /**
  * The two e-mails a bank transfer sends while it is awaited (ADR 0023): the
@@ -90,7 +91,10 @@ export function bankTransferInstructionsEmail(
   details: BankTransferDetails,
   storeName: string,
   payUrl: string | null,
+  /** The shop's origin, for the SolistaShop mention's icon (ticket #350). */
+  origin: string,
 ): EmailMessage {
+  const brand = emailBrand('customer', origin);
   const montant = formatPrice(summary.amountCents, summary.currency);
   const rows = transferDetailLines(details, summary);
   const items = itemsBlock(summary);
@@ -108,6 +112,7 @@ export function bankTransferInstructionsEmail(
     ``,
     ...items.text,
     ...(payUrl ? [``, t('email.transfer.viewPageLine', { url: payUrl })] : []),
+    ...emailBrandText(brand),
   ].join('\n');
 
   const detailsHtml =
@@ -121,6 +126,7 @@ export function bankTransferInstructionsEmail(
 
   const html = emailShell({
     storeName,
+    brand,
     heading: t('email.transfer.heading'),
     subheading: escapeHtml(t('email.transfer.subheading', { montant, date: summary.due })),
     body:
@@ -151,7 +157,10 @@ export function bankTransferAwaitedEmail(
   to: string,
   storeName: string,
   adminUrl: string,
+  /** The shop's origin, for the SolistaShop icon (ticket #350). */
+  origin: string,
 ): EmailMessage {
+  const brand = emailBrand('merchant', origin);
   const montant = formatPrice(summary.amountCents, summary.currency);
   const items = itemsBlock(summary);
   const customer = t('email.transferAwaited.customer', { email: summary.email ?? t('email.notification.unknownEmail') });
@@ -167,9 +176,11 @@ export function bankTransferAwaitedEmail(
     ...items.text,
     ``,
     t('email.transferAwaited.buttonLine', { url: adminUrl }),
+    ...emailBrandText(brand),
   ].join('\n');
   const html = emailShell({
     storeName,
+    brand,
     heading: t('email.transferAwaited.heading'),
     subheading: escapeHtml(lead),
     body:

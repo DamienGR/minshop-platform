@@ -146,7 +146,7 @@ export async function deliverOrderNotifications(
         }
         // Customer email is an allowlisted token position (the ONLY delivery
         // path for a reissued credential — admin output never shows it).
-        const msg = guestLinkReissueEmail(order, storeName, `${origin}/order/${access.access_token}`);
+        const msg = guestLinkReissueEmail(order, storeName, `${origin}/order/${access.access_token}`, origin);
         await emailer.send({ ...msg, idempotencyKey: `${kind}/${order.public_id ?? orderId}` });
         await markSent(db, orderId, kind, attempts);
         continue;

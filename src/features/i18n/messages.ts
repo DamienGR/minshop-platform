@@ -545,6 +545,12 @@ export const fr = {
   'paymentSetup.opennode.step3': 'Pointez son webhook vers {url}, et choisissez OpenNode comme moyen de paiement par défaut dans Réglages → Paiements.',
 
   // ─── E-mails ───────────────────────────────────────────────────────────────────
+  // The SolistaShop mark (ticket #350): the icon beside the shop's name in an
+  // e-mail to the merchant, and the mention under every footer, a customer's
+  // unless the shop switched it off (`brand.poweredBy`).
+  'email.brand.iconAlt': 'SolistaShop',
+  'email.brand.poweredBy': 'Boutique créée avec SolistaShop',
+  'email.brand.poweredByLine': 'Boutique créée avec SolistaShop : {url}',
   'email.order.subject': 'Votre commande {boutique} n°{numero}',
   'email.order.heading': 'Merci pour votre commande',
   'email.order.subheading': 'La commande n°{numero} est confirmée. Nous vous écrirons de nouveau à l’expédition.',
